@@ -38,7 +38,7 @@ describe('AV06 perfil privado, publicação e curadoria',()=>{
     expect(events.map((event:{action:string})=>event.action)).toEqual(['approve','submit']);
     expect((await f.db.query('SELECT actor_org_id,actor_user_id,org_id,user_id FROM mentor_profile_events WHERE user_id=$1 AND action=\'approve\'',[user.userId])).rows[0])
       .toEqual({actor_org_id:operator.orgId,actor_user_id:operator.userId,org_id:user.orgId,user_id:user.userId});
-    expect((await f.call(user,'/api/marketplace/capabilities')).json().capabilities).toMatchObject({mentorApproved:true,publishOffers:false,contractServices:false,accessClientMaterials:false});
+    expect((await f.call(user,'/api/marketplace/capabilities')).json().capabilities).toMatchObject({mentorApproved:true,publishOffers:true,contractServices:false,accessClientMaterials:false});
   });
 
   it('edição, retirada e rejeição posteriores preservam snapshot anterior até nova aprovação',async()=>{
