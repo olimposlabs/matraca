@@ -16,7 +16,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV02 | Concluída tecnicamente | PR #40, merge `48cd5ac`; fechamento PR #41, merge `7e274f1`; CI/revisões verdes e 84 regressões pós-merge |
 | AV03 | Concluída tecnicamente | PR #42, merge `62a1e74`; fechamento PR #43, merge `003da73`; CI/revisões e smoke pós-merge |
 | AV04 | Concluída tecnicamente | PR #45, merge `7bb3893`; fechamento PR #47, merge `7de5b6c`; CI/revisões e smoke pós-merge |
-| AV05 | Validação técnica | Base `7de5b6c`, sincronizada com `3858be3`; rotina, tarefas, modelos, evolução e revisão semanal |
+| AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
 | AV06–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -104,6 +104,10 @@ Em Node 24, passaram 547 testes em 41 arquivos, além de lint, tipos, build, CSP
 Na revisão cruzada, a leitura passou a separar vídeo com áudio e vídeo silencioso e a deduplicar avaliações da mesma gravação no comparativo. A história completa permanece consultável. Foram corrigidos a herança da meta no foco originado de relatório e o tratamento de revisão explícita na gravação quando a meta é inferida. O teste verifica que uma revisão antiga retorna conflito sem deixar mídia.
 
 O primeiro ciclo Codex da PR #49 apontou dois P2. O atalho de tarefa enviava uma meta em rascunho como requisito e a evolução direta ocultava grupos de cursos já existentes. O atalho passa apenas o identificador da tarefa e o estúdio pode usar o título quando a meta estiver em branco. “Comparar atividades de curso” abre a visualização educacional anterior. Passaram 548 testes locais após as correções, o Chromium da AV05 com a meta em branco e o curso completo com acesso aos grupos do curso.
+
+A [PR #49](https://github.com/olimposlabs/matraca/pull/49) foi integrada em `17cc82e7797ddb2ab81713c9cb1f1fa88ab7c544`, após [CI `46461620349`](https://github.com/olimposlabs/matraca/actions/runs/46461620349) com 548 testes e [Business E2E `46461620629`](https://github.com/olimposlabs/matraca/actions/runs/46461620629) com treze roteiros no head `3663e4bcafffceac560537d2b1b8fbdf83102e3a`. A revisão independente e o [segundo ciclo Codex](https://github.com/olimposlabs/matraca/pull/49#issuecomment-7284426170) não deixaram achados pendentes. A árvore integrada difere da revisada apenas pelo registro da RB01 da [PR #48](https://github.com/olimposlabs/matraca/pull/48), preservado no merge.
+
+No commit integrado, passaram 72 regressões em sete arquivos de testes, com rotina, tarefas, insights, semana, gravações, migração de identidade e privacidade. O smoke Chromium da AV05 passou no mesmo checkout. Os workflows da main [CI `46463150444`](https://github.com/olimposlabs/matraca/actions/runs/46463150444) e [Business E2E `46463150103`](https://github.com/olimposlabs/matraca/actions/runs/46463150103) ficaram em acompanhamento. Os workflows efetivos não têm deploy. A homologação manual permanece posterior.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
