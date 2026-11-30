@@ -39,6 +39,7 @@ export const serviceCancellationReasons: Record<OrderCancellationReason, string>
   pair_blocked: 'A interação entre as partes ficou indisponível.',
   service_unavailable: 'A contratação deste serviço não estava disponível.',
   privacy_removed: 'O pedido foi encerrado por remoção de conteúdo ou conta.',
+  material_unavailable: 'Nenhuma gravação compatível permaneceu disponível para este serviço.',
 };
 export const serviceListPath = (viewer: MarketplaceOrderViewer) =>
   viewer === 'operator'
