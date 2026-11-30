@@ -69,7 +69,7 @@ function LessonDetails({
   initial, path, reload, orderChanged,
 }: { initial: PrivateLessonView; path: string; reload: () => void; orderChanged: () => void }) {
   const [lesson, setLesson] = useState(initial);
-  const [venueDraft, setVenueDraft] = useState<{ bookingId: string; text: string } | null>(null);
+  const [venueDraft, setVenueDraft] = useState<{ bookingId: string; baseRevision: number; text: string } | null>(null);
   const [destinationVisible, setDestinationVisible] = useState(() => !document.hidden);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [claim, setClaim] = useState<PrivateLessonAttendance | ''>('');
@@ -84,7 +84,8 @@ function LessonDetails({
   const refreshRequest = useRef<AbortController | null>(null);
   const key = useCommandKey();
   const booking = lesson.booking;
-  const venue = venueDraft && venueDraft.bookingId === booking?.id ? venueDraft.text
+  const currentVenueDraft = venueDraft && venueDraft.bookingId === booking?.id ? venueDraft : null;
+  const venue = currentVenueDraft ? currentVenueDraft.text
     : lesson.venue?.kind === 'online' ? lesson.venue.url : lesson.venue?.address ?? '';
   const destination = destinationVisible ? lesson.venue : null;
 
@@ -148,14 +149,16 @@ function LessonDetails({
     return () => window.clearTimeout(timeout);
   }, [booking, lesson.serverNow, lesson.status, refresh]);
 
-  async function command(action: 'venue' | 'attendance' | 'summary' | 'accept', fields: object, message: string) {
+  async function command(
+    action: 'venue' | 'attendance' | 'summary' | 'accept', fields: object, message: string, expectedRevision = lesson.revision,
+  ) {
     if (!booking || pending || conflict || busy.current) return;
     busy.current = true;
     cancelRefresh();
     setPending(true);
     setError(null);
     setNotice('');
-    const payload = { expectedRevision: lesson.revision, expectedBookingId: booking.id, ...fields };
+    const payload = { expectedRevision, expectedBookingId: booking.id, ...fields };
     try {
       const result = await apiJson<PrivateLessonCommandResult>(path + '/lesson/' + action, {
         method: action === 'venue' ? 'PUT' : 'POST',
@@ -182,7 +185,7 @@ function LessonDetails({
     const destination = lesson.format === 'online' ? { kind: 'online', url: venue.trim() } : {
       kind: 'in_person', address: venue.trim(),
     };
-    void command('venue', { venue: destination }, 'Dados do encontro salvos.');
+    void command('venue', { venue: destination }, 'Dados do encontro salvos.', currentVenueDraft?.baseRevision);
   }
 
   function reportAttendance(event: FormEvent) {
@@ -198,7 +201,7 @@ function LessonDetails({
   if (refreshError) return <RequestState error={refreshError} retry={() => void refresh(true)} label="sua aula particular" />;
 
   function updateVenue(text: string) {
-    if (booking) setVenueDraft({ bookingId: booking.id, text });
+    if (booking) setVenueDraft({ bookingId: booking.id, baseRevision: currentVenueDraft?.baseRevision ?? lesson.revision, text });
   }
 
   return (

@@ -258,7 +258,23 @@ try {
   step = 'Acesso ao local privado e remarcação bilateral';
   await openMentorLesson(direct);
   const originalRoom = 'https://example.test/aula-av12-original';
-  await setOnlineRoom(direct, originalRoom);
+  const draftRoom = 'https://example.test/aula-av12-rascunho';
+  const venueInput = mentorPage.getByLabel('Link HTTPS da aula', { exact: true });
+  const venuePath = detailPath(direct) + '/lesson/venue';
+  await venueInput.fill(draftRoom);
+  const existingLesson = (await call(mentor, detailPath(direct) + '/lesson')).json<PrivateLessonView>();
+  await call(mentor, venuePath, 'PUT', {
+    expectedRevision: existingLesson.revision, expectedBookingId: existingLesson.booking?.id,
+    clientKey: randomUUID(), venue: { kind: 'online', url: originalRoom },
+  });
+  await mentorPage.bringToFront();
+  await mentorPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(mentorPage.getByRole('link', { name: 'Abrir link privado do encontro', exact: true })).toHaveAttribute('href', originalRoom);
+  await expect(venueInput).toHaveValue(draftRoom);
+  await action(mentorPage, venuePath, 'PUT', 'Salvar dados do encontro', 409);
+  await mentorPage.getByRole('button', { name: 'Recarregar e descartar esta edição', exact: true }).click();
+  await expect(venueInput).toHaveValue(originalRoom);
+  checks.push('concurrent_venue_update_keeps_the_draft_and_rejects_the_stale_write');
   await page.getByRole('button', { name: 'Atualizar aula', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Abrir link privado do encontro', exact: true })).toHaveAttribute('href', originalRoom);
   await call(competitor, detailPath(direct) + '/lesson', 'GET', undefined, 404);
