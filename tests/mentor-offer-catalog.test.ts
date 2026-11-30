@@ -124,7 +124,7 @@ describe('AV07: catálogo, filtros e fronteiras do marketplace', () => {
     expect(next.offers.map(offer => offer.id)).toEqual([review.id]);
     expect(first.hasMore && next.hasMore).toBe(true);
     expect((await list(mentor, 'sort=price_asc&pageSize=1&page=3')).hasMore).toBe(false);
-    for (const invalid of ['pageSize=51', 'minPriceCents=1.5', 'minPriceCents=2&maxPriceCents=1',
+    for (const invalid of ['pageSize=51', 'q=%00', 'minPriceCents=1.5', 'minPriceCents=2&maxPriceCents=1',
       'availableBy=2099-02-30', 'service=private_lesson&maxDeliveryHours=12', 'sort=raw']) {
       expect((await anonymous(mentor, `${catalog}?${invalid}`)).statusCode).toBe(400);
     }

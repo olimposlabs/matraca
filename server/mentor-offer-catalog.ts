@@ -29,7 +29,8 @@ type CatalogRow = OfferVersionContentRow & {
 
 const queryInteger = (min: number, max: number) =>
   z.string().regex(/^\d{1,9}$/u).transform(Number).pipe(z.number().int().min(min).max(max));
-const filterText = (max: number) => z.string().trim().min(1).max(max).transform(value => value.normalize('NFC'));
+const filterText = (max: number) => z.string().trim().min(1).max(max)
+  .refine(value => !value.includes('\u0000')).transform(value => value.normalize('NFC'));
 const format = z.enum(['online', 'in_person']);
 const service = z.enum(['private_lesson', 'human_review', 'development_mentoring']);
 const catalogueFilters = z.object({
