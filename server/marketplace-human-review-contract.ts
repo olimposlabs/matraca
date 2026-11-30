@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { MarketplaceOrderViewer } from './marketplace-order-contract.js';
 const text=z.string().trim().max(2000).refine(value=>!value.includes('\0'),'Texto inválido.');
-export const humanReviewDocumentSchema=z.object({summary:text,strengths:z.array(text).max(8),practicePlan:z.array(text).max(8),observations:z.array(z.object({
+const reviewLines=z.array(text).transform(lines=>lines.filter(line=>line.length>0)).pipe(z.array(z.string()).max(8));
+export const humanReviewDocumentSchema=z.object({summary:text,strengths:reviewLines,practicePlan:reviewLines,observations:z.array(z.object({
  criterionId:z.string().min(1).max(100).refine(value=>!value.includes('\0')),level:z.number().int().min(1).max(4).nullable(),rationale:text,recommendation:text,
  evidence:z.array(z.object({startUs:z.number().int().nonnegative(),endUs:z.number().int().positive(),label:text}).strict()).max(8),
 }).strict()).max(20)}).strict();

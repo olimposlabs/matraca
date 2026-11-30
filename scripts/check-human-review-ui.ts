@@ -312,12 +312,12 @@ try {
   await mentorPage
     .getByLabel('Resumo da avaliação', { exact: true })
     .fill('Resumo humano privado: a mensagem precisa de uma ideia central explícita.');
-  await mentorPage
-    .getByLabel('Pontos fortes, um por linha', { exact: true })
-    .fill('A fala mantém um ritmo que permite acompanhar a ideia.');
+  const strengths = mentorPage.getByLabel('Pontos fortes, um por linha', { exact: true });
+  await strengths.fill('A fala mantém um ritmo que permite acompanhar a ideia.');
+  await strengths.clear();
   await mentorPage
     .getByLabel('Prioridades para a próxima prática, uma por linha', { exact: true })
-    .fill('Começar pela ideia central antes de apresentar os detalhes.');
+    .fill('Começar pela ideia central antes de apresentar os detalhes.\n\n');
   for (const criterion of review.context!.criteria) {
     const select = mentorPage.getByLabel(`Resultado · ${criterion.title}`, { exact: true });
     if (!criterion.observable) await expect(select).toBeDisabled();
@@ -352,6 +352,9 @@ try {
     .fill('A ideia principal começa a aparecer neste trecho.');
   await action(mentorPage, `${reviewPath}/draft`, 'PUT', 'Salvar rascunho da avaliação');
   const savedDraft = (await call(mentor, reviewPath)).json<HumanReviewView>().draft!;
+  assert.deepEqual(savedDraft.strengths, []);
+  assert.deepEqual(savedDraft.practicePlan, ['Começar pela ideia central antes de apresentar os detalhes.']);
+  checks.push('clearing_optional_lines_and_trailing_newline_remain_deliverable');
   assert.equal(
     savedDraft.observations.find((item) => item.criterionId === criterion.id)!.evidence[0].startUs,
     1_000_001,
@@ -534,7 +537,9 @@ try {
   await mentorPage.goto(`${base}/mentor/services/${second.id}`);
   const player = mentorPage.locator('.service-materials video');
   await expect(player).toBeVisible();
-  await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0);
+  await player.evaluate(async (video: HTMLVideoElement) => { video.muted = true; await video.play(); });
+  await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
+  await player.evaluate((video: HTMLVideoElement) => video.pause());
   await action(
     mentorPage,
     `/api/marketplace/orders/${second.id}/human-review/start`,

@@ -27,6 +27,34 @@ describe('human review versions and workflow',()=>{
    expect((await f.db.query('SELECT * FROM marketplace_money_entries WHERE order_id=$1',[s.order.id])).rows).toEqual(before);
    expect((await f.db.query('SELECT 1 FROM evaluation_requests WHERE recording_id=$1',[s.media.id])).rowCount).toBe(0);
  });
+ it('does not start or change refund eligibility when only the initial delivery window is exhausted',async()=>{
+   const s=await f.setup();
+   const grant=await f.grant(s.customer,s.base,{kind:'recording',recordingId:s.media.id});
+   const path=`/api/marketplace/orders/${s.order.id}/human-review`,grantId=grant.materials.grants[0].id;
+   await f.db.query("UPDATE recordings SET created_at=clock_timestamp()-interval '27 days' WHERE id=$1",[s.media.id]);
+   expect((await f.call(s.mentor,path)).json()).toMatchObject({
+     state:'awaiting_inputs',availableGrantId:grantId,canStart:false,attentionReason:'insufficient_material_window',
+   });
+   const start=await f.call(s.mentor,`${path}/start`,'POST',{grantId,expectedRevision:0,clientKey:randomUUID()});
+   expect(start.statusCode,start.body).toBe(409);
+   expect((await f.db.query('SELECT human_review_work_started_at FROM marketplace_orders WHERE id=$1',[s.order.id])).rows[0]).toEqual({human_review_work_started_at:null});
+   expect((await f.db.query('SELECT 1 FROM marketplace_human_reviews WHERE order_id=$1',[s.order.id])).rowCount).toBe(0);
+   const cancellation=await f.call(s.customer,`/api/marketplace/orders/${s.order.id}/cancel`,'POST',{expectedRevision:s.order.revision+1,clientKey:randomUUID()});
+   expect(cancellation.statusCode,cancellation.body).toBe(200);
+   expect(cancellation.json().order).toMatchObject({paymentStatus:'refunded',cancellationPending:false});
+ });
+ it('normalizes blank optional and priority lines before saving and publishing',async()=>{
+   const s=await setup(),document=complete(s.review);
+   document.strengths=['','    '];
+   document.practicePlan=['','  Repetir a abertura.  ',...Array<string>(8).fill('')];
+   const saved=await f.call(s.mentor,`${s.path}/draft`,'PUT',{expectedRevision:1,clientKey:randomUUID(),document});
+   expect(saved.statusCode,saved.body).toBe(200);
+   expect(saved.json().review.draft).toMatchObject({strengths:[],practicePlan:['Repetir a abertura.']});
+   await f.db.query('UPDATE marketplace_human_reviews SET draft=$2,revision=revision+1 WHERE order_id=$1',[s.order.id,document]);
+   const sent=await f.call(s.mentor,`${s.path}/submit`,'POST',{expectedRevision:3,clientKey:randomUUID()});
+   expect(sent.statusCode,sent.body).toBe(201);
+   expect(sent.json().review.latest.document).toMatchObject({strengths:[],practicePlan:['Repetir a abertura.']});
+ });
  it('keeps mentor drafts private and refuses wrong modality and out-of-range evidence',async()=>{
    const s=await setup(),d=complete(s.review);d.observations.find(o=>o.criterionId==='presence')!.level=4;
    const saved=await f.call(s.mentor,`${s.path}/draft`,'PUT',{expectedRevision:1,clientKey:randomUUID(),document:d});expect(saved.statusCode).toBe(200);

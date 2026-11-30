@@ -7,7 +7,8 @@ import type { MarketplaceParticipantsScope } from './marketplace-access-scope.js
 import { withMarketplaceOrder,type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { readHumanReviewMaterialAccess,humanReviewContentAccess } from './marketplace-human-review-access.js';
 import { recordMarketplaceMaterialAccess } from './marketplace-material-access.js';
-import { HumanReviewError,newHumanReviewDraft,type HumanReviewContext,type HumanReviewDocument,type HumanReviewView,type HumanReviewDelivery,
+import { MARKETPLACE_CLARIFICATION_HOURS,MARKETPLACE_RESPONSE_HOURS } from './marketplace-material-contract.js';
+import { HumanReviewError,humanReviewDocumentSchema,newHumanReviewDraft,type HumanReviewContext,type HumanReviewDocument,type HumanReviewView,type HumanReviewDelivery,
  type HumanReviewStartInput,type HumanReviewDraftInput,type HumanReviewCommandInput,type HumanReviewClarificationInput,type HumanReviewCommandResult } from './marketplace-human-review-contract.js';
 
 interface ReviewRow {org_id:string;order_id:string;client_id:string;mentor_id:string;recording_id:string;recording_grant_id:string;revision:number;
@@ -18,6 +19,8 @@ const denied=()=>new HumanReviewError(403,'Você não pode realizar esta ação 
 const missing=()=>new HumanReviewError(404,'Avaliação humana não encontrada.');
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const hours=(date:Date,n:number)=>new Date(date.getTime()+n*3_600_000);
+const firstDeliveryCoverageHours=MARKETPLACE_CLARIFICATION_HOURS+MARKETPLACE_RESPONSE_HOURS;
+const insufficientStartWindow=()=>new HumanReviewError(409,'O prazo de acesso restante não cobre o esclarecimento e a resposta. Peça ao cliente outra gravação antes de iniciar.');
 const descriptors=['Evidência insuficiente ou inconsistente.','Habilidade observável em desenvolvimento.','Habilidade clara e consistente.','Habilidade ajustada à intenção e ao público.'];
 async function rowFor(db:PoolClient,order:MarketplaceOrderRow,write=false) {
  return (await db.query<ReviewRow>(`SELECT * FROM marketplace_human_reviews WHERE org_id=$1 AND order_id=$2 ${write?'FOR UPDATE':'FOR SHARE'}`,[order.org_id,order.id])).rows[0];
@@ -54,20 +57,20 @@ async function view(db:PoolClient,scope:MarketplaceParticipantsScope,order:Marke
  // A filesystem check may wait past the independent pedagogical deadline.
  content=await humanReviewContentAccess(db,scope,order);
  if(!content.allowed){attentionReason='content_unavailable';access=null;}
- const deliveryCovered=!!access&&access.expiresAt>=hours(content.serverNow,row?.clarification?0:96);
- const clarificationCovered=!!access&&access.expiresAt>=hours(content.serverNow,48);
- if(!attentionReason&&row&&['in_progress','in_revision'].includes(row.status)&&!deliveryCovered) attentionReason='insufficient_material_window';
+ const deliveryCovered=!!access&&access.expiresAt>=hours(content.serverNow,row?.clarification?0:firstDeliveryCoverageHours);
+ const clarificationCovered=!!access&&access.expiresAt>=hours(content.serverNow,MARKETPLACE_RESPONSE_HOURS);
+ if(!attentionReason&&access&&(!row||['in_progress','in_revision'].includes(row.status))&&!deliveryCovered) attentionReason='insufficient_material_window';
  if(!attentionReason&&row?.status==='in_progress'&&row.delivery_due_at<=content.serverNow) attentionReason='delivery_overdue';
  if(!attentionReason&&row?.status==='in_revision'&&row.clarification_due_at&&row.clarification_due_at<=content.serverNow) attentionReason='clarification_overdue';
- const work=(order as MarketplaceOrderRow&{human_review_work_started_at?:Date|null}).human_review_work_started_at;
- const pending=(order as MarketplaceOrderRow&{human_review_cancellation_pending_at?:Date|null}).human_review_cancellation_pending_at;
+ const work=order.human_review_work_started_at;
+ const pending=order.human_review_cancellation_pending_at;
  const isMentor=scope.actorSide==='mentor',isClient=scope.actorSide==='client',editable=!!row&&['in_progress','in_revision'].includes(row.status)&&!!access;
  const base:HumanReviewView={viewer:scope.actorSide,state:row?.status??(work?'removed':'awaiting_inputs'),revision:row?.revision??0,
    availableGrantId:access?principal:null,sourceGrantId:content.allowed?row?.recording_grant_id??null:null,context:content.allowed?row?.context??null:null,
    draft:content.allowed&&isMentor?row?.draft??null:null,latest:null,versions:[],clarification:content.allowed?row?.clarification??null:null,
    workStartedAt:row?.work_started_at.toISOString()??work?.toISOString()??null,deliveryDueAt:row?.delivery_due_at.toISOString()??null,
    clarificationUntil:row?.clarification_until?.toISOString()??null,clarificationDueAt:row?.clarification_due_at?.toISOString()??null,completedAt:row?.completed_at?.toISOString()??null,
-   canStart:!row&&!work&&isMentor&&!!access,canDraft:isMentor&&editable,canDeliver:isMentor&&editable&&deliveryCovered,
+   canStart:!row&&!work&&isMentor&&deliveryCovered,canDraft:isMentor&&editable,canDeliver:isMentor&&editable&&deliveryCovered,
    canClarify:isClient&&row?.status==='delivered'&&!row.clarification&&!!row.clarification_until&&row.clarification_until>content.serverNow&&clarificationCovered,
    canAccept:isClient&&row?.status==='delivered'&&content.allowed&&services.human_review&&order.status==='awaiting_inputs'&&!pending,attentionReason,serverNow:content.serverNow.toISOString(),nextPracticePath:null};
  if(row&&content.allowed) {
@@ -80,9 +83,12 @@ async function view(db:PoolClient,scope:MarketplaceParticipantsScope,order:Marke
  base.serverNow=finalAccess.serverNow.toISOString();
  if(access){
    const live=access.expiresAt>finalAccess.serverNow;
-   base.canStart&&=live;base.canDraft&&=live;
-   base.canDeliver&&=live&&access.expiresAt>=hours(finalAccess.serverNow,row?.clarification?0:96);
-   base.canClarify&&=!!row?.clarification_until&&row.clarification_until>finalAccess.serverNow&&access.expiresAt>=hours(finalAccess.serverNow,48);
+   const firstDeliveryCovered=access.expiresAt>=hours(finalAccess.serverNow,firstDeliveryCoverageHours);
+   if(!row&&!firstDeliveryCovered) base.attentionReason='insufficient_material_window';
+   base.canStart&&=live&&firstDeliveryCovered;base.canDraft&&=live;
+   base.canDeliver&&=live&&(!!row?.clarification||firstDeliveryCovered);
+   base.canClarify&&=!!row?.clarification_until&&row.clarification_until>finalAccess.serverNow
+     &&access.expiresAt>=hours(finalAccess.serverNow,MARKETPLACE_RESPONSE_HOURS);
  }
  return base;
 }
@@ -106,12 +112,18 @@ async function command(request:FastifyRequest,id:string,input:HumanReviewCommand
 }
 export async function startHumanReview(request:FastifyRequest,id:string,input:HumanReviewStartInput,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES) {
  return command(request,id,input,'start',services,async(db,scope,order,row)=>{
-   if(row||(order as MarketplaceOrderRow&{human_review_work_started_at?:Date|null}).human_review_work_started_at)throw conflict();
+   if(row||order.human_review_work_started_at)throw conflict();
    const access=await readHumanReviewMaterialAccess(db,scope,order,input.grantId,services,request.server.storage),r=access.recording;
+   if(access.expiresAt<hours(access.serverNow,firstDeliveryCoverageHours))throw insufficientStartWindow();
    const criteria:HumanReviewContext['criteria']=[{id:'clarity',title:'Clareza da mensagem',modality:'both',weight:3},{id:'structure',title:'Estrutura',modality:'both',weight:2},
      {id:'voice',title:'Voz e ritmo',modality:'audio',weight:2},{id:'presence',title:'Presença visual',modality:'visual',weight:2}].map(c=>({...c,modality:c.modality as 'audio'|'visual'|'both',descriptors,observable:c.modality==='audio'?r.has_audio:c.modality==='visual'?r.has_video:true}));
    const context:HumanReviewContext={objective:r.objective,rubricVersion:'matraca-human-v1',criteria,modality:r.has_audio?(r.has_video?'audio_video':'audio_only'):'video_only',durationSeconds:Number(r.duration_us)/1_000_000};
-   const stamped=(await db.query<{revision:number;human_review_work_started_at:Date}>(`UPDATE marketplace_orders SET human_review_work_started_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp() WHERE id=$1 RETURNING revision,human_review_work_started_at`,[order.id])).rows[0];
+   const stamped=(await db.query<{revision:number;human_review_work_started_at:Date}>(`
+     WITH stamp AS (SELECT clock_timestamp() AS now)
+     UPDATE marketplace_orders SET human_review_work_started_at=stamp.now,revision=revision+1,updated_at=stamp.now
+     FROM stamp WHERE org_id=$1 AND id=$2 AND $3::timestamptz>=stamp.now+make_interval(hours=>$4)
+     RETURNING revision,human_review_work_started_at`,[order.org_id,order.id,access.expiresAt,firstDeliveryCoverageHours])).rows[0];
+   if(!stamped)throw insufficientStartWindow();
    await db.query(`INSERT INTO marketplace_order_events(org_id,order_id,order_revision,kind,previous_status,status,actor_org_id,actor_user_id) VALUES($1,$2,$3,'work_started','awaiting_inputs','awaiting_inputs',$1,$4)`,[order.org_id,order.id,stamped.revision,scope.actor.user.id]);
    if(access.document.serviceType!=='human_review')throw conflict();
    await db.query(`INSERT INTO marketplace_human_reviews(org_id,order_id,client_id,mentor_id,recording_id,recording_grant_id,status,context,draft,inputs_accepted_at,work_started_at,delivery_due_at)
@@ -130,11 +142,14 @@ async function outbox(db:PoolClient,order:MarketplaceOrderRow,recipient:string,k
 }
 export async function submitHumanReview(request:FastifyRequest,id:string,input:HumanReviewCommandInput,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES) {
  return command(request,id,input,'submit',services,async(db,scope,order,row)=>{
-   if(!row||!['in_progress','in_revision'].includes(row.status))throw conflict();validDocument(row.draft,row.context);
+   if(!row||!['in_progress','in_revision'].includes(row.status))throw conflict();
+   const parsedDraft=humanReviewDocumentSchema.safeParse(row.draft);
+   if(!parsedDraft.success)throw new HumanReviewError(400,'Confira o rascunho antes de entregar.');
+   validDocument(parsedDraft.data,row.context);
    const access=await readHumanReviewMaterialAccess(db,scope,order,row.recording_grant_id,services,request.server.storage),version=(row.published_version??0)+1;
-   if(version>2||access.expiresAt<hours(access.serverNow,row.clarification?0:96))throw conflict();
-   await db.query('INSERT INTO marketplace_human_review_deliveries(org_id,order_id,version,author_id,document) VALUES($1,$2,$3,$4,$5)',[order.org_id,order.id,version,scope.actor.user.id,{...row.draft,authorLabel:scope.mentorProfile!.displayName}]);
-   await db.query(`UPDATE marketplace_human_reviews SET status='delivered',published_version=$3,delivered_at=clock_timestamp(),clarification_until=$4,revision=revision+1,updated_at=clock_timestamp() WHERE org_id=$1 AND order_id=$2`,[order.org_id,order.id,version,row.clarification?null:hours(access.serverNow,48)]);
+   if(version>2||access.expiresAt<hours(access.serverNow,row.clarification?0:firstDeliveryCoverageHours))throw conflict();
+   await db.query('INSERT INTO marketplace_human_review_deliveries(org_id,order_id,version,author_id,document) VALUES($1,$2,$3,$4,$5)',[order.org_id,order.id,version,scope.actor.user.id,{...parsedDraft.data,authorLabel:scope.mentorProfile!.displayName}]);
+   await db.query(`UPDATE marketplace_human_reviews SET status='delivered',published_version=$3,delivered_at=clock_timestamp(),clarification_until=$4,revision=revision+1,updated_at=clock_timestamp() WHERE org_id=$1 AND order_id=$2`,[order.org_id,order.id,version,row.clarification?null:hours(access.serverNow,MARKETPLACE_CLARIFICATION_HOURS)]);
    await outbox(db,order,order.client_id,'delivered',version);
  });
 }
@@ -142,15 +157,15 @@ export async function requestHumanReviewClarification(request:FastifyRequest,id:
  return command(request,id,input,'clarification',services,async(db,scope,order,row)=>{
    if(!row||row.status!=='delivered'||row.clarification||!row.clarification_until)throw conflict();
    const access=await readHumanReviewMaterialAccess(db,scope,order,row.recording_grant_id,services,request.server.storage);
-   if(row.clarification_until<=access.serverNow||access.expiresAt<hours(access.serverNow,48))throw conflict();
-   await db.query(`UPDATE marketplace_human_reviews SET status='in_revision',clarification=$3,clarification_requested_at=clock_timestamp(),clarification_due_at=$4,revision=revision+1,updated_at=clock_timestamp() WHERE org_id=$1 AND order_id=$2`,[order.org_id,order.id,input.message,hours(access.serverNow,48)]);
+   if(row.clarification_until<=access.serverNow||access.expiresAt<hours(access.serverNow,MARKETPLACE_RESPONSE_HOURS))throw conflict();
+   await db.query(`UPDATE marketplace_human_reviews SET status='in_revision',clarification=$3,clarification_requested_at=clock_timestamp(),clarification_due_at=$4,revision=revision+1,updated_at=clock_timestamp() WHERE org_id=$1 AND order_id=$2`,[order.org_id,order.id,input.message,hours(access.serverNow,MARKETPLACE_RESPONSE_HOURS)]);
    await outbox(db,order,order.mentor_id,'clarification_requested',row.published_version!);
  });
 }
 export async function acceptHumanReview(request:FastifyRequest,id:string,input:HumanReviewCommandInput,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES) {
  return command(request,id,input,'accept',services,async(db,scope,order,row)=>{
    if(!row||row.status!=='delivered'||!services.human_review||order.status!=='awaiting_inputs'||!(await humanReviewContentAccess(db,scope,order)).allowed)throw conflict();
-   if((order as MarketplaceOrderRow&{human_review_cancellation_pending_at?:Date|null}).human_review_cancellation_pending_at)throw conflict();
+   if(order.human_review_cancellation_pending_at)throw conflict();
    await db.query(`UPDATE marketplace_human_reviews SET status='completed',completed_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp() WHERE org_id=$1 AND order_id=$2`,[order.org_id,order.id]);
    await outbox(db,order,order.mentor_id,'accepted',row.published_version!);
  });

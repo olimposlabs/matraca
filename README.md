@@ -4,7 +4,7 @@ O Matraca ajuda a praticar oratória com uma trilha de estudo, gravações e ava
 
 ## Estado do piloto para o pitch
 
-Versão de referência em 30/11/2026, `37349cb6`, com a revisão da base e a AV10 integradas. A validação automatizada da AV10 passou com 887 testes e 18 roteiros de negócio. A homologação manual e a validação pedagógica do feedback continuam pendentes. [Registro SPI](docs/EXECUCAO_SPI.md#av10--integração-e-smoke)
+O sandbox original do roteiro de aceite usa a versão `37349cb6` de 30/11/2026, com a revisão da base e a AV10 integradas. A validação automatizada dessa versão passou com 887 testes e 18 roteiros de negócio. O quadro abaixo acompanha a aplicação atual. A homologação manual e a validação pedagógica do feedback continuam pendentes. [Registro SPI](docs/EXECUCAO_SPI.md#av10--integração-e-smoke)
 
 | Frente | O que demonstrar no piloto local |
 | --- | --- |
