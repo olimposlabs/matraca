@@ -173,6 +173,30 @@ async function checkRuntimeTables(db: Database) {
     assert.equal(captured.effect, 'activate');
     await client.query(`UPDATE marketplace_orders SET status='awaiting_inputs',revision=revision+1,contracted_at=clock_timestamp()
       WHERE org_id=$1 AND id=$2`, [orgId, orderId]);
+    const recordingId = randomUUID(), grantId = randomUUID(), leaseId = randomUUID();
+    await client.query(`INSERT INTO recordings
+      (id,org_id,student_id,object_key,filename,mime_type,byte_length,duration_us,has_audio,has_video,container,probe,
+       objective,purpose,scenario,maximum_seconds,source)
+      VALUES($1,$2,$3,$4,'ensaio.wav','audio/wav',15,1000000,true,false,'wav','{}','Ensaio','free','one_on_one',300,'upload')`,
+    [recordingId, orgId, clientId, `recordings/${recordingId}`]);
+    await client.query(`INSERT INTO marketplace_order_materials(org_id,order_id,client_id,mentor_id,revision)
+      VALUES($1,$2,$3,$4,1)`, [orgId, orderId, clientId, userId]);
+    await client.query(`INSERT INTO marketplace_material_grants
+      (id,org_id,order_id,client_id,mentor_id,resource_type,recording_id,purpose,notice_version,materials_revision,resource_expires_at,expires_at)
+      VALUES($1,$2,$3,$4,$5,'recording',$6,'human_review','marketplace-human-material-v1',1,
+        clock_timestamp()+interval '20 days',clock_timestamp()+interval '7 days')`, [grantId, orgId, orderId, clientId, userId, recordingId]);
+    await client.query(`INSERT INTO marketplace_material_read_leases
+      (id,org_id,order_id,grant_id,recording_id,actor_org_id,actor_user_id,lease_until,hard_expires_at)
+      VALUES($1,$2,$3,$4,$5,$2,$6,clock_timestamp()+interval '4 seconds',clock_timestamp()+interval '9 seconds')`,
+    [leaseId, orgId, orderId, grantId, recordingId, userId]);
+    await client.query(`INSERT INTO marketplace_material_access_events
+      (org_id,actor_org_id,actor_user_id,order_id,grant_id,action,outcome,bucket)
+      VALUES($1,$1,$2,$3,$4,'media','allowed',date_trunc('minute',clock_timestamp()))`, [orgId, userId, orderId, grantId]);
+    await client.query('UPDATE marketplace_material_read_leases SET cancelled_at=clock_timestamp() WHERE id=$1', [leaseId]);
+    await client.query('SAVEPOINT grant_identity_probe');
+    await assert.rejects(() => client.query('UPDATE marketplace_material_grants SET expires_at=expires_at+interval \'1 day\' WHERE id=$1', [grantId]),
+      { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT grant_identity_probe');
     const refunded = await settleMarketplacePayment(client, {
       ...receipt, eventId: randomUUID(), action: 'cancel_order', orderStatus: 'awaiting_inputs',
     }, async () => false);

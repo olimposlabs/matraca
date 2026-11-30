@@ -20,8 +20,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; fechamento PR #54, merge `cef2804`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
 | AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; fechamento PR #59, merge `07bb6c9`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
 | AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; fechamento PR #67, merge `c3afa4a`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
-| AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
-| AV10–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; fechamento PR #71, merge `3111403`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
+| AV10 | Em validação | Base `3111403`; insumos, concessões, revogação e retenção |
+| AV11–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -214,6 +215,24 @@ A [PR #69](https://github.com/olimposlabs/matraca/pull/69) integrou o head `ad21
 A [RB06](https://github.com/olimposlabs/matraca/pull/68) entrou na main em `ff1ab7dddfd1bf1f8f79506c20de6083e596824f`, alterando documentação e os roteiros de avaliação e sandbox. A combinação `3e6eaa5684f08c2d55554fcfece40a8b189aaf49` passou localmente nesses dois roteiros e no Chromium da AV09. A árvore integrada coincide com a candidata `4ff931e2dcd6ac39827cf8b6757f27ce811d4f76`. O CI da main da RB06 passou. A execução Business da RB06 foi cancelada quando o merge seguinte iniciou nova execução na main. [Execução da RB06](https://github.com/olimposlabs/matraca/actions/runs/46494650937)
 
 No merge passaram 270 regressões em 27 arquivos e 21 verificações Chromium da AV09, com dados sintéticos e zero erros de página. Foram conferidos checkout, captura, compensação, conversão de proposta, privacidade e preservação de ofertas. Os workflows efetivos permanecem CI e Business E2E. As execuções de main [CI](https://github.com/olimposlabs/matraca/actions/runs/46495457868) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46495457787) ficaram em acompanhamento. Deploy não aplicável. Homologação manual posterior.
+
+O [fechamento PR #71](https://github.com/olimposlabs/matraca/pull/71) integrou em `3111403808726e1734751818c80b44eed6733602`. O head `7e8ae613c073754a4023efc0b92737c15b0656ba` passou no [validate](https://github.com/olimposlabs/matraca/actions/runs/46495873068), [Codex](https://github.com/olimposlabs/matraca/pull/71#issuecomment-7289499307) e revisão independente. A árvore preserva o fechamento documental da RB06. O CI funcional da AV09 passou na main e o Business E2E permaneceu em acompanhamento.
+
+Passaram as verificações terminais da main [Business E2E funcional](https://github.com/olimposlabs/matraca/actions/runs/46495457787) e [CI do fechamento](https://github.com/olimposlabs/matraca/actions/runs/46496823713).
+
+#### AV10 — baseline e fronteiras
+
+Branch `codex/av10-material-consent`, base `3111403808726e1734751818c80b44eed6733602`. Escopo de AM21 e AM28–AM31 nesta fatia. O cliente concede gravação própria a um mentor para um pedido pago e pode conceder separadamente relatório associado. A gravação tem retenção de 30 dias e o consentimento exige disponibilidade até entrega, janela de esclarecimento e janela de resposta. Revogar ou substituir a gravação encerra o acesso ao relatório derivado. Compartilhamento humano tem finalidade própria, independente do consentimento para avaliação por IA.
+
+Validar isolamento entre pedidos e realms, autoria, HEAD e Range, revogação e suspensão durante espera, expiração antes do cron, auditoria de 90 dias, leitor temporário e expurgo prevalecendo sobre concessões. A operação vê a situação do pedido sem receber conteúdo nesta fase. Rollback desabilita novos compartilhamentos, interrompe acessos da fase e mantém comprovantes. Os gates de contratação comum permanecem em AV11–AV13. Homologação manual posterior.
+
+#### AV10 — validação local
+
+Na árvore de código `967ffd2ba449ddc74d3766dafc2aeccae60660ad` passaram 887 testes em 72 arquivos, incluindo 34 casos novos. A revisão independente examinou a migração, política, consentimentos, leitura contratual, retenção e interface. Passaram a verificação de dependências e a inspeção de segredos versionados.
+
+O Chromium da AV10 passou em 21 critérios sintéticos, sem erros de página. Exercitou prévia, confirmação independente de gravação e relatório, dois mentores, replay, cobertura temporal, GET/HEAD/Range, exportação, revogação em cascata e substituição. O Chromium da AV09 passou como regressão. Passaram lint, tipos, build, CSP e ensaio da migração 001–030 com runtime restrito, concessão, auditoria e lease antes e após restauração.
+
+A revisão cruzada e os testes corrigiram a revalidação do prazo depois de espera pela admissão de leitura ou auditoria. A rota explícita de HEAD conserva a extensão autorizada sem emitir corpo. Os testes de expurgo verificaram cancelamento de uma lease antes da remoção física e preservação do arquivo próprio quando o mentor é removido.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

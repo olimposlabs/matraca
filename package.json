@@ -23,7 +23,7 @@
     "media:build": "docker build -t matraca-media:8.1.3 infra/media",
     "media:verify": "tsx scripts/verify-media-executor.ts",
     "test:openai": "tsx scripts/check-openai.ts",
-    "test:e2e": "tsx scripts/check-recordings-ui.ts && tsx scripts/check-evaluations-ui.ts && tsx scripts/check-gamification-ui.ts && tsx scripts/check-commerce-ui.ts && tsx scripts/check-billing-ui.ts && tsx scripts/check-registration-ui.ts && tsx scripts/check-partner-ui.ts && tsx scripts/check-recovery-ui.ts && tsx scripts/check-complete-course-ui.ts && tsx scripts/check-sandbox-ui.ts && tsx scripts/check-password-auth-ui.ts && tsx scripts/check-avulso-journey-ui.ts && tsx scripts/check-practice-routine-ui.ts && tsx scripts/check-mentor-profile-ui.ts && tsx scripts/check-marketplace-offers-ui.ts && tsx scripts/check-marketplace-requests-ui.ts && tsx scripts/check-marketplace-orders-ui.ts",
+    "test:e2e": "tsx scripts/check-recordings-ui.ts && tsx scripts/check-evaluations-ui.ts && tsx scripts/check-gamification-ui.ts && tsx scripts/check-commerce-ui.ts && tsx scripts/check-billing-ui.ts && tsx scripts/check-registration-ui.ts && tsx scripts/check-partner-ui.ts && tsx scripts/check-recovery-ui.ts && tsx scripts/check-complete-course-ui.ts && tsx scripts/check-sandbox-ui.ts && tsx scripts/check-password-auth-ui.ts && tsx scripts/check-avulso-journey-ui.ts && tsx scripts/check-practice-routine-ui.ts && tsx scripts/check-mentor-profile-ui.ts && tsx scripts/check-marketplace-offers-ui.ts && tsx scripts/check-marketplace-requests-ui.ts && tsx scripts/check-marketplace-orders-ui.ts && tsx scripts/check-service-materials-ui.ts",
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/start.ts",
     "inbox": "tsx scripts/inbox.ts",

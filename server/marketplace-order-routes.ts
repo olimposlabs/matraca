@@ -19,6 +19,7 @@ import { simulateMarketplacePayment } from './marketplace-payment-policy.js';
 import { reconcileMarketplacePaymentAfterAccessLoss } from './marketplace-payment-reconciliation.js';
 import { settleMarketplacePayment, type PaymentDisposition } from './marketplace-payments.js';
 import { convertMarketplaceSelection } from './marketplace-selection-state.js';
+import { notifyMarketplaceMaterialReaders } from './marketplace-material-leases.js';
 
 const bodyLimit = { bodyLimit: 8192 };
 
@@ -167,7 +168,11 @@ export async function registerMarketplaceOrders(
       assertMutation(request);
       if (allowOperator) await requireMarketplaceOperator(request);
       const { id } = parse(marketplaceOrderPath, request.params);
-      return cancel(request, id, parse(cancelMarketplaceOrderSchema, request.body), services, allowOperator);
+      const result = await cancel(request, id, parse(cancelMarketplaceOrderSchema, request.body), services, allowOperator);
+      if (result.order.status === 'cancelled') {
+        await notifyMarketplaceMaterialReaders(app.db, { orderIds: [id] }).catch(() => {});
+      }
+      return result;
     });
   }
   app.post(`${participantRoute}/:id/simulate-payment`, bodyLimit, request => {
