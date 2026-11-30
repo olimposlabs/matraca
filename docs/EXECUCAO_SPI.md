@@ -20,7 +20,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; fechamento PR #54, merge `cef2804`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
 | AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; fechamento PR #59, merge `07bb6c9`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
 | AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; fechamento PR #67, merge `c3afa4a`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
-| AV09 | Em validação | Base `c3afa4a`; pedido de serviço, checkout simulado e reversão integral |
+| AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
 | AV10–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -206,6 +206,14 @@ Validar transações de criação e aceite, idempotência, perda de resposta, co
 Passaram 853 testes em 68 arquivos, com 55 cenários novos de upgrade, concorrência, checkout, pagamentos e retenção. Os testes de integração corrigiram a restrição de publicação que barrava a conversão da reserva e a perda de um resultado financeiro em andamento após revogação da sessão. A fase passou também em tipos, lint, build, migração 001–029 e ensaio local de captura, compensação e imutabilidade no runtime restrito antes e após restauração.
 
 O Chromium da AV09 passou em 21 verificações sintéticas, sem erros de página. Cobriu aplicação normal com serviços fechados, confirmação explícita, compra por oferta e por proposta, reenvio após perda de resposta, cancelamento e aprovação tardia, consulta pela contraparte e ausência de acesso a insumos. As regressões Chromium de oferta e pedidos de ajuda passaram. A revisão cruzada examinou persistência, escopos de checkout, reconciliação e interface.
+
+#### AV09 — integração e smoke
+
+A [PR #69](https://github.com/olimposlabs/matraca/pull/69) integrou o head `ad21164e8d5e36e9c233adf80baac95932bde0c5` em `1565edc1f932d8e1ce384e70a74d39f32dae5ef2`. Passaram [validate](https://github.com/olimposlabs/matraca/actions/runs/46493698651) com 853 testes, [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46493698462) com dezessete roteiros Linux, revisão independente e [Codex](https://github.com/olimposlabs/matraca/pull/69#issuecomment-7289171039) sem achados.
+
+A [RB06](https://github.com/olimposlabs/matraca/pull/68) entrou na main em `ff1ab7dddfd1bf1f8f79506c20de6083e596824f`, alterando documentação e os roteiros de avaliação e sandbox. A combinação `3e6eaa5684f08c2d55554fcfece40a8b189aaf49` passou localmente nesses dois roteiros e no Chromium da AV09. A árvore integrada coincide com a candidata `4ff931e2dcd6ac39827cf8b6757f27ce811d4f76`. O CI da main da RB06 passou. A execução Business da RB06 foi cancelada quando o merge seguinte iniciou nova execução na main. [Execução da RB06](https://github.com/olimposlabs/matraca/actions/runs/46494650937)
+
+No merge passaram 270 regressões em 27 arquivos e 21 verificações Chromium da AV09, com dados sintéticos e zero erros de página. Foram conferidos checkout, captura, compensação, conversão de proposta, privacidade e preservação de ofertas. Os workflows efetivos permanecem CI e Business E2E. As execuções de main [CI](https://github.com/olimposlabs/matraca/actions/runs/46495457868) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46495457787) ficaram em acompanhamento. Deploy não aplicável. Homologação manual posterior.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
