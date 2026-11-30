@@ -89,12 +89,15 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const errors: string[] = [];
   context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
-  const directPage = await context.newPage(), partnerPage = await context.newPage(), officePage = await context.newPage();
+  const directPage = await context.newPage();
   await directPage.goto(direct);
+  const skipLink = directPage.getByRole('link', { name: 'Ir para o conteúdo' });
+  await expect(skipLink).toBeAttached();
   await directPage.keyboard.press('Tab');
-  await expect(directPage.getByRole('link', { name: 'Ir para o conteúdo' })).toBeFocused();
+  await expect(skipLink).toBeFocused();
   await directPage.keyboard.press('Enter');
   await expect(directPage.locator('main#conteudo')).toBeFocused();
+  const partnerPage = await context.newPage(), officePage = await context.newPage();
   await login(directPage, direct, 'aluno2@matraca.test');
   await login(partnerPage, partner, 'aluno2@parceiro.test');
   await login(officePage, office, 'operador@matraca.test');
