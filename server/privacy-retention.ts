@@ -135,6 +135,17 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
     [scope.orgId,goals.map(row=>row.id)],
   )).rows : [];
   const practiceGoals=goals.map(row=>row.id),clientOnboarding=onboarding.map(row=>row.user_id),goalRecordings=goalLinks.map(row=>row.id);
+  const routines=scope.orgId?(await client.query<{user_id:string;revision:number}>(
+    'SELECT user_id,revision FROM practice_routines WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY user_id',parameters)).rows:[];
+  const tasks=scope.orgId?(await client.query<{id:string;revision:number}>(
+    'SELECT id,revision FROM practice_tasks WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY id',parameters)).rows:[];
+  const taskEvents=scope.orgId?(await client.query<{task_id:string;revision:number}>(
+    'SELECT task_id,revision FROM practice_task_events WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY task_id,revision',parameters)).rows:[];
+  const practiceLinks=scope.orgId?(await client.query<{id:string;previous_recording_id:string|null;practice_task_id:string|null;practice_task_revision:number|null}>(
+    `SELECT id,previous_recording_id,practice_task_id,practice_task_revision FROM recordings WHERE ${scopeSql}
+      AND (previous_recording_id IS NOT NULL OR practice_task_id IS NOT NULL) ORDER BY id`,parameters)).rows:[];
+  const practiceRoutines=routines.map(row=>row.user_id),practiceTasks=tasks.map(row=>row.id),practiceTaskEvents=taskEvents.map(row=>`${row.task_id}:${row.revision}`),
+    practiceRecordings=practiceLinks.map(row=>row.id);
   const access = await ids(`SELECT id::text AS id FROM sensitive_access_events a
     WHERE ($1::uuid IS NOT NULL OR occurred_at<=now()-interval '90 days') AND ($1::uuid IS NULL OR a.org_id=$1)
       AND ($2::uuid IS NULL OR a.actor_id=$2 OR (${subjectOfSensitiveEvent})=$2)
@@ -150,10 +161,11 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       AND (response<>'' OR snapshot->>'title' IS DISTINCT FROM 'Conteúdo removido' OR snapshot->>'description' IS DISTINCT FROM '')
     ORDER BY id`);
   const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history,
-    passwordCredentials, identityChallenges, mentorApplications, practiceGoals, clientOnboarding, goalRecordings };
+    passwordCredentials, identityChallenges, mentorApplications, practiceGoals, clientOnboarding, goalRecordings,
+    practiceRoutines,practiceTasks,practiceTaskEvents,practiceRecordings };
   const fingerprint = createHash('sha256').update(JSON.stringify([
     namespace.database, namespace.schema, storage.root, scope.orgId, scope.studentId, scope.userId, users, selection,
-    credentials, challenges, applications, goals, onboarding, goalLinks,
+    credentials, challenges, applications, goals, onboarding, goalLinks,routines,tasks,taskEvents,practiceLinks,
   ])).digest('hex');
   return {
     ...selection, userIds: users.map(user => user.id),
@@ -164,6 +176,8 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       passwordCredentials: passwordCredentials.length, identityChallenges: identityChallenges.length,
       mentorApplications: mentorApplications.length,
       practiceGoals: practiceGoals.length, clientOnboarding: clientOnboarding.length, linkedGoalRecordings: goalRecordings.length,
+      practiceRoutines:practiceRoutines.length,practiceTasks:practiceTasks.length,practiceTaskEvents:practiceTaskEvents.length,
+      linkedPracticeRecordings:practiceRecordings.length,
       mentoringSessions: mentoring.length, humanReviews: reviews.length, planItems: plans.length, planHistory: history.length,
     },
   };
@@ -252,6 +266,12 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     await client.query(`UPDATE recordings SET filename='midia-removida',objective='Conteúdo removido',probe='{}'
       WHERE id=ANY($1::uuid[]) AND media_removed_at IS NOT NULL`, [manifest.metadata]);
     if (scope.orgId) {
+      await client.query(`UPDATE recordings SET previous_recording_id=NULL,practice_task_id=NULL,practice_task_revision=NULL
+        WHERE org_id=$1 AND id=ANY($2::uuid[])`,[scope.orgId,manifest.practiceRecordings]);
+      await client.query(`DELETE FROM practice_task_events WHERE org_id=$1 AND (task_id::text||':'||revision)=ANY($2::text[])`,
+        [scope.orgId,manifest.practiceTaskEvents]);
+      await client.query('DELETE FROM practice_tasks WHERE org_id=$1 AND id=ANY($2::uuid[])',[scope.orgId,manifest.practiceTasks]);
+      await client.query('DELETE FROM practice_routines WHERE org_id=$1 AND user_id=ANY($2::uuid[])',[scope.orgId,manifest.practiceRoutines]);
       await client.query(`UPDATE recordings SET goal_id=NULL,goal_revision=NULL
         WHERE org_id=$1 AND id=ANY($2::uuid[]) AND goal_id=ANY($3::uuid[])`,
       [scope.orgId,manifest.goalRecordings,manifest.practiceGoals]);

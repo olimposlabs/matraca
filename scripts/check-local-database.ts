@@ -68,6 +68,17 @@ async function checkRuntimeTables(db: Database) {
     { revision: 2, available_minutes: 10 });
     await client.query('DELETE FROM client_onboarding WHERE user_id=$1', [clientId]);
     await client.query('DELETE FROM practice_goals WHERE id=$1', [goalId]);
+    await client.query(`INSERT INTO practice_routines(org_id,user_id,sessions_per_week,minutes_per_session,status)
+      VALUES($1,$2,3,10,'active')`, [orgId, clientId]);
+    await client.query("UPDATE practice_routines SET status='paused',revision=revision+1 WHERE user_id=$1", [clientId]);
+    const taskId = randomUUID(), taskKey = randomUUID();
+    await client.query(`INSERT INTO practice_tasks(id,org_id,user_id,client_key,fingerprint,title)
+      VALUES($1,$2,$3,$4,$5,'Preparar um argumento.')`, [taskId, orgId, clientId, taskKey, fingerprint]);
+    await client.query(`INSERT INTO practice_task_events(task_id,org_id,user_id,revision,client_key,fingerprint,changed_fields,status)
+      VALUES($1,$2,$3,1,$4,$5,ARRAY['created'],'planned')`, [taskId, orgId, clientId, taskKey, fingerprint]);
+    assert.deepEqual((await client.query(`SELECT r.status AS routine,e.status AS task FROM practice_routines r
+      JOIN practice_task_events e ON e.org_id=r.org_id AND e.user_id=r.user_id WHERE e.task_id=$1`, [taskId])).rows[0],
+    { routine: 'paused', task: 'planned' });
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });

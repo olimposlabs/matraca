@@ -71,6 +71,13 @@ describe('gravações privadas e upload real', () => {
       VALUES($1,$2,$3,$4,$5,$6)`, [id, who.orgId, who.userId, randomUUID(), createHash('sha256').update(objective).digest('hex'), objective]);
     return id;
   }
+  async function practiceTask(who: Actor, options: { goalId?: string; recordingId?: string } = {}) {
+    const id = randomUUID(), fingerprint = createHash('sha256').update(id).digest('hex');
+    await db.query(`INSERT INTO practice_tasks(id,org_id,user_id,client_key,fingerprint,title,goal_id,source_recording_id)
+      VALUES($1,$2,$3,$4,$5,'Preparar o pedido final.',$6,$7)`,
+    [id, who.orgId, who.userId, randomUUID(), fingerprint, options.goalId ?? null, options.recordingId ?? null]);
+    return id;
+  }
   function multipart(metadata: object, file: Buffer, options: { filename?: string; mime?: string; reverse?: boolean; extra?: string } = {}) {
     const boundary = `recording-${randomUUID()}`;
     const field = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`);
@@ -233,6 +240,88 @@ describe('gravações privadas e upload real', () => {
       pending.request.end(Buffer.concat([video.subarray(half), pending.ending]));
       expect((await pending.response).statusCode).toBe(409);
       await noArtifacts(student);
+    } finally { pending.request.destroy(); }
+  });
+
+  it('abre um modelo avulso versionado como sugestão sem criar objetivo, tarefa ou avaliação', async () => {
+    const direct = await actor('student', randomUUID(), 'matraca'), partner = await actor();
+    const path = '/api/recordings/options?purpose=free&templateKey=meeting&templateVersion=1';
+    expect((await get(direct, path)).json()).toMatchObject({
+      scenario: 'executive', suggestedObjective: 'Explicar um ponto e propor um próximo passo em uma reunião.',
+    });
+    expect((await get(direct, path.replace('Version=1', 'Version=2'))).statusCode).toBe(404);
+    expect((await get(partner, path)).statusCode).toBe(403);
+    expect((await get(direct, path.replace('purpose=free', 'purpose=diagnostic'))).statusCode).toBe(400);
+    for (const table of ['practice_goals', 'practice_tasks']) {
+      expect((await db.query(`SELECT id FROM ${table} WHERE org_id=$1 AND user_id=$2`, [direct.orgId, direct.userId])).rowCount).toBe(0);
+    }
+    await noArtifacts(direct);
+  });
+
+  it('repete uma gravação sem avaliação e vincula tarefa própria sem criar prêmio ou reserva', async () => {
+    const student = await actor('student', randomUUID(), 'matraca');
+    const goalId = await goal(student, 'Organizar uma proposta.');
+    const original = await upload(student, { ...free, goalId, goalRevision: 1 });
+    expect(original.statusCode).toBe(201);
+    const previousRecordingId = original.json().recording.id as string;
+    const practiceTaskId = await practiceTask(student, { goalId, recordingId: previousRecordingId });
+    const repeatOptions = await get(student, `/api/recordings/options?purpose=free&previousRecordingId=${previousRecordingId}`);
+    expect(repeatOptions.statusCode).toBe(200);
+    expect(repeatOptions.json()).toMatchObject({
+      suggestedObjective: free.objective, scenario: free.scenario,
+      goal: { id: goalId, revision: 1 }, practice: { previousRecordingId, task: null },
+    });
+    const taskOptions = await get(student, `/api/recordings/options?purpose=free&practiceTaskId=${practiceTaskId}`);
+    expect(taskOptions.json()).toMatchObject({
+      goal: { id: goalId, revision: 1 }, practice: { previousRecordingId, task: { id: practiceTaskId, revision: 1 } },
+    });
+    const next = await upload(student, { purpose: 'free', source: 'upload', goalId, goalRevision: 1, practiceTaskId, practiceTaskRevision: 1 });
+    expect(next.statusCode).toBe(201);
+    expect(next.json().recording).toMatchObject({ objective: free.objective, scenario: free.scenario });
+    expect((await db.query(`SELECT previous_recording_id,practice_task_id,practice_task_revision
+      FROM recordings WHERE id=$1`, [next.json().recording.id])).rows[0]).toEqual({
+      previous_recording_id: previousRecordingId, practice_task_id: practiceTaskId, practice_task_revision: 1,
+    });
+    expect((await db.query('SELECT objective FROM recordings WHERE id=$1', [previousRecordingId])).rows[0].objective).toBe(free.objective);
+    expect((await db.query('SELECT id FROM evaluation_requests WHERE student_id=$1', [student.userId])).rowCount).toBe(0);
+    expect((await db.query('SELECT user_id FROM wallets WHERE user_id=$1', [student.userId])).rowCount).toBe(0);
+    const stranger = await actor('student', student.orgId, 'matraca');
+    expect((await get(stranger, `/api/recordings/options?purpose=free&previousRecordingId=${previousRecordingId}`)).statusCode).toBe(404);
+    expect((await upload(stranger, { ...free, practiceTaskId, practiceTaskRevision: 1 })).statusCode).toBe(404);
+    await noArtifacts(stranger);
+  });
+
+  it('revalida a revisão da tarefa após a transmissão e limpa a mídia de uma tentativa obsoleta', async () => {
+    const student = await actor('student', randomUUID(), 'matraca');
+    const practiceTaskId = await practiceTask(student);
+    const pending = await httpUpload(student, { ...free, practiceTaskId, practiceTaskRevision: 1 });
+    try {
+      const half = Math.floor(video.length / 2);
+      pending.request.write(video.subarray(0, half));
+      await waitFor(async () => (await files(student)).some(name => name.endsWith('.uploading')));
+      await db.query('UPDATE practice_tasks SET title=$2,revision=2 WHERE id=$1', [practiceTaskId, 'Ensaie o próximo passo.']);
+      pending.request.end(Buffer.concat([video.subarray(half), pending.ending]));
+      expect((await pending.response).statusCode).toBe(409);
+      await noArtifacts(student);
+    } finally { pending.request.destroy(); }
+  });
+
+  it('não reaproveita o texto removido da tentativa anterior durante a transmissão', async () => {
+    const student = await actor('student', randomUUID(), 'matraca');
+    const first = await upload(student);
+    expect(first.statusCode).toBe(201);
+    const previousRecordingId = first.json().recording.id as string;
+    const originalObjects = await files(student);
+    const pending = await httpUpload(student, { purpose: 'free', source: 'upload', previousRecordingId });
+    try {
+      const half = Math.floor(video.length / 2);
+      pending.request.write(video.subarray(0, half));
+      await waitFor(async () => (await files(student)).some(name => name.endsWith('.uploading')));
+      await db.query("UPDATE recordings SET objective='Conteúdo removido' WHERE id=$1", [previousRecordingId]);
+      pending.request.end(Buffer.concat([video.subarray(half), pending.ending]));
+      expect((await pending.response).statusCode).toBe(409);
+      expect(await files(student)).toEqual(originalObjects);
+      expect((await db.query('SELECT id FROM recordings WHERE student_id=$1', [student.userId])).rows).toEqual([{ id: previousRecordingId }]);
     } finally { pending.request.destroy(); }
   });
 
