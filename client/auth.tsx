@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { Link, Navigate, NavLink, useLocation, useSearchParams } from 'react-router';
-import { Activity, ArrowRight, AudioLines, BookOpen, Building2, Check, ChevronRight, CircleCheck, ClipboardList, LockKeyhole, LogOut, Mail, MessageSquare, RefreshCw, Trophy, ShoppingBag, ReceiptText, UserRound, Users, Wallet, Compass, TrendingUp } from 'lucide-react';
+import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Activity, ArrowRight, AudioLines, BookOpen, Building2, Check, ChevronRight, CircleCheck, ClipboardList, LockKeyhole, LogOut, Mail, MessageSquare, RefreshCw, Trophy, ShoppingBag, ReceiptText, UserRound, Users, Wallet, Compass, TrendingUp, Eye, EyeOff } from 'lucide-react';
 import { ApiError, apiJson } from './api';
 
 export type Organization = {
@@ -26,6 +26,7 @@ type AuthState = {
   org: Organization | null;
   user: SessionUser | null;
   error: string | null;
+  expired?: boolean;
 };
 
 type AuthContextValue = AuthState & {
@@ -47,6 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshOrganization = useCallback(async () => {
     const { org } = await apiJson<{ org: Organization }>('/api/context');
     setState(current => current.org?.id === org.id ? { ...current, org } : current);
+  }, []);
+
+  useEffect(() => {
+    const expire = () => setState(current => current.user ? { ...current, user: null, expired: true } : current);
+    window.addEventListener('matraca:session-expired', expire);
+    return () => window.removeEventListener('matraca:session-expired', expire);
   }, []);
 
   useEffect(() => {
@@ -114,141 +121,246 @@ function AccessState() {
   );
 }
 
+function AuthLayout({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  const { status, org } = useAuth();
+  if (status !== 'ready' || !org) return <AccessState />;
+  const partner = org.kind === 'partner', backoffice = org.kind === 'backoffice';
+  return <section className="auth-page container">
+    <div className="auth-story">
+      <span className="eyebrow">{backoffice ? 'OPERAÇÃO MATRACA' : partner ? 'O ESPAÇO DA SUA ORGANIZAÇÃO' : 'UMA NOVA CONVERSA COMEÇA AQUI'}</span>
+      <h1>{backoffice ? <>Tudo começa <br />com um bom <br /><em>acompanhamento.</em></> : <>Sua voz. <br />Seu espaço. <br /><em>Seu próximo passo.</em></>}</h1>
+      <p>{backoffice ? 'Acesse o ambiente de operação com sua conta autorizada.' : partner ? `Entre no ambiente de ${org.name} com a conta cadastrada pela sua organização.` : 'Um lugar para praticar sua fala e construir confiança, uma apresentação de cada vez.'}</p>
+      <div className="auth-organization"><span><Building2 size={21} aria-hidden="true" /></span><div><small>Você está acessando</small><strong>{org.name}</strong></div></div>
+      <div className="auth-story-note"><LockKeyhole size={16} aria-hidden="true" /><span>Seu acesso pertence a esta organização.<br />Cada espaço tem sua própria conta e jornada.</span></div>
+    </div>
+    <div className="auth-card"><span className="auth-card-icon"><AudioLines size={29} strokeWidth={1.8} aria-hidden="true" /></span><h2>{title}</h2><p className="auth-card-description">{description}</p>{children}</div>
+  </section>;
+}
+
+function PasswordField({ label, name, value, onChange, pending, current = false }: {
+  label: string; name: string; value: string; onChange: (value: string) => void; pending: boolean; current?: boolean;
+}) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+  return <div className="auth-field"><label htmlFor={id}>{label}</label><div className="auth-password-input">
+    <input id={id} name={name} type={visible ? 'text' : 'password'} value={value} onChange={event => onChange(event.target.value)}
+      autoComplete={current ? 'current-password' : 'new-password'} autoCapitalize="none" spellCheck={false}
+      required minLength={current ? undefined : 15} maxLength={256} disabled={pending} aria-describedby={current ? undefined : `${id}-hint`} />
+    <button type="button" className="auth-password-toggle" aria-label={`${visible ? 'Ocultar' : 'Mostrar'} ${label.toLowerCase()}`} aria-pressed={visible} onClick={() => setVisible(value => !value)} disabled={pending}>{visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button>
+  </div>{!current && <small className="auth-field-hint" id={`${id}-hint`}>Use de 15 a 128 caracteres. Uma frase com várias palavras ajuda. Você pode colar sua senha.</small>}</div>;
+}
+
+function EmailField({ value, onChange, pending }: { value: string; onChange: (value: string) => void; pending: boolean }) {
+  const id = useId();
+  return <div className="auth-field"><label htmlFor={id}>Seu e-mail</label><input id={id} name="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" spellCheck={false} value={value} onChange={event => onChange(event.target.value)} placeholder="voce@exemplo.com" required maxLength={254} disabled={pending} /></div>;
+}
+
+function FormError({ error }: { error: string | null }) {
+  return error ? <p className="form-error" role="alert">{error}</p> : null;
+}
+
+function SubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
+  return <button type="submit" className="button button-primary auth-full-width" disabled={pending}>{pending ? <><RefreshCw size={17} className="spinning" aria-hidden="true" /> Aguarde…</> : <>{children}<ArrowRight size={17} aria-hidden="true" /></>}</button>;
+}
+
+const loginNotices: Record<string, string> = {
+  'password-reset': 'Senha redefinida. Entre com sua nova senha.',
+  'password-changed': 'Senha alterada. Entre novamente com sua nova senha.',
+};
+
 export function LoginPage() {
   const { status, org, user } = useAuth();
   const [searchParams] = useSearchParams();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [pending, setPending] = useState(false);
-  const [requested, setRequested] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const invalidLink = searchParams.get('error') === 'invalid_link';
-
+  const [email, setEmail] = useState(''), [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
   if (status !== 'ready' || !org) return <AccessState />;
   if (user && searchParams.get('switch') !== '1') return <Navigate to={sessionHome(org)} replace />;
-
-  const allowRegister = org.kind === 'matraca';
-  const registering = allowRegister && mode === 'register';
-  const partner = org.kind === 'partner';
-  const backoffice = org.kind === 'backoffice';
-
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    setPending(true);
-    setError(null);
+    event.preventDefault(); if (pending) return;
+    setPending(true); setError(null);
     try {
-      await apiJson<void>(registering ? '/api/auth/register' : '/api/auth/request', {
-        method: 'POST',
-        body: registering ? { name: name.trim(), email: email.trim() } : { email: email.trim() },
-      });
-      setRequested(true);
-    } catch (requestError) {
-      setError(messageFrom(requestError));
-    } finally {
+      const result = await apiJson<{ destination: '/app' | '/backoffice' }>('/api/auth/login', { method: 'POST', body: { email: email.trim(), password } });
+      setPassword(''); window.location.replace(result.destination === '/backoffice' ? '/backoffice' : '/app');
+    } catch (cause) {
+      setError(cause instanceof ApiError && cause.status === 401 ? 'E-mail ou senha inválidos. Confira os dados ou use a recuperação de senha.' : messageFrom(cause));
       setPending(false);
     }
   }
+  const notice = loginNotices[searchParams.get('notice') ?? ''];
+  return <AuthLayout title="Que bom ter você por aqui." description="Entre com seu e-mail e sua senha para continuar.">
+    {notice && <p className="form-notice" role="status">{notice}</p>}
+    <form onSubmit={submit} className="auth-form" aria-busy={pending}>
+      <EmailField value={email} onChange={setEmail} pending={pending} />
+      <PasswordField label="Sua senha" name="password" value={password} onChange={setPassword} pending={pending} current />
+      <FormError error={error} /><SubmitButton pending={pending}>Entrar</SubmitButton>
+    </form>
+    <div className="auth-links"><Link to="/forgot-password">Esqueci minha senha</Link><Link to="/activate-invitation">Ativar convite</Link></div>
+    {org.kind === 'matraca' ? <div className="auth-registration-options"><p>Ainda não tem uma conta?</p><Link className="button button-secondary auth-full-width" to="/register/client">Criar conta de cliente</Link><Link className="button button-text auth-full-width" to="/register/mentor">Quero ser mentor</Link></div>
+      : <p className="auth-fine-print">{org.kind === 'partner' ? 'Para obter acesso, procure a sua organização.' : 'Ambiente exclusivo para a equipe autorizada do Matraca.'}</p>}
+    <p className="auth-fine-print">Já usava um link para entrar? Use “Esqueci minha senha” para definir sua senha.</p>
+  </AuthLayout>;
+}
 
-  return (
-    <section className="auth-page container">
-      <div className="auth-story">
-        <span className="eyebrow">{backoffice ? 'OPERAÇÃO MATRACA' : partner ? 'O ESPAÇO DA SUA ORGANIZAÇÃO' : 'UMA NOVA CONVERSA COMEÇA AQUI'}</span>
-        <h1>{backoffice ? <>Tudo começa <br />com um bom <br /><em>acompanhamento.</em></> : <>Sua voz. <br />Seu espaço. <br /><em>Seu próximo passo.</em></>}</h1>
-        <p>{backoffice ? 'Acesse o ambiente de operação da plataforma com sua conta autorizada.' : partner ? `Entre no ambiente de ${org.name} com o e-mail cadastrado pela sua organização.` : 'Um lugar para praticar sua fala e construir confiança, uma apresentação de cada vez.'}</p>
-        <div className="auth-organization"><span><Building2 size={21} aria-hidden="true" /></span><div><small>Você está acessando</small><strong>{org.name}</strong></div></div>
-        <div className="auth-story-note"><LockKeyhole size={16} aria-hidden="true" /><span>Seu acesso pertence a esta organização.<br />Cada espaço tem sua própria conta e jornada.</span></div>
-      </div>
+export function RegistrationPage({ profile }: { profile: 'client' | 'mentor' }) {
+  const { status, org, user } = useAuth();
+  const navigate = useNavigate();
+  const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
+  if (status !== 'ready' || !org) return <AccessState />;
+  if (org.kind !== 'matraca') return <Navigate to="/login" replace />;
+  if (user) return <Navigate to={sessionHome(org)} replace />;
+  const mentor = profile === 'mentor';
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (pending) return;
+    setPending(true); setError(null);
+    try {
+      const result = await apiJson<{ challengeId: string }>(`/api/auth/register/${profile}`, { method: 'POST', body: { name: name.trim(), email: email.trim(), password } });
+      setPassword(''); navigate(`/verify-email?challengeId=${encodeURIComponent(result.challengeId)}`);
+    } catch (cause) { setError(messageFrom(cause)); setPending(false); }
+  }
+  return <AuthLayout title={mentor ? 'Compartilhe sua experiência.' : 'Encontre seu ponto de partida.'} description={mentor ? 'Crie sua conta de mentor. Seu cadastro não libera ofertas nem acesso aos materiais de clientes.' : 'Crie sua conta para começar a praticar com o Matraca.'}>
+    <form className="auth-form" onSubmit={submit} aria-busy={pending}>
+      <div className="auth-field"><label htmlFor="auth-name">Como podemos chamar você?</label><input id="auth-name" name="name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} required minLength={1} maxLength={120} disabled={pending} /></div>
+      <EmailField value={email} onChange={setEmail} pending={pending} /><PasswordField label="Crie sua senha" name="password" value={password} onChange={setPassword} pending={pending} />
+      <FormError error={error} /><SubmitButton pending={pending}>{mentor ? 'Criar conta de mentor' : 'Criar conta de cliente'}</SubmitButton>
+    </form><p className="auth-fine-print">Você confirma seu e-mail com um código antes de entrar.</p><div className="auth-links"><Link to="/login">Já tenho uma conta</Link><Link to={mentor ? '/register/client' : '/register/mentor'}>{mentor ? 'Quero praticar como cliente' : 'Quero ser mentor'}</Link></div>
+  </AuthLayout>;
+}
 
-      <div className="auth-card">
-        {requested ? (
-          <div className="auth-requested" aria-live="polite">
-            <span className="auth-card-icon"><Mail size={27} strokeWidth={1.6} aria-hidden="true" /></span>
-            <span className="eyebrow">SOLICITAÇÃO RECEBIDA</span>
-            <h2>O próximo passo está no seu e-mail.</h2>
-            <p>Se o acesso estiver disponível para <strong>{email.trim()}</strong>, você receberá um link para entrar em {org.name}.</p>
-            <div className="local-mail-notice"><span className="local-mail-label">E-mail simulado · Piloto local</span><p>No piloto local, consulte a mensagem com <code>npm run inbox</code>.</p><p>Abra o link neste navegador e confirme a entrada. Nenhum e-mail externo é enviado nesta etapa.</p></div>
-            <button type="button" className="button button-secondary auth-full-width" onClick={() => { setRequested(false); setError(null); }}>Usar outro e-mail</button>
-            <p className="auth-fine-print">O link é de uso único. Se ele expirar, solicite outro acesso.</p>
-          </div>
-        ) : (
-          <>
-            <span className="auth-card-icon"><AudioLines size={29} strokeWidth={1.8} aria-hidden="true" /></span>
-            <h2>{registering ? 'Encontre seu ponto de partida.' : 'Que bom ter você por aqui.'}</h2>
-            <p className="auth-card-description">{registering ? 'Crie sua conta para começar a jornada no Matraca.' : 'Entre com um link de acesso. Você não precisa de senha.'}</p>
-            {allowRegister && <div className="auth-tabs" role="group" aria-label="Tipo de acesso"><button type="button" aria-pressed={!registering} disabled={pending} className={!registering ? 'active' : ''} onClick={() => { setMode('login'); setError(null); }}>Entrar</button><button type="button" aria-pressed={registering} disabled={pending} className={registering ? 'active' : ''} onClick={() => { setMode('register'); setError(null); }}>Criar conta</button></div>}
-            {invalidLink && <div className="form-notice" role="status">Este link não está mais disponível ou não pertence a este endereço. Solicite um novo link para entrar.</div>}
-            <form onSubmit={submit} className="auth-form">
-              {registering && <label htmlFor="auth-name">Como podemos chamar você?<input id="auth-name" name="name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} placeholder="Seu nome" required minLength={2} maxLength={120} disabled={pending} /></label>}
-              <label htmlFor="auth-email">Seu e-mail<input id="auth-email" name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} value={email} onChange={event => setEmail(event.target.value)} placeholder="voce@exemplo.com" required maxLength={254} disabled={pending} aria-describedby={error ? 'auth-error' : undefined} /></label>
-              {error && <p className="form-error" id="auth-error" role="alert">{error}</p>}
-              <button type="submit" className="button button-primary auth-full-width" disabled={pending}>{pending ? <><RefreshCw size={17} className="spinning" aria-hidden="true" /> Solicitando acesso…</> : <>{registering ? 'Criar conta e receber link' : 'Receber link de acesso'} <ArrowRight size={17} aria-hidden="true" /></>}</button>
-            </form>
-            <p className="auth-fine-print">{partner ? 'Ainda não tem acesso? Peça o cadastro à sua escola ou ao administrador da organização.' : backoffice ? 'Este ambiente é exclusivo para a equipe autorizada do Matraca.' : 'Um link individual para acessar sua conta com segurança.'}</p>
-          </>
-        )}
-      </div>
-    </section>
-  );
+const challengePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+export function VerificationPage({ invitation = false }: { invitation?: boolean }) {
+  const [params, setParams] = useSearchParams();
+  const challengeId = params.get('challengeId') ?? '';
+  const [code, setCode] = useState(''), [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false), [complete, setComplete] = useState(false);
+  const [error, setError] = useState<string | null>(null), [notice, setNotice] = useState<string | null>(null);
+  const validId = challengePattern.test(challengeId);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (pending || !validId) return;
+    setPending(true); setError(null); setNotice(null);
+    try {
+      await apiJson<void>(invitation ? '/api/auth/activate-invitation' : '/api/auth/verify-email', { method: 'POST', body: { challengeId, code, ...(invitation ? { password } : {}) } });
+      setPassword(''); setCode(''); setComplete(true);
+    } catch (cause) { setError(messageFrom(cause)); }
+    finally { setPending(false); }
+  }
+  async function resend() {
+    if (pending || !validId) return;
+    setPending(true); setError(null); setNotice(null);
+    try {
+      const result = await apiJson<{ challengeId: string }>('/api/auth/resend-code', { method: 'POST', body: { challengeId } });
+      if (result.challengeId !== challengeId) { setCode(''); setParams({ challengeId: result.challengeId }, { replace: true }); }
+      setNotice('Se um novo código puder ser enviado, ele chegará ao seu e-mail. Aguarde um minuto entre solicitações.');
+    } catch (cause) { setError(messageFrom(cause)); }
+    finally { setPending(false); }
+  }
+  if (complete) return <AuthLayout title={invitation ? 'Conta ativada' : 'E-mail confirmado'} description="Agora entre com seu e-mail e sua senha para continuar."><div className="auth-success" role="status"><CircleCheck size={25} aria-hidden="true" /><p>{invitation ? 'Sua senha foi definida.' : 'Seu cadastro foi confirmado.'}</p></div><Link className="button button-primary auth-full-width" to="/login">Entrar na minha conta<ArrowRight size={17} aria-hidden="true" /></Link></AuthLayout>;
+  return <AuthLayout title={invitation ? 'Ative sua conta.' : 'Confirme seu e-mail.'} description="Se a solicitação puder ser atendida, você receberá um código de 8 dígitos. Use o mesmo navegador em que iniciou o pedido.">
+    {validId ? <><form className="auth-form" onSubmit={submit} aria-busy={pending}>
+      <div className="auth-field"><label htmlFor="auth-code">{invitation ? 'Código de ativação' : 'Código de confirmação'}</label><input id="auth-code" className="auth-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" minLength={8} maxLength={8} value={code} onChange={event => setCode(event.target.value.replace(/\s/g, ''))} required disabled={pending} aria-describedby="auth-code-hint" /><small className="auth-field-hint" id="auth-code-hint">O código vale por 10 minutos. Você pode colar os 8 dígitos.</small></div>
+      {invitation && <PasswordField label="Crie sua senha" name="password" value={password} onChange={setPassword} pending={pending} />}
+      <FormError error={error} />{notice && <p className="form-notice" role="status">{notice}</p>}<SubmitButton pending={pending}>{invitation ? 'Ativar minha conta' : 'Confirmar e-mail'}</SubmitButton>
+    </form><button className="button button-text auth-full-width" type="button" onClick={() => void resend()} disabled={pending}>Reenviar código</button></> : <p className="form-error" role="alert">Inicie uma nova solicitação para receber seu código.</p>}
+    <div className="auth-links"><Link to={invitation ? '/activate-invitation' : '/register/client'}>Começar novamente</Link><Link to="/login">Voltar para entrar</Link></div>
+  </AuthLayout>;
+}
+
+export function InvitationPage() {
+  const [params] = useSearchParams();
+  return params.has('challengeId') ? <VerificationPage invitation /> : <EmailRequestPage invitation />;
+}
+
+export function EmailRequestPage({ invitation = false }: { invitation?: boolean }) {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState(''), [pending, setPending] = useState(false), [complete, setComplete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (pending) return;
+    setPending(true); setError(null);
+    try {
+      const result = await apiJson<{ challengeId?: string }>(invitation ? '/api/auth/request-invitation' : '/api/auth/forgot-password', { method: 'POST', body: { email: email.trim() } });
+      if (invitation) navigate(`/activate-invitation?challengeId=${encodeURIComponent(result.challengeId ?? '')}`);
+      else setComplete(true);
+    } catch (cause) { setError(messageFrom(cause)); }
+    finally { setPending(false); }
+  }
+  return <AuthLayout title={invitation ? 'Recebeu um convite?' : 'Vamos recuperar seu acesso.'} description={invitation ? 'Informe o e-mail cadastrado pela sua organização para receber um código e definir sua senha.' : 'Informe seu e-mail para receber um link de redefinição de senha. Ele não entra na sua conta.'}>
+    {complete ? <div className="auth-requested" role="status"><Mail size={26} aria-hidden="true" /><h3>Confira seu e-mail</h3><p>Se a solicitação puder ser atendida, enviaremos as instruções. O link vale por 15 minutos.</p><button className="button button-secondary auth-full-width" onClick={() => { setComplete(false); setError(null); }} type="button">Usar outro e-mail</button></div>
+      : <form onSubmit={submit} className="auth-form" aria-busy={pending}><EmailField value={email} onChange={setEmail} pending={pending} /><FormError error={error} /><SubmitButton pending={pending}>{invitation ? 'Solicitar código de ativação' : 'Enviar recuperação'}</SubmitButton></form>}
+    <div className="auth-links"><Link to="/login">Voltar para entrar</Link>{invitation && <Link to="/forgot-password">Já tenho uma conta</Link>}</div>
+  </AuthLayout>;
+}
+
+export function ResetPasswordPage() {
+  const location = useLocation();
+  // Keep the reset proof only in this mounted page. Reloading requires reopening the email.
+  const [token, setToken] = useState(() => location.hash.slice(1));
+  const [password, setPassword] = useState(''), [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); }, []);
+  const validToken = /^[A-Za-z0-9_-]{43}$/u.test(token);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (pending || !validToken) return;
+    setPending(true); setError(null);
+    try {
+      await apiJson<void>('/api/auth/reset-password', { method: 'POST', body: { token, password } });
+      setPassword(''); setToken(''); window.location.replace('/login?notice=password-reset');
+    } catch (cause) { setError(messageFrom(cause)); setPending(false); }
+  }
+  return <AuthLayout title="Defina sua nova senha." description="Depois da alteração, suas sessões serão encerradas. Você entra novamente com a nova senha.">
+    {validToken ? <form className="auth-form" onSubmit={submit} aria-busy={pending}><PasswordField label="Nova senha" name="password" value={password} onChange={setPassword} pending={pending} /><FormError error={error} /><SubmitButton pending={pending}>Redefinir senha</SubmitButton></form>
+      : <p className="form-error" role="alert">Abra o link recebido por e-mail para redefinir sua senha. Se ele expirou, solicite outro.</p>}
+    <div className="auth-links"><Link to="/forgot-password">Solicitar nova recuperação</Link><Link to="/login">Voltar para entrar</Link></div>
+  </AuthLayout>;
+}
+
+export function ChangePasswordPage() {
+  const { status, org, user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [currentPassword, setCurrentPassword] = useState(''), [newPassword, setNewPassword] = useState('');
+  const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
+  if (status !== 'ready' || !org) return <AccessState />;
+  if (!user) return <Navigate to="/session-expired" replace />;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (pending) return;
+    setPending(true); setError(null);
+    try {
+      await apiJson<void>('/api/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } });
+      setCurrentPassword(''); setNewPassword(''); window.location.replace('/login?notice=password-changed');
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        // A wrong current password and an expired session share 401. Probe the session
+        // before clearing it, so a typing error does not sign out a valid identity.
+        try { await apiJson('/api/auth/session'); setError('Não foi possível confirmar sua senha atual. Confira e tente novamente.'); }
+        catch (sessionError) {
+          if (sessionError instanceof ApiError && sessionError.status === 401) { await logout(); navigate('/session-expired', { replace: true }); }
+          else setError(messageFrom(sessionError));
+        }
+      } else setError(messageFrom(cause));
+      setPending(false);
+    }
+  }
+  return <AuthLayout title="Altere sua senha." description="Confirme sua senha atual e escolha uma nova. Você precisará entrar novamente em todos os seus dispositivos.">
+    <form className="auth-form" onSubmit={submit} aria-busy={pending}>
+      <input type="text" name="username" autoComplete="username" value={user.email} readOnly className="auth-username" tabIndex={-1} aria-label="E-mail da conta" />
+      <PasswordField label="Senha atual" name="currentPassword" value={currentPassword} onChange={setCurrentPassword} pending={pending} current />
+      <PasswordField label="Nova senha" name="newPassword" value={newPassword} onChange={setNewPassword} pending={pending} /><FormError error={error} /><SubmitButton pending={pending}>Alterar senha</SubmitButton>
+    </form><div className="auth-links"><Link to={sessionHome(org)}>Voltar ao meu espaço</Link><Link to="/forgot-password">Esqueci minha senha</Link></div>
+  </AuthLayout>;
+}
+
+export function SessionExpiredPage() {
+  return <AuthLayout title="Sua sessão terminou." description="Entre novamente para continuar no seu espaço."><Link className="button button-primary auth-full-width auth-return" to="/login">Entrar na minha conta<ArrowRight size={17} aria-hidden="true" /></Link></AuthLayout>;
+}
+
+export function LoginConfirmationPage() {
+  useEffect(() => { if (window.location.hash || window.location.search) window.history.replaceState(window.history.state, '', '/login/confirm'); }, []);
+  return <AuthLayout title="O acesso agora é com senha." description="Os antigos links de entrada não são mais usados. Se você ainda não definiu uma senha, recupere seu acesso."><div className="auth-links"><Link to="/forgot-password">Definir ou recuperar minha senha</Link><Link to="/login">Entrar com senha</Link></div></AuthLayout>;
 }
 
 const roleNames: Record<string, string> = {
-  student: 'Aluno',
-  teacher: 'Professor',
-  school: 'Gestão de escola',
-  org_admin: 'Administrador da organização',
-  operator: 'Operação Matraca',
+  student: 'Cliente', mentor: 'Mentor', teacher: 'Professor', school: 'Gestão de escola', org_admin: 'Administrador da organização', operator: 'Operação Matraca',
 };
-
-export function LoginConfirmationPage() {
-  const { status, org, user } = useAuth();
-  const { hash } = useLocation();
-  const token = hash.slice(1);
-  const [preview, setPreview] = useState<{ token: string; email: string } | null>(null);
-  const email = preview?.token === token ? preview.email : null;
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    setPreview(null);
-    setError(null);
-    void apiJson<{ email: string }>('/api/auth/preview', {
-      method: 'POST', body: { token }, signal: controller.signal,
-    }).then(result => setPreview({ token, email: result.email })).catch(cause => {
-      if (!controller.signal.aborted) setError(messageFrom(cause));
-    });
-    return () => controller.abort();
-  }, [token]);
-
-  async function confirm(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy || !email) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await apiJson<{ destination: '/app' | '/backoffice' }>('/api/auth/consume', {
-        method: 'POST', body: { token },
-      });
-      window.location.replace(result.destination);
-    } catch (cause) {
-      setError(messageFrom(cause));
-      setBusy(false);
-    }
-  }
-
-  if (status !== 'ready' || !org) return <AccessState />;
-  return <section className="access-state container">
-    <span className="access-state-icon"><LockKeyhole size={24} aria-hidden="true" /></span>
-    <h1>Confirme sua entrada</h1>
-    {email ? <p>Entre em {org.name} com <strong>{email}</strong>.</p> : !error && <p role="status">Conferindo o link…</p>}
-    {error && <p role="alert" className="form-error">{error}</p>}
-    {email && <form onSubmit={confirm}>
-      <button className="button button-primary" disabled={busy}>{busy ? 'Entrando…' : 'Confirmar entrada'}</button>
-    </form>}
-    <Link to={user ? '/login?switch=1' : '/login'} className="button button-text">Solicitar novo link</Link>
-  </section>;
-}
 
 export function LogoutButton() {
   const { logout } = useAuth();
@@ -273,8 +385,8 @@ export function LogoutButton() {
 export function WorkspaceNavigation() {
   const { user, org } = useAuth();
   const location = useLocation();
-  if (!user || !/^\/(app|admin|teacher|backoffice)(\/|$)/.test(location.pathname)) return null;
-  return <div className="workspace-nav-wrap"><nav className="workspace-nav container" aria-label="Navegação do seu espaço">{org?.kind !== 'backoffice' && !user.roles.includes('student') && <NavLink to="/app" end><UserRound size={16} aria-hidden="true" />Visão geral</NavLink>}{user.roles.includes('student') && <NavLink to="/app/journey"><Compass size={16} aria-hidden="true" />Minha jornada</NavLink>}{user.roles.includes('student') && <NavLink to="/app/classes"><Users size={16} aria-hidden="true" />Minhas turmas</NavLink>}{user.roles.includes('student') && org?.settings.coursesEnabled !== false && <NavLink to="/app/courses"><BookOpen size={16} aria-hidden="true" />Meus cursos</NavLink>}{user.roles.includes('student') && <NavLink to="/app/recordings"><AudioLines size={16} aria-hidden="true" />Estúdio de prática</NavLink>}{user.roles.includes('student') && <NavLink to="/app/evaluations"><ClipboardList size={16} aria-hidden="true" />Avaliações</NavLink>}{user.roles.includes('student') && <NavLink to="/app/evolution"><TrendingUp size={16} aria-hidden="true" />Evolução</NavLink>}{user.roles.includes('student') && <NavLink to="/app/mentoring"><MessageSquare size={16} aria-hidden="true" />Mentorias</NavLink>}{user.roles.includes('teacher') && <NavLink to="/teacher/mentoring"><MessageSquare size={16} aria-hidden="true" />Acompanhamento docente</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/mentoring"><MessageSquare size={16} aria-hidden="true" />Acompanhamento</NavLink>}{user.roles.includes('student') && <NavLink to="/app/achievements"><Trophy size={16} aria-hidden="true" />Conquistas</NavLink>}{user.roles.includes('org_admin') && <NavLink to="/admin/gamification"><Trophy size={16} aria-hidden="true" />Rankings</NavLink>}{user.roles.includes('student') && org?.kind === 'matraca' && <NavLink to="/app/store"><ShoppingBag size={16} aria-hidden="true" />Loja</NavLink>}{user.roles.includes('org_admin') && org?.kind === 'partner' && <NavLink to="/admin/billing"><ReceiptText size={16} aria-hidden="true" />Faturamento</NavLink>}{user.roles.includes('student') && <NavLink to="/app/wallet"><Wallet size={16} aria-hidden="true" />Minha carteira</NavLink>}{user.roles.includes('teacher') && <NavLink to="/teacher"><BookOpen size={16} aria-hidden="true" />Área do professor</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/education"><Users size={16} aria-hidden="true" />Pessoas e turmas</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/credits"><Wallet size={16} aria-hidden="true" />Créditos</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/courses"><BookOpen size={16} aria-hidden="true" />Cursos</NavLink>}{user.roles.includes('org_admin') && <NavLink to="/admin" end><Building2 size={16} aria-hidden="true" />Identidade e preferências</NavLink>}{org?.kind === 'backoffice' && user.roles.includes('operator') && <><NavLink to="/backoffice" end><Building2 size={16} aria-hidden="true" />Organizações</NavLink><NavLink to="/backoffice/operations"><Activity size={16} aria-hidden="true" />Operação</NavLink><NavLink to="/backoffice/courses"><BookOpen size={16} aria-hidden="true" />Cursos</NavLink><NavLink to="/backoffice/gamification"><Trophy size={16} aria-hidden="true" />Rankings</NavLink><NavLink to="/backoffice/credits"><Wallet size={16} aria-hidden="true" />Créditos</NavLink><NavLink to="/backoffice/commerce"><ShoppingBag size={16} aria-hidden="true" />Loja e pedidos</NavLink><NavLink to="/backoffice/billing"><ReceiptText size={16} aria-hidden="true" />Faturamento</NavLink></>}</nav></div>;
+  if (!user || !/^\/(app|admin|teacher|backoffice|account)(\/|$)/.test(location.pathname)) return null;
+  return <div className="workspace-nav-wrap"><nav className="workspace-nav container" aria-label="Navegação do seu espaço">{org?.kind !== 'backoffice' && !user.roles.includes('student') && <NavLink to="/app" end><UserRound size={16} aria-hidden="true" />Visão geral</NavLink>}{user.roles.includes('student') && <NavLink to="/app/journey"><Compass size={16} aria-hidden="true" />Minha jornada</NavLink>}{user.roles.includes('student') && <NavLink to="/app/classes"><Users size={16} aria-hidden="true" />Minhas turmas</NavLink>}{user.roles.includes('student') && org?.settings.coursesEnabled !== false && <NavLink to="/app/courses"><BookOpen size={16} aria-hidden="true" />Meus cursos</NavLink>}{user.roles.includes('student') && <NavLink to="/app/recordings"><AudioLines size={16} aria-hidden="true" />Estúdio de prática</NavLink>}{user.roles.includes('student') && <NavLink to="/app/evaluations"><ClipboardList size={16} aria-hidden="true" />Avaliações</NavLink>}{user.roles.includes('student') && <NavLink to="/app/evolution"><TrendingUp size={16} aria-hidden="true" />Evolução</NavLink>}{user.roles.includes('student') && <NavLink to="/app/mentoring"><MessageSquare size={16} aria-hidden="true" />Mentorias</NavLink>}{user.roles.includes('teacher') && <NavLink to="/teacher/mentoring"><MessageSquare size={16} aria-hidden="true" />Acompanhamento docente</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/mentoring"><MessageSquare size={16} aria-hidden="true" />Acompanhamento</NavLink>}{user.roles.includes('student') && <NavLink to="/app/achievements"><Trophy size={16} aria-hidden="true" />Conquistas</NavLink>}{user.roles.includes('org_admin') && <NavLink to="/admin/gamification"><Trophy size={16} aria-hidden="true" />Rankings</NavLink>}{user.roles.includes('student') && org?.kind === 'matraca' && <NavLink to="/app/store"><ShoppingBag size={16} aria-hidden="true" />Loja</NavLink>}{user.roles.includes('org_admin') && org?.kind === 'partner' && <NavLink to="/admin/billing"><ReceiptText size={16} aria-hidden="true" />Faturamento</NavLink>}{user.roles.includes('student') && <NavLink to="/app/wallet"><Wallet size={16} aria-hidden="true" />Minha carteira</NavLink>}{user.roles.includes('teacher') && <NavLink to="/teacher"><BookOpen size={16} aria-hidden="true" />Área do professor</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/education"><Users size={16} aria-hidden="true" />Pessoas e turmas</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/credits"><Wallet size={16} aria-hidden="true" />Créditos</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/courses"><BookOpen size={16} aria-hidden="true" />Cursos</NavLink>}{user.roles.includes('org_admin') && <NavLink to="/admin" end><Building2 size={16} aria-hidden="true" />Identidade e preferências</NavLink>}{org?.kind === 'backoffice' && user.roles.includes('operator') && <><NavLink to="/backoffice" end><Building2 size={16} aria-hidden="true" />Organizações</NavLink><NavLink to="/backoffice/operations"><Activity size={16} aria-hidden="true" />Operação</NavLink><NavLink to="/backoffice/courses"><BookOpen size={16} aria-hidden="true" />Cursos</NavLink><NavLink to="/backoffice/gamification"><Trophy size={16} aria-hidden="true" />Rankings</NavLink><NavLink to="/backoffice/credits"><Wallet size={16} aria-hidden="true" />Créditos</NavLink><NavLink to="/backoffice/commerce"><ShoppingBag size={16} aria-hidden="true" />Loja e pedidos</NavLink><NavLink to="/backoffice/billing"><ReceiptText size={16} aria-hidden="true" />Faturamento</NavLink></>}<NavLink to="/account/password"><LockKeyhole size={16} aria-hidden="true" />Alterar senha</NavLink></nav></div>;
 }
 
 export function AuthenticatedArea({ area = 'student', children }: { area?: 'student' | 'admin' | 'teacher' | 'learner' | 'backoffice'; children?: ReactNode }) {
@@ -300,8 +412,9 @@ export function AuthenticatedArea({ area = 'student', children }: { area?: 'stud
       <div className="member-breadcrumb"><Link to={sessionHome(org)}>Meu espaço</Link><ChevronRight size={14} aria-hidden="true" /><span>{area === 'backoffice' ? 'Backoffice' : area === 'admin' ? 'Gestão' : 'Visão geral'}</span></div>
       <div className="member-heading"><div><span className="eyebrow">{org.name}</span><h1>Olá, {user.name.split(' ')[0]}.</h1><p>{heading}</p></div><LogoutButton /></div>
       <div className="member-grid">
-        <article className="member-identity"><span className="member-avatar"><UserRound size={28} strokeWidth={1.6} aria-hidden="true" /></span><h2>{user.name}</h2><p>{user.email}</p><div className="role-tags">{user.roles.map(role => <span key={role}>{roleNames[role] ?? 'Perfil da organização'}</span>)}</div><div className="identity-divider" /><span className="member-org-label">Organização atual</span><strong className="member-org-name"><Building2 size={16} aria-hidden="true" />{org.name}</strong><span className="session-confirmation"><CircleCheck size={14} aria-hidden="true" />Acesso confirmado</span><p className="member-isolation-note">Seu perfil e sua jornada ficam separados dos seus acessos em outras organizações.</p></article>
+        <article className="member-identity"><span className="member-avatar"><UserRound size={28} strokeWidth={1.6} aria-hidden="true" /></span><h2>{user.name}</h2><p>{user.email}</p><div className="role-tags">{user.roles.map(role => <span key={role}>{role === 'student' && org.kind === 'partner' ? 'Aluno' : roleNames[role] ?? 'Perfil da organização'}</span>)}</div><div className="identity-divider" /><span className="member-org-label">Organização atual</span><strong className="member-org-name"><Building2 size={16} aria-hidden="true" />{org.name}</strong><span className="session-confirmation"><CircleCheck size={14} aria-hidden="true" />Acesso confirmado</span><p className="member-isolation-note">Seu perfil e sua jornada ficam separados dos seus acessos em outras organizações.</p></article>
         <div className="member-main">
+          {user.roles.includes('mentor') && <div className="form-notice" role="status"><strong>Seu perfil de mentor</strong><p>Seu cadastro está salvo. A área profissional e as ofertas de serviços ainda não estão disponíveis.</p></div>}
           <div className="education-dashboard-links">{user.roles.includes('student') && org.settings.coursesEnabled !== false && <Link to="/app/courses"><BookOpen size={20} /><span><strong>Meus cursos</strong><small>Conteúdo, práticas e referências da sua jornada.</small></span><ArrowRight size={17} /></Link>}{canAdmin && <Link to="/admin/courses"><BookOpen size={20} /><span><strong>Cursos e programas</strong><small>{user.roles.includes('org_admin') ? 'Monte a metodologia e publique para seus alunos.' : 'Atribua os programas da organização à sua escola.'}</small></span><ArrowRight size={17} /></Link>}{user.roles.includes('student') && <Link to="/app/wallet"><Wallet size={20} /><span><strong>Minha carteira</strong><small>Saldo disponível, recebimentos e histórico de consumo.</small></span><ArrowRight size={17} /></Link>}{canAdmin && <Link to="/admin/credits"><Wallet size={20} /><span><strong>Gestão de créditos</strong><small>Carteiras, concessões e limites das escolas.</small></span><ArrowRight size={17} /></Link>}{user.roles.includes('student') && <Link to="/app/classes"><Users size={20} /><span><strong>Minhas turmas e escolas</strong><small>Acompanhe seus vínculos e seu histórico.</small></span><ArrowRight size={17} /></Link>}{user.roles.includes('teacher') && <Link to="/teacher"><BookOpen size={20} /><span><strong>Minha área de professor</strong><small>Turmas e alunos atribuídos a você.</small></span><ArrowRight size={17} /></Link>}{canAdmin && <Link to="/admin/education"><Users size={20} /><span><strong>Pessoas e turmas</strong><small>Cadastros, vínculos e gestão escolar.</small></span><ArrowRight size={17} /></Link>}</div>
           {user.roles.includes('teacher') && <Link className="member-management-link" to="/teacher/mentoring">
             <span><MessageSquare size={17} aria-hidden="true" />Consulte mentorias e planos dos seus alunos.</span>

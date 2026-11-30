@@ -53,6 +53,9 @@ export async function apiJson<T>(path: string, options: ApiOptions = {}): Promis
     });
 
     if (!response.ok) {
+      if (response.status === 401 && !path.startsWith('/api/auth/')) {
+        window.dispatchEvent(new Event('matraca:session-expired'));
+      }
       let message = responseMessages[response.status] ?? 'O serviço não está disponível agora. Tente novamente em instantes.';
       if ([400, 402, 409, 422].includes(response.status)) {
         const problem = await response.json().catch(() => null) as { error?: unknown } | null;
