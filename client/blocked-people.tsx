@@ -46,7 +46,7 @@ function BlockedPeople({ mentor }: { mentor: boolean }) {
           <div className="offer-list">
             {request.data.blocks.map((block) => (
               <BlockedPerson
-                key={`${block.peerId}:${block.revision}`}
+                key={`${block.blockId}:${block.revision}`}
                 block={block}
                 reload={request.retry}
                 removed={() => {
@@ -103,7 +103,7 @@ function BlockedPerson({
     setError(null);
     setConflict(false);
     try {
-      await apiJson(`${path}/${block.peerId}/unblock`, {
+      await apiJson(`${path}/${block.blockId}/unblock`, {
         method: 'POST',
         body: { expectedRevision: block.revision },
       });
@@ -116,10 +116,10 @@ function BlockedPerson({
     }
   }
   return (
-    <article className="avulso-card blocked-person-card" aria-labelledby={`blocked-person-${block.peerId}`}>
-      <h2 id={`blocked-person-${block.peerId}`}>{block.peerLabel}</h2>
+    <article className="avulso-card blocked-person-card" aria-labelledby={`blocked-person-${block.blockId}`}>
+      <h2 id={`blocked-person-${block.blockId}`}>{block.peerLabel}</h2>
       <p>
-        Bloqueio criado em {mentorDate(block.createdAt)} · Referência {block.peerId.slice(0, 8)}.
+        Bloqueio criado em {mentorDate(block.createdAt)} · Referência {block.blockId.slice(0, 8)}.
       </p>
       <p>Última alteração: {mentorDate(block.updatedAt)}.</p>
       {confirming ? (

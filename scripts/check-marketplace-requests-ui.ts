@@ -9,6 +9,7 @@ import type { MentorProfileView, ProfessionalProfile } from '../server/mentor-pr
 import type { OwnRequest } from '../server/marketplace-requests.js';
 import type { MarketplaceProposal } from '../server/marketplace-proposals.js';
 import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
+import type { OwnBlocksPage } from '../server/marketplace-conversation-contract.js';
 import {
   createPasswordFixture,
   passwordHeaders,
@@ -544,6 +545,15 @@ try {
       .n,
     1,
   );
+  const ownBlocks = (await call(client, '/api/marketplace/me/blocks')).json<OwnBlocksPage>();
+  assert.equal(ownBlocks.blocks.length, 1);
+  assert.ok(!JSON.stringify(ownBlocks).includes(pendingMentor.userId));
+  assert.ok(!JSON.stringify(ownBlocks).includes(client.userId));
+  const blockId = ownBlocks.blocks[0].blockId;
+  assert.deepEqual(
+    Object.keys(ownBlocks.blocks[0]).sort(),
+    ['blockId', 'createdAt', 'peerLabel', 'revision', 'updatedAt'].sort(),
+  );
   await page.getByRole('link', { name: 'Pessoas bloqueadas', exact: true }).click();
   await expect(page).toHaveURL(`${base}/app/blocked-people`);
   await expect(page.getByRole('heading', { name: 'Pessoas bloqueadas', exact: true })).toBeVisible();
@@ -556,12 +566,7 @@ try {
   await staleBlocks.goto(`${base}/app/blocked-people`);
   await staleBlocks.getByRole('button', { name: 'Desbloquear pessoa', exact: true }).click();
   await page.getByRole('button', { name: 'Desbloquear pessoa', exact: true }).click();
-  await action(
-    page,
-    `/api/marketplace/me/blocks/${pendingMentor.userId}/unblock`,
-    'POST',
-    'Confirmar desbloqueio',
-  );
+  await action(page, `/api/marketplace/me/blocks/${blockId}/unblock`, 'POST', 'Confirmar desbloqueio');
   await expect(
     page.getByText(
       'Seu bloqueio foi removido. Novas interações continuam sujeitas às condições do marketplace.',
@@ -581,12 +586,7 @@ try {
       { blocker_id: pendingMentor.userId, active: true },
     ].sort((a, b) => a.blocker_id.localeCompare(b.blocker_id)),
   );
-  await action(
-    staleBlocks,
-    `/api/marketplace/me/blocks/${pendingMentor.userId}/unblock`,
-    'POST',
-    'Confirmar desbloqueio',
-  );
+  await action(staleBlocks, `/api/marketplace/me/blocks/${blockId}/unblock`, 'POST', 'Confirmar desbloqueio');
   await expect(staleBlocks.locator('.blocked-person-card')).toHaveCount(0);
   assert.equal(
     (
@@ -604,10 +604,16 @@ try {
   await expect(pendingPage).toHaveURL(`${base}/mentor/blocked-people`);
   await expect(pendingPage.locator('.blocked-person-card')).toHaveCount(1);
   await expect(pendingPage.locator('.blocked-person-card')).not.toContainText(privateName);
+  const mentorBlocks = (await call(pendingMentor, '/api/marketplace/me/blocks')).json<OwnBlocksPage>();
+  assert.equal(mentorBlocks.blocks.length, 1);
+  assert.ok(!JSON.stringify(mentorBlocks).includes(client.userId));
+  assert.ok(!JSON.stringify(mentorBlocks).includes(pendingMentor.userId));
+  const mentorBlockId = mentorBlocks.blocks[0].blockId;
+  assert.notEqual(mentorBlockId, blockId);
   await pendingPage.getByRole('button', { name: 'Desbloquear pessoa', exact: true }).click();
   await action(
     pendingPage,
-    `/api/marketplace/me/blocks/${client.userId}/unblock`,
+    `/api/marketplace/me/blocks/${mentorBlockId}/unblock`,
     'POST',
     'Confirmar desbloqueio',
   );
@@ -656,6 +662,7 @@ try {
           'mobile_keyboard',
           'closed_request_private_history',
           'own_blocks_after_context_retention',
+          'opaque_block_handles_without_person_identity',
           'unblock_replay_and_opposite_block_preserved',
           'empty_block_page_previous_navigation',
         ],
