@@ -141,6 +141,16 @@ async function checkRuntimeTables(db: Database) {
     await assert.rejects(() => client.query("UPDATE marketplace_proposal_versions SET document='{}' WHERE proposal_id=$1", [proposalId]),
       { code: '23514' });
     await client.query('ROLLBACK TO SAVEPOINT immutable_marketplace_probe');
+    const block = (await client.query<{ id: string }>(`INSERT INTO marketplace_blocks(org_id,blocker_id,blocked_id,active)
+      VALUES($1,$2,$3,true) RETURNING id`, [orgId, clientId, userId])).rows[0];
+    assert.ok(block.id && block.id !== clientId && block.id !== userId);
+    assert.deepEqual((await client.query(`UPDATE marketplace_blocks SET active=false,revision=revision+1,updated_at=clock_timestamp()
+      WHERE org_id=$1 AND blocker_id=$2 AND id=$3 RETURNING id,active,revision`, [orgId, clientId, block.id])).rows[0],
+    { id: block.id, active: false, revision: 2 });
+    await client.query('SAVEPOINT block_identity_probe');
+    await assert.rejects(() => client.query('UPDATE marketplace_blocks SET id=gen_random_uuid(),revision=revision+1 WHERE id=$1', [block.id]),
+      { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT block_identity_probe');
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });

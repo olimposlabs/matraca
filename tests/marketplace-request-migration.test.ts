@@ -5,7 +5,7 @@ import { createDatabase } from '../server/db.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { offerProfessional } from './mentor-offer-fixture.js';
 
-it('AV08 upgrade 026→027 preserva identidade, sessão, carteira, perfil e oferta',async()=>{
+it('AV08 upgrade 026→028 preserva identidade, sessão, carteira, oferta e bloqueio preexistente',async()=>{
   const schema=`request_upgrade_${randomUUID().replaceAll('-','')}`,base=testDatabaseUrl(),control=createDatabase(base),url=new URL(base);
   url.searchParams.set('options',`-c search_path=${schema}`);const db=createDatabase(url.href);
   const migrations=new URL('../server/migrations/',import.meta.url),orgId=randomUUID(),userId=randomUUID();
@@ -35,5 +35,18 @@ it('AV08 upgrade 026→027 preserva identidade, sessão, carteira, perfil e ofer
     expect(await snapshot()).toEqual(before);
     expect((await db.query('SELECT 1 FROM marketplace_requests')).rowCount).toBe(0);
     expect((await db.query('SELECT 1 FROM marketplace_proposals')).rowCount).toBe(0);
+    const peerId=randomUUID();
+    await db.query(`INSERT INTO users(id,org_id,email,name,roles,status)
+      VALUES($1,$2,'peer-upgrade@example.test','Contraparte sintética',ARRAY['student'],'active')`,[peerId,orgId]);
+    await db.query(`INSERT INTO marketplace_blocks(org_id,blocker_id,blocked_id,active,revision)
+      VALUES($1,$2,$3,true,3)`,[orgId,userId,peerId]);
+    const previousBlock=(await db.query('SELECT to_jsonb(b) AS block FROM marketplace_blocks b')).rows[0].block;
+    await db.query(await readFile(new URL('028_marketplace_block_handles.sql',migrations),'utf8'));
+    const {id,...rest}=(await db.query('SELECT to_jsonb(b) AS block FROM marketplace_blocks b')).rows[0].block;
+    expect(rest).toEqual(previousBlock);
+    expect(id).toMatch(/^[0-9a-f-]{36}$/u);
+    expect([userId,peerId,orgId]).not.toContain(id);
+    await expect(db.query('UPDATE marketplace_blocks SET id=gen_random_uuid(),revision=revision+1 WHERE id=$1',[id]))
+      .rejects.toMatchObject({code:'23514'});
   } finally {await db.close();await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);await control.close();}
 });
