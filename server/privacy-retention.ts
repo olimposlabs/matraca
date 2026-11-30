@@ -138,6 +138,13 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       AND ($1::uuid IS NULL OR target_org_id=$1) AND ($2::uuid IS NULL OR target_user_id=$2)
     ORDER BY id`);
   const mentorAssets = mentorAssetRows.map(row => row.id);
+  const offerRows = scope.orgId ? (await client.query<{id:string;revision:number;published_version:number|null}>(`
+    SELECT id,revision,published_version FROM mentor_offers
+    WHERE org_id=$1 AND ($2::uuid IS NULL OR mentor_id=$2) ORDER BY id`, parameters)).rows : [];
+  const offerVersions = scope.orgId ? await ids(`SELECT offer_id::text||':'||version AS id FROM mentor_offer_versions
+    WHERE org_id=$1 AND ($2::uuid IS NULL OR mentor_id=$2) ORDER BY offer_id,version`) : [];
+  const mentorOffers = offerRows.map(row => row.id);
+
 
   // Current goals/preferences are account profile data. Only explicit erasure removes them.
   const goals = scope.orgId ? (await client.query<{id:string;revision:number}>(
@@ -177,12 +184,12 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       AND (response<>'' OR snapshot->>'title' IS DISTINCT FROM 'Conteúdo removido' OR snapshot->>'description' IS DISTINCT FROM '')
     ORDER BY id`);
   const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history,
-    passwordCredentials, identityChallenges, mentorApplications, mentorAssets, mentorProfileEvents, mentorAssetAccess,
+    passwordCredentials, identityChallenges, mentorApplications, mentorAssets, mentorProfileEvents, mentorAssetAccess, mentorOffers, offerVersions,
     practiceGoals, clientOnboarding, goalRecordings,
     practiceRoutines,practiceTasks,practiceTaskEvents,practiceRecordings };
   const fingerprint = createHash('sha256').update(JSON.stringify([
     namespace.database, namespace.schema, storage.root, scope.orgId, scope.studentId, scope.userId, users, selection,
-    credentials, challenges, applications, mentorAssetRows, mentorProfiles, goals, onboarding, goalLinks,routines,tasks,taskEvents,practiceLinks,
+    credentials, challenges, applications, mentorAssetRows, mentorProfiles, offerRows, goals, onboarding, goalLinks,routines,tasks,taskEvents,practiceLinks,
   ])).digest('hex');
   return {
     ...selection, userIds: users.map(user => user.id),
@@ -193,6 +200,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       passwordCredentials: passwordCredentials.length, identityChallenges: identityChallenges.length,
       mentorApplications: mentorApplications.length, mentorProfiles: mentorProfiles.length, mentorAssets: mentorAssets.length,
       mentorProfileEvents: mentorProfileEvents.length, mentorAssetAccessEvents: mentorAssetAccess.length,
+      mentorOffers: mentorOffers.length, mentorOfferVersions: offerVersions.length,
       practiceGoals: practiceGoals.length, clientOnboarding: clientOnboarding.length, linkedGoalRecordings: goalRecordings.length,
       practiceRoutines:practiceRoutines.length,practiceTasks:practiceTasks.length,practiceTaskEvents:practiceTaskEvents.length,
       linkedPracticeRecordings:practiceRecordings.length,
@@ -287,6 +295,10 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
       WHERE id=ANY($1::uuid[]) AND media_removed_at IS NOT NULL`, [manifest.metadata]);
     if (scope.orgId) {
       const account = filters(scope);
+      // The published-version reference is deferred. Remove both sides in this maintenance transaction.
+      await client.query('DELETE FROM mentor_offer_versions WHERE org_id=$1 AND offer_id=ANY($2::uuid[])',
+        [scope.orgId, manifest.mentorOffers]);
+      await client.query('DELETE FROM mentor_offers WHERE org_id=$1 AND id=ANY($2::uuid[])', [scope.orgId, manifest.mentorOffers]);
       await client.query('DELETE FROM mentor_profile_proofs WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2)', account);
       await client.query('DELETE FROM mentor_profiles WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2)', account);
       await client.query('DELETE FROM mentor_profile_events WHERE id=ANY($1::uuid[])', [manifest.mentorProfileEvents]);

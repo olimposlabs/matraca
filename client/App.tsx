@@ -58,6 +58,13 @@ const PublicMentorPage = lazy(() => import('./mentor-directory').then(page => ({
 const MentorReviewPage = lazy(() => import('./mentor-review').then(page => ({ default: page.MentorReviewPage })));
 const MentorReviewDetailPage = lazy(() => import('./mentor-review').then(page => ({ default: page.MentorReviewDetailPage })));
 
+const MentorOffersPage = lazy(() => import('./mentor-offers').then(page => ({ default: page.MentorOffersPage })));
+const OfferCreatePage = lazy(() => import('./mentor-offers').then(page => ({ default: page.OfferCreatePage })));
+const OfferEditPage = lazy(() => import('./mentor-offers').then(page => ({ default: page.OfferEditPage })));
+const OfferPreviewPage = lazy(() => import('./mentor-offers').then(page => ({ default: page.OfferPreviewPage })));
+const OfferCatalogPage = lazy(() => import('./offer-catalog').then(page => ({ default: page.OfferCatalogPage })));
+const PublicOfferPage = lazy(() => import('./offer-catalog').then(page => ({ default: page.PublicOfferPage })));
+
 const waveformHeights = [18, 30, 23, 42, 57, 36, 25, 48, 68, 52, 31, 44, 60, 79, 65, 43, 29, 46, 63, 48, 34, 54, 72, 49, 31, 45, 58, 35, 25, 39, 22, 14];
 
 export function Brand() {
@@ -97,7 +104,7 @@ function SiteHeader() {
           {menuOpen ? <X size={22} /> : <Menu size={22} />}
         </button>
         <nav id="main-navigation" className={`main-navigation${menuOpen ? ' is-open' : ''}`} aria-label="Navegação principal">
-          {(!org || org.kind === 'matraca') && <><a href="/#como-funciona" onClick={() => setMenuOpen(false)}>Como funciona</a><a href="/#para-escolas" onClick={() => setMenuOpen(false)}>Para escolas</a><Link to="/mentors" onClick={() => setMenuOpen(false)}>Mentores</Link></>}
+          {(!org || org.kind === 'matraca') && <><a href="/#como-funciona" onClick={() => setMenuOpen(false)}>Como funciona</a><a href="/#para-escolas" onClick={() => setMenuOpen(false)}>Para escolas</a><Link to="/mentors" onClick={() => setMenuOpen(false)}>Mentores</Link><Link to="/offers" onClick={() => setMenuOpen(false)}>Serviços</Link></>}
           {org?.kind === 'partner' && <span className="tenant-header-note">Seu espaço de aprendizagem</span>}
           {org?.kind === 'backoffice' && <span className="tenant-header-note">Operação Matraca</span>}
           <Link className="header-login" to={user ? sessionHome(org) : '/login'}>{user ? 'Meu espaço' : 'Entrar'} <ArrowRight size={16} aria-hidden="true" /></Link>
@@ -318,6 +325,9 @@ function AppShell() {
       '/account': 'Minha conta — Matraca',
       '/account/profiles': 'Perfis da conta — Matraca',
       '/mentor': 'Área do mentor — Matraca',
+      '/mentor/offers': 'Minhas ofertas — Matraca',
+      '/mentor/offers/new': 'Criar oferta — Matraca',
+      '/offers': 'Serviços dos mentores — Matraca',
       '/mentor/profile': 'Meu perfil de mentor — Matraca',
       '/mentor/account': 'Conta de mentor — Matraca',
       '/mentors': 'Conheça os mentores — Matraca',
@@ -353,7 +363,7 @@ function AppShell() {
       '/admin/billing': 'Faturamento — Matraca',
       '/backoffice/billing': 'Faturamento — Matraca',
     };
-    document.title = titles[location.pathname] ?? (location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
+    document.title = titles[location.pathname] ?? (location.pathname.startsWith('/mentor/offers/') ? 'Minha oferta — Matraca' : location.pathname.startsWith('/offers/') ? 'Serviço de mentor — Matraca' : location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
     if (!location.hash) window.scrollTo(0, 0);
   }, [location.pathname, location.hash]);
 
@@ -383,6 +393,12 @@ function AppShell() {
             <Route path="/account" element={<ClientAccountPage />} />
             <Route path="/account/profiles" element={<EnableProfilePage />} />
             <Route path="/mentor" element={<MentorHomePage />} />
+            <Route path="/mentor/offers" element={<MentorOffersPage />} />
+            <Route path="/mentor/offers/new" element={<OfferCreatePage />} />
+            <Route path="/mentor/offers/:id" element={<OfferEditPage />} />
+            <Route path="/mentor/offers/:id/preview" element={<OfferPreviewPage />} />
+            <Route path="/offers" element={<OfferCatalogPage />} />
+            <Route path="/offers/:id" element={<PublicOfferPage />} />
             <Route path="/mentor/profile" element={<MentorProfilePage />} />
             <Route path="/mentor/account" element={<MentorAccountPage />} />
             <Route path="/mentors" element={<MentorDirectoryPage />} />

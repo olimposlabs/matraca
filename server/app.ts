@@ -11,6 +11,8 @@ import type { PasswordProvider } from './passwords.js';
 import { registerMarketplaceAccess } from './marketplace-access.js';
 import { registerMentorAssets } from './mentor-assets.js';
 import { registerMentorProfiles } from './mentor-profile-routes.js';
+import { registerMentorOfferCatalog } from './mentor-offer-catalog.js';
+import { registerMentorOffers } from './mentor-offer-routes.js';
 import { registerOrganizations } from './organizations.js';
 import { registerEducation } from './education.js';
 import { registerCredits } from './credits.js';
@@ -93,6 +95,8 @@ export async function createApp(options: AppOptions = {}) {
   await registerOrganizations(app);
   await registerMentorAssets(app);
   await registerMentorProfiles(app);
+  await registerMentorOfferCatalog(app);
+  await registerMentorOffers(app);
   await registerEducation(app);
   await registerCredits(app);
   await registerCourses(app);

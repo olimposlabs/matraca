@@ -13,7 +13,7 @@ Entre com e-mail e senha. Contas antigas sem senha usam “Esqueci minha senha�
 5. Depois da avaliação, abra o relatório, selecione um trecho indicado e confira a posição do player. Hoje permite retomar a última avaliação livre ou diagnóstica e distingue relatório removido de relatório disponível. Consulte Evolução para comparar tentativas e Conta → Minha carteira para ver o débito. A cobrança considera a duração verificada e arredonda para o minuto seguinte quando há fração.
 6. Edite o objetivo em Hoje e confira que uma nova prática usa a versão atual. Se outra aba tiver alterado o rascunho, a tela mantém sua edição e informa o conflito. “Recarregar e descartar esta edição” recupera o estado salvo. As gravações anteriores conservam o próprio texto.
 
-A opção de encontrar um mentor conserva a intenção e apresenta aula particular, avaliação humana de gravação e mentoria com plano. A página Mentores mostra perfis aprovados e as áreas de atuação declaradas. As contratações seguem fechadas nesta fase.
+A opção de encontrar um mentor conserva a intenção e apresenta aula particular, avaliação humana de gravação e mentoria com plano. A página Mentores mostra perfis aprovados e as áreas de atuação declaradas. Em Ofertas, filtre por serviço, especialidade, idioma, formato, preço e disponibilidade declarada. O detalhe apresenta o preço em reais, os insumos, as entregas e as condições da oferta. As contratações seguem fechadas nesta fase.
 
 Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avaliações, conquistas, carteira, loja e troca de senha. Para experimentar um curso, use Conta → Minha jornada ou Meus cursos, leia uma aula, complete o checklist e confira o limite da atividade antes de gravar. Para experimentar uma compra, use Conta → Loja e simule o pagamento; confirme a matrícula ou os créditos no portal. Com `aluno2@matraca.test`, há uma compra incluída pelo seed de exemplos. A entrada direta não substitui os vínculos escolares existentes.
 
@@ -31,6 +31,13 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 3. A foto é opcional. Adicione até três imagens de comprovação, se necessário, e salve o rascunho para vinculá-las. Use JPEG, PNG ou WebP estático de até 2 MiB. A operação pode abrir comprovações somente durante a análise. O prazo de acesso aos arquivos é de 30 dias a partir do envio.
 4. Envie o rascunho para análise. Você pode retirar a submissão para editar ou acompanhar a decisão e o motivo no histórico. Após a aprovação, consulte o perfil no diretório. Uma nova submissão mantém a última versão aprovada visível enquanto a candidatura continuar aprovada.
 5. No backoffice, abra a fila de mentores, confira a revisão enviada e registre o motivo da aprovação, devolução ou suspensão. A aprovação é uma revisão do perfil. A suspensão tira o perfil e a foto do diretório. Para reabrir, a operação registra a decisão e o mentor envia o perfil novamente.
+
+### Ofertas do mentor
+
+1. Na área de mentor aprovado, abra Minhas ofertas e selecione aula particular, avaliação humana ou mentoria com plano. Salve o rascunho com as condições do serviço. Escolha um idioma e um formato presentes no perfil profissional aprovado.
+2. Confira na prévia o preço em reais, o que está incluído, o que o cliente precisa fornecer, os limites e as condições da demonstração. A disponibilidade é declarada pelo mentor. Horários e reservas serão tratados no pedido em fase posterior.
+3. Publique a versão revisada e confira o detalhe no catálogo. A edição do rascunho conserva a publicação anterior. Publique as alterações para trocar a versão; consulte o histórico na área de mentor.
+4. Pause para ocultar a oferta. Retomar a versão publicada conserva suas condições e exige perfil elegível. Arquivar encerra a oferta. Após suspensão e nova aprovação do perfil, retome deliberadamente as ofertas que deseja mostrar.
 
 ## Escola, professores e aluno parceiro
 

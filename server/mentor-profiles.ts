@@ -201,6 +201,11 @@ export async function decideMentorProfile(client:PoolClient,target:MentorTarget,
     if(target.application.status==='suspended') throw conflict();
     if(row) await client.query("UPDATE mentor_profiles SET review_status='draft',submitted_revision=NULL,updated_at=clock_timestamp() WHERE org_id=$1 AND user_id=$2",[target.orgId,target.userId]);
     await transition(client,target,actor,row?.revision??0,'suspend','suspended',input.reason);
+    await client.query(`WITH published AS (
+      SELECT id FROM mentor_offers WHERE org_id=$1 AND mentor_id=$2 AND status='published' ORDER BY id FOR UPDATE
+    )
+    UPDATE mentor_offers o SET status='paused',revision=o.revision+1,updated_at=clock_timestamp()
+      FROM published WHERE o.id=published.id`,[target.orgId,target.userId]);
   } else if(input.action==='reopen') {
     if(target.application.status!=='suspended') throw new MentorProfileError(409,'Somente uma candidatura suspensa pode ser reaberta.');
     await transition(client,target,actor,row?.revision??0,'reopen','draft',input.reason);
@@ -238,7 +243,7 @@ export async function withPublicMentor<T>(request:FastifyRequest,userId:string,
     return run(client,target,row,mentor);
   });
 }
-async function requirePublicHost(client:PoolClient,orgId:string,hostname:string) {
+export async function requirePublicHost(client:PoolClient,orgId:string,hostname:string) {
   if(!(await client.query(`SELECT o.id FROM orgs o JOIN domains d ON d.org_id=o.id WHERE o.id=$1 AND d.hostname=$2
     AND o.kind='matraca' AND o.status='active' AND o.privacy_erasure_started_at IS NULL FOR SHARE OF o,d`,[orgId,hostname])).rowCount) throw missing();
 }

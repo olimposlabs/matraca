@@ -66,6 +66,26 @@ async function checkRuntimeTables(db: Database) {
     await client.query('UPDATE mentor_assets SET retired_at=clock_timestamp(),removed_at=clock_timestamp() WHERE id=$1', [avatarId]);
     assert.equal((await client.query('SELECT 1 FROM stored_uploads WHERE object_key=$1', [objectKey])).rowCount, 0);
 
+    await client.query(`UPDATE mentor_profiles SET review_status='approved',submitted_revision=NULL,
+      published='{}',published_revision=revision,published_at=clock_timestamp() WHERE org_id=$1 AND user_id=$2`, [orgId, userId]);
+    await client.query(`UPDATE mentor_applications SET status='approved' WHERE org_id=$1 AND user_id=$2`, [orgId, userId]);
+    const offerId = randomUUID();
+    const offerFingerprint = createHash('sha256').update(offerId).digest('hex');
+    await client.query(`INSERT INTO mentor_offers(id,org_id,mentor_id,service_type,draft,client_key,fingerprint)
+      VALUES($1,$2,$3,'human_review','{"serviceType":"human_review"}',$4,$5)`,
+    [offerId, orgId, userId, randomUUID(), offerFingerprint]);
+    await client.query(`INSERT INTO mentor_offer_versions(org_id,offer_id,mentor_id,version,source_draft_revision,profile_published_revision,
+      title,description,currency,price_cents,language,format,capacity,data)
+      VALUES($1,$2,$3,1,1,1,'Oferta de ensaio','Descrição sintética da oferta profissional.','BRL',12000,'Português','online',1,'{}')`,
+    [orgId, offerId, userId]);
+    await client.query("UPDATE mentor_offers SET revision=revision+1,status='published',published_version=1 WHERE id=$1", [offerId]);
+    assert.deepEqual((await client.query(`SELECT o.published_version,v.price_cents FROM mentor_offers o JOIN mentor_offer_versions v
+      ON (v.offer_id,v.org_id,v.mentor_id,v.version)=(o.id,o.org_id,o.mentor_id,o.published_version) WHERE o.id=$1`, [offerId])).rows[0],
+    { published_version: 1, price_cents: 12000 });
+    await client.query('SAVEPOINT immutable_offer_version_probe');
+    await assert.rejects(() => client.query('UPDATE mentor_offer_versions SET price_cents=100 WHERE offer_id=$1', [offerId]), { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT immutable_offer_version_probe');
+
     await client.query("UPDATE mentor_applications SET status='suspended' WHERE user_id=$1", [userId]);
     assert.equal((await client.query('SELECT status FROM mentor_applications WHERE user_id=$1', [userId])).rows[0].status, 'suspended');
     await client.query('DELETE FROM identity_challenges WHERE id=$1', [challengeId]);

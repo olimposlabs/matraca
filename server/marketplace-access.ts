@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { IdentityError, requireIdentity } from './auth.js';
+import { publicMentorFromSnapshot } from './mentor-profiles.js';
 
 export type MentorApplicationStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'suspended';
 export type MarketplaceService = 'private_lesson' | 'human_review' | 'development_mentoring';
@@ -18,7 +19,7 @@ export interface MarketplaceCapabilities {
     client: boolean;
     mentor: boolean;
     mentorApproved: boolean;
-    publishOffers: false;
+    publishOffers: boolean;
     submitProposals: false;
     contractServices: false;
     accessClientMaterials: false;
@@ -58,12 +59,17 @@ export async function readMarketplaceCapabilities(
       [actor.org.id, actor.user.id],
     )).rows[0] ?? null
     : null;
+  const approved = application?.status === 'approved';
+  const snapshot = approved ? (await client.query<{published:unknown}>(`
+    SELECT published FROM mentor_profiles WHERE org_id=$1 AND user_id=$2`,
+  [actor.org.id, actor.user.id])).rows[0]?.published : null;
+  const profile = publicMentorFromSnapshot(actor.user.id, snapshot, false);
   return {
     capabilities: {
       client: actor.user.roles.includes('student'),
       mentor,
-      mentorApproved: mentor && application?.status === 'approved',
-      publishOffers: false,
+      mentorApproved: approved,
+      publishOffers: !!profile?.serviceCapabilities.length,
       submitProposals: false,
       contractServices: false,
       accessClientMaterials: false,
