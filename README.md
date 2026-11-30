@@ -30,7 +30,7 @@ npm run inbox -- --email ana@exemplo.test --host matraca.localhost
 
 O link de recuperação permite definir a senha e depois exige login normal. Para novas contas, escolha cadastro de cliente ou mentor, defina sua senha e digite o código recebido na caixa local; confirmar o código não inicia sessão. Convites escolares também usam código de ativação. Para testar a primeira compra sem matrícula anterior, crie um cliente sintético no portal Matraca.
 
-O cliente avulso entra na página Hoje. Escolhe se quer preparar uma fala, criar o hábito de praticar ou conhecer a ajuda de um mentor. O objetivo pode ser salvo para retomar depois. Gravar e salvar uma prática continua disponível sem matrícula ou saldo.
+O cliente avulso entra na página Hoje. Escolhe se quer preparar uma fala, criar o hábito de praticar ou conhecer a ajuda de um mentor. O objetivo pode ser salvo para retomar depois. Gravar e salvar uma prática continua disponível sem matrícula ou saldo. O diretório do Matraca mostra perfis profissionais aprovados. Mentores preparam sua candidatura em uma área própria. A contratação dos serviços segue fechada no piloto atual.
 
 ## Exemplos e ambiente de teste
 

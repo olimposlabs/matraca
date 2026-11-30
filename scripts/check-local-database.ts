@@ -48,11 +48,28 @@ async function checkRuntimeTables(db: Database) {
     await client.query('UPDATE identity_challenges SET attempts=attempts+1 WHERE id=$1', [challengeId]);
     assert.equal((await client.query('SELECT attempts FROM identity_challenges WHERE id=$1', [challengeId])).rows[0].attempts, 1);
     await client.query('INSERT INTO mentor_applications(org_id,user_id) VALUES($1,$2)', [orgId, userId]);
+    await client.query('DELETE FROM mentor_applications WHERE user_id=$1', [userId]);
+    await client.query('INSERT INTO mentor_applications(org_id,user_id) VALUES($1,$2)', [orgId, userId]);
+    const avatarId = randomUUID(), objectKey = `mentor-asset-probe/${orgId}/${avatarId}`;
+    await client.query(`INSERT INTO mentor_assets(id,org_id,user_id,kind,object_key,content_type,width,height,byte_length)
+      VALUES($1,$2,$3,'avatar',$4,'image/webp',32,32,100)`, [avatarId, orgId, userId, objectKey]);
+    await client.query(`INSERT INTO mentor_profiles(org_id,user_id,avatar_asset_id,draft)
+      VALUES($1,$2,$3,'{"displayName":"Ensaio sintético"}')`, [orgId, userId, avatarId]);
+    await client.query(`UPDATE mentor_profiles SET review_status='pending',submitted_revision=revision
+      WHERE org_id=$1 AND user_id=$2`, [orgId, userId]);
+    await client.query(`INSERT INTO mentor_profile_events(org_id,user_id,profile_revision,application_revision,action,actor_org_id,actor_user_id)
+      VALUES($1,$2,1,1,'submit',$1,$2)`, [orgId, userId]);
+    assert.deepEqual((await client.query(`SELECT p.review_status,e.action,s.bytes::int AS bytes
+      FROM mentor_profiles p JOIN mentor_profile_events e ON (e.org_id,e.user_id)=(p.org_id,p.user_id)
+      JOIN mentor_assets a ON a.id=p.avatar_asset_id JOIN stored_uploads s ON s.object_key=a.object_key
+      WHERE p.org_id=$1 AND p.user_id=$2`, [orgId, userId])).rows[0], { review_status: 'pending', action: 'submit', bytes: 100 });
+    await client.query('UPDATE mentor_assets SET retired_at=clock_timestamp(),removed_at=clock_timestamp() WHERE id=$1', [avatarId]);
+    assert.equal((await client.query('SELECT 1 FROM stored_uploads WHERE object_key=$1', [objectKey])).rowCount, 0);
+
     await client.query("UPDATE mentor_applications SET status='suspended' WHERE user_id=$1", [userId]);
     assert.equal((await client.query('SELECT status FROM mentor_applications WHERE user_id=$1', [userId])).rows[0].status, 'suspended');
     await client.query('DELETE FROM identity_challenges WHERE id=$1', [challengeId]);
     await client.query('DELETE FROM password_credentials WHERE user_id=$1', [userId]);
-    await client.query('DELETE FROM mentor_applications WHERE user_id=$1', [userId]);
     const clientId = randomUUID(), goalId = randomUUID();
     await client.query(`INSERT INTO users(id,org_id,email,name,roles,status)
       VALUES($1,$2,$3,'Ensaio de jornada',ARRAY['student'],'active')`, [clientId, orgId, `${clientId}@example.test`]);

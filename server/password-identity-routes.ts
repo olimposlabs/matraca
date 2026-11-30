@@ -14,6 +14,7 @@ const inviteSchema = codeSchema.extend({password});
 const loginSchema = z.object({email,password}).strict();
 const resetSchema = z.object({token:z.string().regex(/^[A-Za-z0-9_-]{43}$/u),password}).strict();
 const changeSchema = z.object({currentPassword:password,newPassword:password}).strict();
+const capabilitySchema = z.object({currentPassword:password}).strict();
 
 function input<T>(request: FastifyRequest, schema: z.ZodType<T>): T {
   assertMutation(request);
@@ -54,6 +55,13 @@ export async function registerPasswordIdentity(app: FastifyInstance, provider: P
     reply.setCookie(SESSION_COOKIE,result.sessionToken,{...browserCookie(request),maxAge:SESSION_SECONDS});
     return {destination:result.destination};
   });
+  for (const [path,target] of [['enable-mentor','mentor'],['enable-client','student']] as const) {
+    app.post(`/api/auth/${path}`,bounded,async(request,reply)=>{
+      const value=input(request,capabilitySchema),result=await service.enableCapability(request,value.currentPassword,target);
+      if (result.sessionToken) reply.setCookie(SESSION_COOKIE,result.sessionToken,{...browserCookie(request),maxAge:SESSION_SECONDS});
+      return {destination:result.destination};
+    });
+  }
   app.post('/api/auth/forgot-password',bounded,async(request,reply)=>{
     await service.requestKnown(request,input(request,emailSchema).email,'password_reset');
     return reply.code(202).send({message:PASSWORD_ACCEPTED});

@@ -239,10 +239,10 @@ try {
   const mentorMail = await mail(renewedMentorId);
   await mentorPage.getByLabel('Código de confirmação', { exact: true }).fill(mentorMail.code!);
   await submit(mentorPage, 'verify-email', 'Confirmar e-mail', 204);
-  await login(mentorPage, base, 'mentora@example.test', testPassword, '/app');
+  await login(mentorPage, base, 'mentora@example.test', testPassword, '/mentor');
   const mentorId = (await session(mentorPage)).user.id as string;
-  await expect(mentorPage.locator('.role-tags')).toContainText('Mentor');
-  await expect(mentorPage.getByText('Seu perfil de mentor', { exact: true })).toBeVisible();
+  await expect(mentorPage.getByRole('heading', { name: 'Área do mentor', exact: true })).toBeVisible();
+  await expect(mentorPage.getByRole('link', { name: 'Completar meu perfil', exact: true })).toBeVisible();
   await expect(mentorPage.getByRole('link', { name: 'Minha carteira', exact: true })).toHaveCount(0);
   await expect(mentorPage.getByRole('link', { name: 'Área do professor', exact: true })).toHaveCount(0);
   assert.equal((await db.query('SELECT user_id FROM wallets WHERE user_id=$1', [mentorId])).rowCount, 0);
