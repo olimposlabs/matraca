@@ -238,12 +238,12 @@ try {
   const order = await createFromCurrentCheckout();
   const reviewPath = `/api/marketplace/orders/${order.id}/human-review`,
     materialPath = `/api/marketplace/orders/${order.id}/materials`;
-  async function grant(orderId: string) {
+  async function grant(orderId: string, recordingIdToShare = recordingId) {
     const path = `/api/marketplace/orders/${orderId}/materials`,
       view = (await call(client, path)).json<MarketplaceMaterialsView>();
     const preview = (
       await call(client, `${path}/preview`, 'POST', {
-        resource: { kind: 'recording', recordingId },
+        resource: { kind: 'recording', recordingId: recordingIdToShare },
         expectedMaterialsRevision: view.materialsRevision,
       })
     ).json<MaterialPreview>();
@@ -471,7 +471,19 @@ try {
     'explicit_acceptance_not_silence',
     'next_practice_from_owned_recording',
   );
-  step = 'compra por proposta e cancelamento após início';
+  step = 'compra por proposta com vídeo sintético e cancelamento após início';
+  const videoPath = join(fixture.root, 'fala-video.webm');
+  await promisify(execFile)(ffmpeg.path, [
+    '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i',
+    'testsrc2=size=160x120:rate=5', '-t', '4', '-c:v', 'libvpx', '-b:v', '120k', '-an', videoPath,
+  ]);
+  const videoBytes = await readFile(videoPath), videoId = randomUUID(), videoKey = `recordings/${videoId}`;
+  await fixture.storage.put(videoKey, Readable.from(videoBytes));
+  await db.query(`INSERT INTO recordings(id,org_id,student_id,object_key,filename,mime_type,byte_length,
+    duration_us,has_audio,has_video,container,probe,objective,purpose,scenario,maximum_seconds,source)
+    VALUES($1,$2,$3,$4,'Vídeo AV11.webm','video/webm',$5,4000000,false,true,'webm','{}',
+      'Praticar presença visual','free','one_on_one',300,'upload')`,
+  [videoId, org.orgId, client.userId, videoKey, videoBytes.length]);
   let request = (
     await call(
       client,
@@ -518,8 +530,11 @@ try {
   await page.goto(`${base}/app/proposals/${proposal.id}`);
   await page.getByRole('link', { name: 'Revisar contratação', exact: true }).click();
   const second = await createFromCurrentCheckout();
-  await grant(second.id);
+  await grant(second.id, videoId);
   await mentorPage.goto(`${base}/mentor/services/${second.id}`);
+  const player = mentorPage.locator('.service-materials video');
+  await expect(player).toBeVisible();
+  await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThan(0);
   await action(
     mentorPage,
     `/api/marketplace/orders/${second.id}/human-review/start`,
@@ -527,6 +542,11 @@ try {
     'Iniciar avaliação humana',
     201,
   );
+  const videoReview = (await call(mentor, `/api/marketplace/orders/${second.id}/human-review`)).json<HumanReviewView>();
+  assert.equal(videoReview.context?.modality, 'video_only');
+  assert.equal(videoReview.context.criteria.find((criterion) => criterion.modality === 'audio')?.observable, false);
+  assert.equal(videoReview.context.criteria.find((criterion) => criterion.modality === 'visual')?.observable, true);
+  checks.push('proposal_with_real_synthetic_video_and_visual_criteria');
   await expect(mentorPage.getByRole('heading', { name: 'Pagamento confirmado', exact: true })).toBeVisible();
   await mentorPage.getByRole('button', { name: 'Cancelar pedido de serviço', exact: true }).click();
   await expect(
