@@ -90,6 +90,19 @@ describe('AV13: agenda, liquidação e materiais do programa', () => {
     return { ...grant, expiresAt: String(expiresAt), root };
   }
 
+  async function publishPlan(mentor: JourneyActor, order: MarketplaceOrder) {
+    const program = await readProgram(mentor, order);
+    const response = await f.call(mentor, `${orders}/${order.id}/program/plan`, 'POST', {
+      clientKey: randomUUID(), expectedRevision: program.revision, diagnosis: 'Diagnóstico sintético',
+      objectives: ['Falar com clareza'],
+      items: [
+        { id: randomUUID(), kind: 'milestone', title: 'Organizar uma fala', description: 'Defina a abertura e o objetivo.', dueOn: null, required: true },
+        { id: randomUUID(), kind: 'task', title: 'Praticar a abertura', description: 'Grave uma nova tentativa.', dueOn: null, required: true },
+      ],
+    });
+    expect(response.statusCode, response.body).toBe(201);
+  }
+
   it('congela o período na prévia e confirma o programa com capacidade compartilhada com aula', async () => {
     const { customer, mentor, stranger } = await setup();
     const programSource = await getSource(mentor, 'development_mentoring');
@@ -163,16 +176,7 @@ describe('AV13: agenda, liquidação e materiais do programa', () => {
 
     fixedNow = null;
     const active = await approve(customer, (await f.create(customer, source, startsAt)).order);
-    const program = await readProgram(mentor, active);
-    const plan = await f.call(mentor, `${orders}/${active.id}/program/plan`, 'POST', {
-      clientKey: randomUUID(), expectedRevision: program.revision, diagnosis: 'Diagnóstico sintético',
-      objectives: ['Falar com clareza'],
-      items: [
-        { id: randomUUID(), kind: 'milestone', title: 'Organizar uma fala', description: 'Defina a abertura e o objetivo.', dueOn: null, required: true },
-        { id: randomUUID(), kind: 'task', title: 'Praticar a abertura', description: 'Grave uma nova tentativa.', dueOn: null, required: true },
-      ],
-    });
-    expect(plan.statusCode, plan.body).toBeLessThan(300);
+    await publishPlan(mentor, active);
     expect((await cancel(active, 'full_refund')).statusCode).toBe(409);
     const key = randomUUID();
     const forwarded = await cancel(active, 'operational', key);
@@ -186,6 +190,7 @@ describe('AV13: agenda, liquidação e materiais do programa', () => {
     const source = await getSource(mentor, 'development_mentoring');
     const { order } = await f.create(customer, source, slotInDays(2));
     const paid = await approve(customer, order);
+    await publishPlan(mentor, paid);
     const program = await readProgram(customer, paid);
     const { expiresAt, root, resource: { mediaUrl } } = await grantRecording(customer, paid);
     expect(Date.parse(expiresAt)).toBeLessThanOrEqual(Date.parse(program.activityEndsAt!));
@@ -198,12 +203,13 @@ describe('AV13: agenda, liquidação e materiais do programa', () => {
     fixedNow = null;
     const scope = { orgId: mentor.orgId, userId: mentor.userId };
     const manifest = await privacyPlan(f.db, f.storage, scope);
-    expect(manifest.marketplace).toMatchObject({ developmentPrograms: 1, programMeetings: 2, bookings: 1 });
+    expect(manifest.marketplace).toMatchObject({ developmentPrograms: 1, programMeetings: 2, programPlanVersions: 1, bookings: 1 });
     await applyPrivacy(f.db, f.storage, scope, manifest.fingerprint);
     expect((await f.db.query('SELECT 1 FROM marketplace_development_programs WHERE order_id=$1', [order.id])).rowCount).toBe(0);
     const read = await f.call(customer, `${orders}/${order.id}`);
     expect(read.statusCode, read.body).toBe(200);
-    expect(read.json().order).toMatchObject({ document: null, booking: null, finance: paid.finance });
+    expect(read.json().order).toMatchObject({ document: null, booking: null, finance: paid.finance,
+      paymentStatus: 'approved', programCase: { reason: 'privacy_removed' } });
   });
 
   it('isola dois programas do mesmo cliente e só vincula a concessão do próprio pedido', async () => {
