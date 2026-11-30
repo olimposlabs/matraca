@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Activity, ArrowRight, AudioLines, BookOpen, Building2, Check, ChevronRight, CircleCheck, ClipboardList, LockKeyhole, LogOut, Mail, MessageSquare, RefreshCw, Trophy, ShoppingBag, ReceiptText, UserRound, Users, Wallet, Compass, TrendingUp, Eye, EyeOff } from 'lucide-react';
 import { ApiError, apiJson } from './api';
+import { readJourneyIntent, withJourneyIntent } from './journey-intent';
 
 export type Organization = {
   id: string;
@@ -174,18 +175,19 @@ export function LoginPage() {
   const [email, setEmail] = useState(''), [password, setPassword] = useState('');
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
   if (status !== 'ready' || !org) return <AccessState />;
-  if (user && searchParams.get('switch') !== '1') return <Navigate to={sessionHome(org)} replace />;
+  if (user && searchParams.get('switch') !== '1') return <Navigate to={withJourneyIntent(sessionHome(org), org.kind === 'matraca' ? readJourneyIntent(searchParams.toString()) : null)} replace />;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (pending) return;
     setPending(true); setError(null);
     try {
       const result = await apiJson<{ destination: '/app' | '/backoffice' }>('/api/auth/login', { method: 'POST', body: { email: email.trim(), password } });
-      setPassword(''); window.location.replace(result.destination === '/backoffice' ? '/backoffice' : '/app');
+      setPassword(''); window.location.replace(withJourneyIntent(result.destination === '/backoffice' ? '/backoffice' : '/app', org?.kind === 'matraca' ? readJourneyIntent(searchParams.toString()) : null));
     } catch (cause) {
       setError(cause instanceof ApiError && cause.status === 401 ? 'E-mail ou senha inválidos. Confira os dados ou use a recuperação de senha.' : messageFrom(cause));
       setPending(false);
     }
   }
+  const intent = org.kind === 'matraca' ? readJourneyIntent(searchParams.toString()) : null;
   const notice = loginNotices[searchParams.get('notice') ?? ''];
   return <AuthLayout title="Que bom ter você por aqui." description="Entre com seu e-mail e sua senha para continuar.">
     {notice && <p className="form-notice" role="status">{notice}</p>}
@@ -195,7 +197,7 @@ export function LoginPage() {
       <FormError error={error} /><SubmitButton pending={pending}>Entrar</SubmitButton>
     </form>
     <div className="auth-links"><Link to="/forgot-password">Esqueci minha senha</Link><Link to="/activate-invitation">Ativar convite</Link></div>
-    {org.kind === 'matraca' ? <div className="auth-registration-options"><p>Ainda não tem uma conta?</p><Link className="button button-secondary auth-full-width" to="/register/client">Criar conta de cliente</Link><Link className="button button-text auth-full-width" to="/register/mentor">Quero ser mentor</Link></div>
+    {org.kind === 'matraca' ? <div className="auth-registration-options"><p>Ainda não tem uma conta?</p><Link className="button button-secondary auth-full-width" to={withJourneyIntent('/register/client', intent)}>Criar conta de cliente</Link><Link className="button button-text auth-full-width" to={withJourneyIntent('/register/mentor', intent)}>Quero ser mentor</Link></div>
       : <p className="auth-fine-print">{org.kind === 'partner' ? 'Para obter acesso, procure a sua organização.' : 'Ambiente exclusivo para a equipe autorizada do Matraca.'}</p>}
     <p className="auth-fine-print">Já usava um link para entrar? Use “Esqueci minha senha” para definir sua senha.</p>
   </AuthLayout>;
@@ -204,18 +206,20 @@ export function LoginPage() {
 export function RegistrationPage({ profile }: { profile: 'client' | 'mentor' }) {
   const { status, org, user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const intent = org?.kind === 'matraca' ? readJourneyIntent(location.search) : null;
   const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState('');
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
   if (status !== 'ready' || !org) return <AccessState />;
-  if (org.kind !== 'matraca') return <Navigate to="/login" replace />;
-  if (user) return <Navigate to={sessionHome(org)} replace />;
+  if (org.kind !== 'matraca') return <Navigate to={withJourneyIntent('/login', intent)} replace />;
+  if (user) return <Navigate to={withJourneyIntent(sessionHome(org), intent)} replace />;
   const mentor = profile === 'mentor';
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (pending) return;
     setPending(true); setError(null);
     try {
       const result = await apiJson<{ challengeId: string }>(`/api/auth/register/${profile}`, { method: 'POST', body: { name: name.trim(), email: email.trim(), password } });
-      setPassword(''); navigate(`/verify-email?challengeId=${encodeURIComponent(result.challengeId)}`);
+      setPassword(''); navigate(withJourneyIntent(`/verify-email?challengeId=${encodeURIComponent(result.challengeId)}`, intent));
     } catch (cause) { setError(messageFrom(cause)); setPending(false); }
   }
   return <AuthLayout title={mentor ? 'Compartilhe sua experiência.' : 'Encontre seu ponto de partida.'} description={mentor ? 'Crie sua conta de mentor. Seu cadastro não libera ofertas nem acesso aos materiais de clientes.' : 'Crie sua conta para começar a praticar com o Matraca.'}>
@@ -223,7 +227,7 @@ export function RegistrationPage({ profile }: { profile: 'client' | 'mentor' }) 
       <div className="auth-field"><label htmlFor="auth-name">Como podemos chamar você?</label><input id="auth-name" name="name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} required minLength={1} maxLength={120} disabled={pending} /></div>
       <EmailField value={email} onChange={setEmail} pending={pending} /><PasswordField label="Crie sua senha" name="password" value={password} onChange={setPassword} pending={pending} />
       <FormError error={error} /><SubmitButton pending={pending}>{mentor ? 'Criar conta de mentor' : 'Criar conta de cliente'}</SubmitButton>
-    </form><p className="auth-fine-print">Você confirma seu e-mail com um código antes de entrar.</p><div className="auth-links"><Link to="/login">Já tenho uma conta</Link><Link to={mentor ? '/register/client' : '/register/mentor'}>{mentor ? 'Quero praticar como cliente' : 'Quero ser mentor'}</Link></div>
+    </form><p className="auth-fine-print">Você confirma seu e-mail com um código antes de entrar.</p><div className="auth-links"><Link to={withJourneyIntent('/login', intent)}>Já tenho uma conta</Link><Link to={withJourneyIntent(mentor ? '/register/client' : '/register/mentor', intent)}>{mentor ? 'Quero praticar como cliente' : 'Quero ser mentor'}</Link></div>
   </AuthLayout>;
 }
 
@@ -231,6 +235,8 @@ const challengePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 
 export function VerificationPage({ invitation = false }: { invitation?: boolean }) {
   const [params, setParams] = useSearchParams();
+  const { org } = useAuth();
+  const intent = org?.kind === 'matraca' ? readJourneyIntent(params.toString()) : null;
   const challengeId = params.get('challengeId') ?? '';
   const [code, setCode] = useState(''), [password, setPassword] = useState('');
   const [pending, setPending] = useState(false), [complete, setComplete] = useState(false);
@@ -250,19 +256,19 @@ export function VerificationPage({ invitation = false }: { invitation?: boolean 
     setPending(true); setError(null); setNotice(null);
     try {
       const result = await apiJson<{ challengeId: string }>('/api/auth/resend-code', { method: 'POST', body: { challengeId } });
-      if (result.challengeId !== challengeId) { setCode(''); setParams({ challengeId: result.challengeId }, { replace: true }); }
+      if (result.challengeId !== challengeId) { setCode(''); setParams({ challengeId: result.challengeId, ...(intent ? { intent } : {}) }, { replace: true }); }
       setNotice('Se um novo código puder ser enviado, ele chegará ao seu e-mail. Aguarde um minuto entre solicitações.');
     } catch (cause) { setError(messageFrom(cause)); }
     finally { setPending(false); }
   }
-  if (complete) return <AuthLayout title={invitation ? 'Conta ativada' : 'E-mail confirmado'} description="Agora entre com seu e-mail e sua senha para continuar."><div className="auth-success" role="status"><CircleCheck size={25} aria-hidden="true" /><p>{invitation ? 'Sua senha foi definida.' : 'Seu cadastro foi confirmado.'}</p></div><Link className="button button-primary auth-full-width" to="/login">Entrar na minha conta<ArrowRight size={17} aria-hidden="true" /></Link></AuthLayout>;
+  if (complete) return <AuthLayout title={invitation ? 'Conta ativada' : 'E-mail confirmado'} description="Agora entre com seu e-mail e sua senha para continuar."><div className="auth-success" role="status"><CircleCheck size={25} aria-hidden="true" /><p>{invitation ? 'Sua senha foi definida.' : 'Seu cadastro foi confirmado.'}</p></div><Link className="button button-primary auth-full-width" to={withJourneyIntent('/login', intent)}>Entrar na minha conta<ArrowRight size={17} aria-hidden="true" /></Link></AuthLayout>;
   return <AuthLayout title={invitation ? 'Ative sua conta.' : 'Confirme seu e-mail.'} description="Se a solicitação puder ser atendida, você receberá um código de 8 dígitos. Use o mesmo navegador em que iniciou o pedido.">
     {validId ? <><form className="auth-form" onSubmit={submit} aria-busy={pending}>
       <div className="auth-field"><label htmlFor="auth-code">{invitation ? 'Código de ativação' : 'Código de confirmação'}</label><input id="auth-code" className="auth-code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" minLength={8} maxLength={8} value={code} onChange={event => setCode(event.target.value.replace(/\s/g, ''))} required disabled={pending} aria-describedby="auth-code-hint" /><small className="auth-field-hint" id="auth-code-hint">O código vale por 10 minutos. Você pode colar os 8 dígitos.</small></div>
       {invitation && <PasswordField label="Crie sua senha" name="password" value={password} onChange={setPassword} pending={pending} />}
       <FormError error={error} />{notice && <p className="form-notice" role="status">{notice}</p>}<SubmitButton pending={pending}>{invitation ? 'Ativar minha conta' : 'Confirmar e-mail'}</SubmitButton>
     </form><button className="button button-text auth-full-width" type="button" onClick={() => void resend()} disabled={pending}>Reenviar código</button></> : <p className="form-error" role="alert">Inicie uma nova solicitação para receber seu código.</p>}
-    <div className="auth-links"><Link to={invitation ? '/activate-invitation' : '/register/client'}>Começar novamente</Link><Link to="/login">Voltar para entrar</Link></div>
+    <div className="auth-links"><Link to={withJourneyIntent(invitation ? '/activate-invitation' : '/register/client', intent)}>Começar novamente</Link><Link to={withJourneyIntent('/login', intent)}>Voltar para entrar</Link></div>
   </AuthLayout>;
 }
 
@@ -386,13 +392,15 @@ export function WorkspaceNavigation() {
   const { user, org } = useAuth();
   const location = useLocation();
   if (!user || !/^\/(app|admin|teacher|backoffice|account)(\/|$)/.test(location.pathname)) return null;
+  if (org?.kind === 'matraca' && user.roles.includes('student') && /^\/(app|account)(\/|$)/.test(location.pathname)) return <div className="workspace-nav-wrap"><nav className="workspace-nav container" aria-label="Navegação do seu espaço"><NavLink to="/app/today"><Compass size={16} aria-hidden="true" />Hoje</NavLink><NavLink to="/app/recordings"><AudioLines size={16} aria-hidden="true" />Praticar</NavLink><NavLink to="/app/evolution"><TrendingUp size={16} aria-hidden="true" />Evolução</NavLink><NavLink to="/account"><UserRound size={16} aria-hidden="true" />Conta</NavLink></nav></div>;
   return <div className="workspace-nav-wrap"><nav className="workspace-nav container" aria-label="Navegação do seu espaço">{org?.kind !== 'backoffice' && !user.roles.includes('student') && <NavLink to="/app" end><UserRound size={16} aria-hidden="true" />Visão geral</NavLink>}{user.roles.includes('student') && <NavLink to="/app/journey"><Compass size={16} aria-hidden="true" />Minha jornada</NavLink>}{user.roles.includes('student') && <NavLink to="/app/classes"><Users size={16} aria-hidden="true" />Minhas turmas</NavLink>}{user.roles.includes('student') && org?.settings.coursesEnabled !== false && <NavLink to="/app/courses"><BookOpen size={16} aria-hidden="true" />Meus cursos</NavLink>}{user.roles.includes('student') && <NavLink to="/app/recordings"><AudioLines size={16} aria-hidden="true" />Estúdio de prática</NavLink>}{user.roles.includes('student') && <NavLink to="/app/evaluations"><ClipboardList size={16} aria-hidden="true" />Avaliações</NavLink>}{user.roles.includes('student') && <NavLink to="/app/evolution"><TrendingUp size={16} aria-hidden="true" />Evolução</NavLink>}{user.roles.includes('student') && <NavLink to="/app/mentoring"><MessageSquare size={16} aria-hidden="true" />Mentorias</NavLink>}{user.roles.includes('teacher') && <NavLink to="/teacher/mentoring"><MessageSquare size={16} aria-hidden="true" />Acompanhamento docente</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/mentoring"><MessageSquare size={16} aria-hidden="true" />Acompanhamento</NavLink>}{user.roles.includes('student') && <NavLink to="/app/achievements"><Trophy size={16} aria-hidden="true" />Conquistas</NavLink>}{user.roles.includes('org_admin') && <NavLink to="/admin/gamification"><Trophy size={16} aria-hidden="true" />Rankings</NavLink>}{user.roles.includes('student') && org?.kind === 'matraca' && <NavLink to="/app/store"><ShoppingBag size={16} aria-hidden="true" />Loja</NavLink>}{user.roles.includes('org_admin') && org?.kind === 'partner' && <NavLink to="/admin/billing"><ReceiptText size={16} aria-hidden="true" />Faturamento</NavLink>}{user.roles.includes('student') && <NavLink to="/app/wallet"><Wallet size={16} aria-hidden="true" />Minha carteira</NavLink>}{user.roles.includes('teacher') && <NavLink to="/teacher"><BookOpen size={16} aria-hidden="true" />Área do professor</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/education"><Users size={16} aria-hidden="true" />Pessoas e turmas</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/credits"><Wallet size={16} aria-hidden="true" />Créditos</NavLink>}{user.roles.some(role => role === 'org_admin' || role === 'school') && <NavLink to="/admin/courses"><BookOpen size={16} aria-hidden="true" />Cursos</NavLink>}{user.roles.includes('org_admin') && <NavLink to="/admin" end><Building2 size={16} aria-hidden="true" />Identidade e preferências</NavLink>}{org?.kind === 'backoffice' && user.roles.includes('operator') && <><NavLink to="/backoffice" end><Building2 size={16} aria-hidden="true" />Organizações</NavLink><NavLink to="/backoffice/operations"><Activity size={16} aria-hidden="true" />Operação</NavLink><NavLink to="/backoffice/courses"><BookOpen size={16} aria-hidden="true" />Cursos</NavLink><NavLink to="/backoffice/gamification"><Trophy size={16} aria-hidden="true" />Rankings</NavLink><NavLink to="/backoffice/credits"><Wallet size={16} aria-hidden="true" />Créditos</NavLink><NavLink to="/backoffice/commerce"><ShoppingBag size={16} aria-hidden="true" />Loja e pedidos</NavLink><NavLink to="/backoffice/billing"><ReceiptText size={16} aria-hidden="true" />Faturamento</NavLink></>}<NavLink to="/account/password"><LockKeyhole size={16} aria-hidden="true" />Alterar senha</NavLink></nav></div>;
 }
 
 export function AuthenticatedArea({ area = 'student', children }: { area?: 'student' | 'admin' | 'teacher' | 'learner' | 'backoffice'; children?: ReactNode }) {
   const { status, org, user } = useAuth();
+  const location = useLocation();
   if (status !== 'ready' || !org) return <AccessState />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to={withJourneyIntent('/login', org.kind === 'matraca' ? readJourneyIntent(location.search) : null)} replace />;
 
   const canAdmin = user.roles.some(role => role === 'org_admin' || role === 'school');
   const canOperate = org.kind === 'backoffice' && user.roles.includes('operator');

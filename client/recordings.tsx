@@ -17,9 +17,10 @@ export interface RecordingView {
 interface Options {
   constraints: { maximumBytes: number; maximumSeconds: number; acceptedMedia: ('audio' | 'video')[] };
   scenario: Scenario; unit: { id: string; title: string } | null;
+  goal?: { id: string; revision: number; objective: string };
 }
 interface RecordingList { items: RecordingView[]; total: number; page: number; pageSize: number }
-interface StudioProps { purpose: Purpose; enrollmentId: string; unitId: string; renderActions?: (recording: RecordingView) => ReactNode }
+interface StudioProps { purpose: Purpose; enrollmentId: string; unitId: string; goalId: string; renderActions?: (recording: RecordingView) => ReactNode }
 const scenarios: Record<Scenario, { title: string; description: string; prompt: string }> = {
   one_on_one: { title: 'Uma conversa', description: 'Uma pessoa, atenção por inteiro.', prompt: 'Imagine que você está explicando sua ideia a alguém que acabou de conhecer.' },
   executive: { title: 'Reunião executiva', description: 'Uma mesa. Seis perspectivas.', prompt: 'Apresente uma proposta para seis colegas. Dê contexto, um argumento e um próximo passo.' },
@@ -70,18 +71,21 @@ export function RecordingPlayer({ recording }: { recording: RecordingView }) {
 
 export function RecordingsPage({ renderActions }: { renderActions?: (recording: RecordingView) => ReactNode }) {
   const [params] = useSearchParams();
+  const { org } = useAuth();
   const requested = params.get('purpose');
   const purpose: Purpose = requested === 'course' || requested === 'diagnostic' ? requested : 'free';
   const enrollmentId = params.get('enrollmentId') ?? '', unitId = params.get('unitId') ?? '';
-  return <RecordingStudio key={`${purpose}:${enrollmentId}:${unitId}`} purpose={purpose} enrollmentId={enrollmentId} unitId={unitId} renderActions={renderActions} />;
+  const goalId = org?.kind === 'matraca' && purpose !== 'course' ? params.get('goalId') ?? '' : '';
+  return <RecordingStudio key={`${purpose}:${enrollmentId}:${unitId}:${goalId}`} purpose={purpose} enrollmentId={enrollmentId} unitId={unitId} goalId={goalId} renderActions={renderActions} />;
 }
 
-function RecordingStudio({ purpose, enrollmentId, unitId, renderActions }: StudioProps) {
+function RecordingStudio({ purpose, enrollmentId, unitId, goalId, renderActions }: StudioProps) {
   const { org, user } = useAuth();
   const [options, setOptions] = useState<Options | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [objective, setObjective] = useState('');
+  const lastGoalObjective = useRef('');
   const [selectedScenario, setScenario] = useState<Scenario>('one_on_one');
   const [mode, setMode] = useState<'video' | 'audio'>('video');
   const [phase, setPhase] = useState<Phase>('idle');
@@ -146,12 +150,21 @@ function RecordingStudio({ purpose, enrollmentId, unitId, renderActions }: Studi
   }, []);
   useEffect(() => {
     const controller = new AbortController(); setOptions(null); setOptionsError(null);
-    const query = new URLSearchParams({ purpose, ...(purpose === 'course' ? { enrollmentId, unitId } : {}) });
+    const query = new URLSearchParams({ purpose, ...(purpose === 'course' ? { enrollmentId, unitId } : {}), ...(goalId ? { goalId } : {}) });
     void apiJson<Options>(`/api/recordings/options?${query}`, { signal: controller.signal }).then(value => {
-      if (!controller.signal.aborted) { setOptions(value); setScenario(value.scenario); if (!value.constraints.acceptedMedia.includes('video')) setMode('audio'); }
+      if (controller.signal.aborted) return;
+      setOptions(value);
+      if (!lastGoalObjective.current) setScenario(value.scenario);
+      if (!value.constraints.acceptedMedia.includes('video')) setMode('audio');
+      if (value.goal) {
+        const previous = lastGoalObjective.current;
+        const next = value.goal.objective;
+        lastGoalObjective.current = next;
+        setObjective(current => current === previous ? next : current);
+      }
     }).catch(problem => { if (!controller.signal.aborted) setOptionsError(message(problem)); });
     return () => controller.abort();
-  }, [purpose, enrollmentId, unitId, reload]);
+  }, [purpose, enrollmentId, unitId, goalId, reload]);
   useEffect(() => {
     const controller = new AbortController(); setListError(null);
     void apiJson<RecordingList>(`/api/recordings?page=${page}&pageSize=6`, { signal: controller.signal }).then(value => { if (!controller.signal.aborted) setList(value); }).catch(problem => { if (!controller.signal.aborted) setListError(message(problem)); });
@@ -254,7 +267,12 @@ function RecordingStudio({ purpose, enrollmentId, unitId, renderActions }: Studi
     if (!file || !options || busy || requestRef.current || tooLong || purpose === 'free' && !objective.trim()) return;
     setPhase('uploading'); setError(null); setNotice(null); setUploadProgress(0);
     const body = new FormData();
-    body.append('metadata', JSON.stringify({ purpose, source, scenario: selectedScenario, ...(objective.trim() ? { objective: objective.trim() } : {}), ...(purpose === 'course' ? { enrollmentId, unitId } : {}) }));
+    body.append('metadata', JSON.stringify({
+      purpose, source, scenario: selectedScenario,
+      ...(objective.trim() ? { objective: objective.trim() } : {}),
+      ...(purpose === 'course' ? { enrollmentId, unitId } : {}),
+      ...(options.goal ? { goalId: options.goal.id, goalRevision: options.goal.revision } : {}),
+    }));
     body.append('file', file, file.name);
     const xhr = new XMLHttpRequest(); requestRef.current = xhr;
     try {
@@ -270,21 +288,39 @@ function RecordingStudio({ purpose, enrollmentId, unitId, renderActions }: Studi
       });
       if (alive.current) { reset(); setSelected(saved); setNotice('Gravação salva. Você já pode ouvir ou assistir à sua prática.'); setPage(1); setListRevision(value => value + 1); }
     } catch (problem) {
-      if (alive.current) { setPhase('preview'); if (problem instanceof DOMException && problem.name === 'AbortError') setNotice('Envio cancelado. Sua prévia continua neste dispositivo.'); else { setError(message(problem)); setListRevision(value => value + 1); } }
+      if (alive.current) {
+        setPhase('preview');
+        if (problem instanceof DOMException && problem.name === 'AbortError') {
+          setNotice('Envio cancelado. Sua prévia continua neste dispositivo.');
+        } else {
+          setError(message(problem));
+          setListRevision(value => value + 1);
+          if (options.goal && problem instanceof ApiError && problem.status === 409) setReload(value => value + 1);
+        }
+      }
     } finally { if (requestRef.current === xhr) requestRef.current = null; }
   }
   function updateDuration(value: number) { if (Number.isFinite(value) && value > 0) setPreviewSeconds(value); }
+  const practicePath = goalId ? `/app/recordings?goalId=${encodeURIComponent(goalId)}` : '/app/recordings';
+  const diagnosticPath = goalId
+    ? `/app/recordings?purpose=diagnostic&goalId=${encodeURIComponent(goalId)}`
+    : '/app/recordings?purpose=diagnostic';
 
   return <section className="recordings-page container">
     <div className="member-breadcrumb"><Link to="/app">Meu espaço</Link><ChevronRight size={14} aria-hidden="true" /><span>Estúdio de prática</span></div>
     <header className="studio-heading"><div><span className="eyebrow">UM PASSO DE CADA VEZ</span><h1>{purpose === 'diagnostic' ? 'Toda jornada começa com a sua voz.' : 'Um espaço para ensaiar.'}</h1><p>{options?.unit ? options.unit.title : 'Escolha um cenário, organize sua ideia e experimente dizê-la em voz alta.'}</p></div><Link to="/app/wallet" className="button button-secondary">Minha carteira <ArrowRight size={16} aria-hidden="true" /></Link></header>
-    <div className="studio-purpose-links"><Link aria-current={purpose === 'free' ? 'page' : undefined} to="/app/recordings">Prática livre</Link>{org?.settings.diagnosticEnabled !== false && <Link aria-current={purpose === 'diagnostic' ? 'page' : undefined} to="/app/recordings?purpose=diagnostic">Primeiro diagnóstico</Link>}{purpose === 'course' && <span>Atividade do curso</span>}</div>
+    <div className="studio-purpose-links">
+      <Link aria-current={purpose === 'free' ? 'page' : undefined} to={practicePath}>Prática livre</Link>
+      {org?.settings.diagnosticEnabled !== false && <Link aria-current={purpose === 'diagnostic' ? 'page' : undefined} to={diagnosticPath}>Primeiro diagnóstico</Link>}
+      {purpose === 'course' && <span>Atividade do curso</span>}
+      {goalId && <Link to={purpose === 'diagnostic' ? '/app/recordings?purpose=diagnostic' : '/app/recordings'}>Praticar sem esta meta</Link>}
+    </div>
     {optionsError && <div className="form-error studio-load-error" role="alert"><span>{optionsError}</span><button type="button" className="button button-secondary" onClick={() => setReload(value => value + 1)}>Tentar novamente</button></div>}
     {!options && !optionsError && <p className="studio-loading" role="status"><RefreshCw className="spinning" size={16} aria-hidden="true" />Preparando sua atividade…</p>}
     {options && <div className="studio-layout">
       <aside className="studio-settings">
         <span className="eyebrow">01 · PREPARE SUA FALA</span><h2>Qual é a sua intenção?</h2>
-        <label className="studio-field" htmlFor="recording-objective">Objetivo {purpose !== 'free' && <small>(opcional)</small>}<textarea id="recording-objective" value={objective} maxLength={2000} disabled={busy} onChange={event => setObjective(event.target.value)} placeholder={purpose === 'free' ? 'Ex.: apresentar uma proposta de forma clara e objetiva.' : 'Você pode acrescentar um objetivo pessoal para esta prática.'} rows={4} required={purpose === 'free'} /></label>
+        <label className="studio-field" htmlFor="recording-objective">Objetivo {purpose !== 'free' && <small>(opcional)</small>}<textarea id="recording-objective" aria-label="Objetivo" value={objective} maxLength={2000} disabled={busy} onChange={event => setObjective(event.target.value)} placeholder={purpose === 'free' ? 'Ex.: apresentar uma proposta de forma clara e objetiva.' : 'Você pode acrescentar um objetivo pessoal para esta prática.'} rows={4} required={purpose === 'free'} /></label>
         <fieldset className="studio-scenario-picker" disabled={busy || purpose === 'course'}><legend>Imagine seu público</legend>{(Object.keys(scenarios) as Scenario[]).map(value => <label key={value} className={selectedScenario === value ? 'selected' : ''}><input type="radio" name="scenario" value={value} checked={selectedScenario === value} onChange={() => setScenario(value)} /><span><strong>{scenarios[value].title}</strong><small>{scenarios[value].description}</small></span><Check size={15} aria-hidden="true" /></label>)}</fieldset>
         <div className="studio-limits"><Clock3 size={18} aria-hidden="true" /><div><strong>Até {durationLabel(options.constraints.maximumSeconds)}</strong><p>Áudio ou vídeo conforme a atividade.<br />Arquivo de até 200 MB.</p></div></div>
         <p className="studio-private"><ShieldCheck size={16} aria-hidden="true" />Sua gravação pertence ao seu espaço e ao acompanhamento autorizado.</p>

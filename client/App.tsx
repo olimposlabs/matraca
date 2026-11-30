@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { AuthProvider, AuthenticatedArea, LoginPage, LoginConfirmationPage, RegistrationPage, VerificationPage, InvitationPage, EmailRequestPage, ResetPasswordPage, ChangePasswordPage, SessionExpiredPage, WorkspaceNavigation, sessionHome, useAuth } from './auth';
 import { apiJson } from './api';
+import { journeyIntents, readJourneyIntent, withJourneyIntent } from './journey-intent';
+import './avulso-journey.css';
 import { OrganizationsPage, OrganizationSettingsPage, brandDisplayName, organizationTheme } from './organizations';
 
 const EducationPage = lazy(() => import('./education').then(page => ({ default: page.EducationPage })));
@@ -38,6 +40,9 @@ const BillingPage = lazy(() => import('./billing').then(page => ({ default: page
 const OperationsPage = lazy(() => import('./operations').then(page => ({ default: page.OperationsPage })));
 const CoursesManagementPage = lazy(() => import('./courses').then(page => ({ default: page.CoursesManagementPage })));
 const StudentCoursesPage = lazy(() => import('./courses').then(page => ({ default: page.StudentCoursesPage })));
+const TodayPage = lazy(() => import('./avulso-journey').then(page => ({ default: page.TodayPage })));
+const OnboardingPage = lazy(() => import('./avulso-journey').then(page => ({ default: page.OnboardingPage })));
+const ClientAccountPage = lazy(() => import('./avulso-journey').then(page => ({ default: page.ClientAccountPage })));
 const JourneyPage = lazy(() => import('./journey').then(page => ({ default: page.JourneyPage })));
 const EvolutionPage = lazy(() => import('./journey').then(page => ({ default: page.EvolutionPage })));
 
@@ -128,20 +133,23 @@ function JourneyPreview() {
 }
 
 function HomePage() {
+  const { user } = useAuth();
   return (
     <>
       <section className="hero-section">
         <div className="container hero-grid">
           <div className="hero-copy">
             <div className="pilot-label"><span /> O SEU NOVO ESPAÇO DE ORATÓRIA</div>
-            <h1>Pratique sua fala.<br />Dê espaço às<br /><span>suas ideias.</span></h1>
-            <p className="hero-description">Organize o que você quer dizer, pratique apresentações e acompanhe sua evolução. Um próximo passo para cada momento da sua jornada.</p>
+            <h1>Pratique a fala<br />que você<br /><span>precisa usar.</span></h1>
+            <p className="hero-description">Prepare uma conversa importante, crie espaço para praticar ou organize a ajuda de que precisa. Você pode começar sem turma ou curso.</p>
             <div className="hero-actions"><Link className="button button-primary" to="/login">Acessar minha área <ArrowRight size={18} aria-hidden="true" /></Link><a className="button button-text" href="#como-funciona">Conhecer a jornada <ArrowDown size={16} aria-hidden="true" /></a></div>
             <div className="hero-footnote"><span className="tiny-mark"><AudioLines size={17} /></span><span>Para quem está começando.<br /><strong>E para quem quer continuar evoluindo.</strong></span></div>
           </div>
           <JourneyPreview />
         </div>
       </section>
+
+      <section className="entry-intents section-pad" aria-labelledby="entry-intents-title"><div className="container"><div className="section-heading"><div><span className="eyebrow">COMECE PELO QUE IMPORTA AGORA</span><h2 id="entry-intents-title">O que trouxe você aqui?</h2></div></div><div className="entry-intent-grid">{Object.entries(journeyIntents).map(([intent, item], index) => <Link key={intent} className="entry-intent-card" to={withJourneyIntent(user ? '/app' : '/register/client', intent as keyof typeof journeyIntents)}><span className="feature-number">0{index + 1}</span><h3>{item.title}</h3><p>{item.description}</p><ArrowRight size={20} aria-hidden="true" /></Link>)}</div><p className="entry-intent-note">Quer compartilhar sua experiência? <Link to="/register/mentor">Conheça o cadastro de mentor</Link>.</p></div></section>
 
       <section className="journey-section section-pad" id="como-funciona">
         <div className="container">
@@ -252,8 +260,10 @@ function HomeEntry() {
 }
 
 function MemberEntry() {
-  const { user } = useAuth();
-  return user?.roles.includes('student') ? <Navigate to="/app/journey" replace /> : <AuthenticatedArea />;
+  const { user, org } = useAuth();
+  const location = useLocation();
+  const intent = org?.kind === 'matraca' ? readJourneyIntent(location.search) : null;
+  return user?.roles.includes('student') ? <Navigate to={org?.kind === 'matraca' ? intent ? withJourneyIntent('/app/onboarding?step=intent', intent) : '/app/today' : '/app/journey'} replace /> : <AuthenticatedArea />;
 }
 
 function AdminEntry() {
@@ -290,6 +300,9 @@ function AppShell() {
       '/session-expired': 'Sessão encerrada — Matraca',
       '/login/confirm': 'Entrar com senha — Matraca',
       '/app': 'Área do aluno — Matraca',
+      '/app/today': 'Hoje — Matraca',
+      '/app/onboarding': 'Seu objetivo — Matraca',
+      '/account': 'Minha conta — Matraca',
       '/app/journey': 'Minha jornada — Matraca',
       '/app/evolution': 'Minha evolução — Matraca',
       '/admin': 'Gestão — Matraca',
@@ -342,6 +355,9 @@ function AppShell() {
             <Route path="/account/password" element={<ChangePasswordPage />} />
             <Route path="/session-expired" element={<SessionExpiredPage />} />
             <Route path="/app" element={<MemberEntry />} />
+            <Route path="/app/today" element={<TodayPage />} />
+            <Route path="/app/onboarding" element={<OnboardingPage />} />
+            <Route path="/account" element={<ClientAccountPage />} />
             <Route path="/app/journey" element={<JourneyPage />} />
             <Route path="/app/evolution" element={<EvolutionPage />} />
             <Route path="/admin" element={<AdminEntry />} />
