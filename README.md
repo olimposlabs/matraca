@@ -45,7 +45,7 @@ A gravação, o progresso, a carteira, os pedidos e as faturas são persistidos.
 
 - [Roteiro do fundador](docs/GUIA_DO_PILOTO.md)
 - [Plano e registro SPI](docs/EXECUCAO_SPI.md)
-- [Proposta SPI da jornada avulsa e marketplace de mentores](docs/PLANO_AVULSO_MARKETPLACE.md)
+- [Plano SPI aprovado da jornada avulsa e marketplace de mentores](docs/PLANO_AVULSO_MARKETPLACE.md)
 - [Plano de ensino](docs/PLANO_DE_ENSINO.md)
 - [Créditos e faturamento](docs/CREDITOS_E_COBRANCA.md)
 - [Arquitetura](docs/ARCHITECTURE.md)

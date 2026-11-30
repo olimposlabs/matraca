@@ -6,6 +6,7 @@ import { createDatabase } from './db.js';
 import { LocalStorage } from './storage.js';
 import { UploadCapacity } from './upload-capacity.js';
 import { registerIdentity } from './auth.js';
+import { registerMarketplaceAccess } from './marketplace-access.js';
 import { registerOrganizations } from './organizations.js';
 import { registerEducation } from './education.js';
 import { registerCredits } from './credits.js';
@@ -79,6 +80,7 @@ export async function createApp(options: AppOptions = {}) {
     } catch { return reply.code(503).send({ status: 'unavailable', service: 'matraca', database: 'unavailable', mode: 'local' }); }
   });
   await registerIdentity(app);
+  await registerMarketplaceAccess(app);
   await registerOrganizations(app);
   await registerEducation(app);
   await registerCredits(app);
