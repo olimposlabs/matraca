@@ -12,7 +12,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 
 | Fase | Estado atual | Gate/evidência |
 | --- | --- | --- |
-| AV01 | Validação local concluída; integração pendente | Base `eef5478`; 412 testes, tipos, lint, build, migração/seed e Chromium de cadastro passaram |
+| AV01 | Código integrado e pós-merge validado; fechamento documental | PR #38, head `c60ec32`, merge `8e243cc`; 412 testes antes do merge e 65 regressões no commit integrado |
 | AV02–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -23,7 +23,11 @@ Preservar identidades, carteira, domínio/host, escopo escolar, suspensão/expur
 
 Riscos: papel de mentor aceito em tenant errado, capacidade obsoleta após suspensão, concessão duplicada de crédito e habilitação acidental de venda. Rollback reverte os módulos novos e deixa tabelas/IDs preservados; contas com papel mentor ficam sem atendimento nessa versão anterior, sem convertê-las em professores. Gates permanecem fechados até validação, revisão e integração registradas.
 
-Validação local da AV01 em Node 24.22.3: 412 testes em 28 arquivos, incluindo 34 de capacidades/upgrade/concorrência, passaram. Também passaram ESLint, TypeScript, build, migração 001–020 e seed em banco novo do checkout, verificação do executor FFmpeg e a jornada Chromium de cadastro/compra existente. A suíte usa schemas/storage sintéticos e não realizou chamadas pagas. A revisão independente da árvore verificou código, migração, contrato e testes sem achado material pendente. PR, revisão do head remoto, CI e merge da AV01 ainda precisam de evidência; homologação manual continua posterior. O merge documental da PR #36 acionou apenas CI, aprovado no run `46421880847`.
+Validação local da AV01 em Node 24.22.3: 412 testes em 28 arquivos, incluindo 34 de capacidades/upgrade/concorrência, passaram. Também passaram ESLint, TypeScript, build, migração 001–020 e seed em banco novo do checkout, verificação do executor FFmpeg, advisories/Gitleaks sem alertas e a jornada Chromium de cadastro/compra existente. A suíte usa schemas/storage sintéticos e não realizou chamadas pagas. A revisão independente verificou código, migração, contrato e testes sem achado material pendente. O merge documental da PR #36 acionou apenas CI, aprovado no run `46421880847`.
+
+A [PR #38](https://github.com/olimposlabs/matraca/pull/38) foi integrada na main em `8e243cc7e71a9523aa3099b55f87db22870d6177`, após [CI verde](https://github.com/olimposlabs/matraca/actions/runs/46422996836) e revisão independente confirmados no head `c60ec32d81f3db00791f1ba535700b66005d3a1f`. O Codex GitHub voltou a responder: [revisão concluída sem achados](https://github.com/olimposlabs/matraca/pull/38#issuecomment-7279112443) sobre esse head, antes do limite de cinco minutos. Não foi necessário usar o timeout substituto nesta PR.
+
+No commit integrado, passaram 65 testes de identidade e marketplace em schemas isolados. A integração também recebeu a atualização documental de Operações da PR #37, preservada sem mudança funcional. O workflow efetivo dispara somente CI; não houve deploy. AV02 depende somente da conclusão do fechamento técnico/documental da AV01. A homologação manual permanece pendente para a rodada posterior e não bloqueia o avanço entre fases.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
