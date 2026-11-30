@@ -216,19 +216,41 @@ async function checkRecovery() {
     const billing = `/api/backoffice/billing/orgs/${orgId}`;
     await call(operatorContext.request, 'POST', `${billing}/contracts`, { effectiveFrom: month, expectedRevision: 0, licenses: { organizationCents: 0, schoolCents: 0, studentCents: 0 }, credits: { mode: 'volume', tiers: [{ from: 1, to: null, unitPriceCents: 90 }] } }, 201, true);
     await call(operatorContext.request, 'PUT', `/api/backoffice/ops/${orgId}/policy`, { expectedRevision: 0, config: { ...defaultOperationPolicy, clockOverride: `${nextMonth(month)}-02T12:00:00Z` } }, 200, true);
-    const invoice = (await call(operatorContext.request, 'POST', `${billing}/close`, { month }, 201, true)).invoice;
-    assert.equal(invoice.snapshot.usage.netCredits, 4); assert.equal(invoice.totalCents, 360);
-    const schoolAllocation = await db.query('SELECT a.credits,a.amount_cents::int FROM billing_usage_allocations a JOIN wallet_entries e ON e.id=a.consumption_entry_id AND e.org_id=a.org_id WHERE a.org_id=$1 AND e.user_id=$2', [orgId, schoolStudent.userId]);
-    assert.deepEqual(schoolAllocation.rows, [{ credits: 1, amount_cents: 90 }]);
+    const { preview, closedInvoiceId, closureAvailable } = await call(operatorContext.request, 'GET', `${billing}/preview?month=${month}`, undefined, 200, true);
+    assert.equal(closedInvoiceId, null);
+    assert.equal(closureAvailable, false);
+    assert.equal(preview.provisional, false);
+    assert.equal(preview.clockAdvancedBeyondRealTime, true);
+    assert.equal(preview.usage.netCredits, 4);
+    assert.equal(preview.totalCents, 360);
+    const consumption = await db.query<{ id: string; user_id: string; credits: number }>(`
+      SELECT id,user_id,(-delta)::int AS credits FROM wallet_entries
+      WHERE org_id=$1 AND kind='consumption' AND source='evaluation' ORDER BY created_at,id`, [orgId]);
+    assert.deepEqual(preview.usageAllocations, consumption.rows.map(entry => ({
+      consumptionEntryId: entry.id, credits: entry.credits, amountCents: entry.credits * 90,
+    })));
+    const schoolUsage = consumption.rows.filter(entry => entry.user_id === schoolStudent.userId);
+    assert.equal(schoolUsage.length, 1);
+    assert.deepEqual(preview.usageAllocations.find((entry: { consumptionEntryId: string }) => entry.consumptionEntryId === schoolUsage[0].id), {
+      consumptionEntryId: schoolUsage[0].id, credits: 1, amountCents: 90,
+    });
+    const blocked = await call(operatorContext.request, 'POST', `${billing}/close`, { month }, 409, true);
+    assert.match(blocked.error, /calendário real de São Paulo/);
+    assert.equal((await db.query('SELECT id FROM billing_invoices WHERE org_id=$1', [orgId])).rowCount, 0);
+    assert.equal((await db.query('SELECT consumption_entry_id FROM billing_usage_allocations WHERE org_id=$1', [orgId])).rowCount, 0);
     assert.equal((await db.query("SELECT count(*)::int AS total FROM wallet_entries WHERE org_id=$1 AND user_id=$2 AND kind='grant'", [orgId, schoolStudent.userId])).rows[0].total, 1);
     await call(schoolContext.request, 'GET', '/api/billing/invoices', undefined, 403);
     const operatorBilling = await operatorContext.newPage(); await operatorBilling.goto(`${centralBase}/backoffice/billing`);
     await operatorBilling.getByRole('combobox', { name: 'Organização parceira', exact: true }).selectOption(orgId);
-    await operatorBilling.getByRole('button', { name: 'Ver demonstrativo', exact: true }).click();
-    await expect(operatorBilling.locator('.billing-total')).toContainText('3,60');
+    await operatorBilling.getByRole('button', { name: 'Prévia mensal', exact: true }).click();
+    await operatorBilling.getByLabel('Mês do consumo', { exact: true }).fill(month);
+    await operatorBilling.getByRole('button', { name: 'Consultar prévia', exact: true }).click();
+    await expect(operatorBilling.locator('.billing-statement')).toContainText('3,60');
+    await expect(operatorBilling.getByText(/O fechamento segue o corte real de .* no horário de São Paulo/)).toBeVisible();
+    await expect(operatorBilling.getByRole('button', { name: 'Fechar competência simulada', exact: true })).toHaveCount(0);
     await operatorBilling.screenshot({ path: resolve('.data/phase14-recovery-central-billing.png'), fullPage: true });
     assert.deepEqual(pageErrors, []);
-    process.stdout.write('F14 J13–15 UI/API real: corrida202/402 pelo último crédito; timeout3tentativas/80ms e liberação; falha definitiva e transitória com retomada operacional; SIGKILL real após claim, lease30s protegido e worker novo concluindo uma única vez; concessão escolar autorizada/bloqueada e só1crédito/90centavos consumido na fatura central; mídia preservada; zero pageerrors.\n');
+    process.stdout.write('F14 J13–15 UI/API real: corrida202/402 pelo último crédito; timeout3tentativas/80ms e liberação; falha definitiva e transitória com retomada operacional; SIGKILL real após claim, lease30s protegido e worker novo concluindo uma única vez; concessão escolar autorizada/bloqueada e só 1 crédito/90 centavos conciliado na prévia central e fechamento antes do corte recusado; mídia preservada; zero pageerrors.\n');
   } finally {
     for (const child of children) { const exit = once(child, 'exit'); child.kill('SIGKILL'); await exit; }
     await browser?.close(); await app?.close(); await db.close();

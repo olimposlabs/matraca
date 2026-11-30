@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect, type Page } from '@playwright/test';
+import { nextMonth } from '../server/billing-preview.js';
 import type { EvaluationCriterion, EvaluationReport } from '../server/evaluation/provider.js';
 import { sandboxPaths } from './sandbox-paths.js';
 import { firstPasswordLogin, redactIdentitySecrets } from './password-ui-fixture.js';
@@ -194,6 +195,31 @@ try {
   assert.equal(await sessionCookieFingerprint(), cookiesBeforeRestart, 'Reabrir abas conserva as sessões do navegador');
   const after = await snapshot('Depois de reiniciar o sandbox');
   assert.deepEqual(after, before);
+
+  const demoMonth = nextMonth(after.invoice.consumptionMonth);
+  const operationsPath = `/api/backoffice/ops/${partnerId}`;
+  const { policy } = await data(officePage, office, operationsPath);
+  const headers = { 'x-matraca-request': '1' };
+  const advanced = await officePage.request.put(`${office}${operationsPath}/policy`, {
+    headers, data: { expectedRevision: policy.revision, config: { ...policy.config, clockOverride: `${nextMonth(demoMonth)}-02T12:00:00Z` } },
+  });
+  assert.equal(advanced.status(), 200);
+  const billingPath = `/api/backoffice/billing/orgs/${partnerId}`;
+  const statement = await data(officePage, office, `${billingPath}/preview?month=${demoMonth}`);
+  assert.equal(statement.closedInvoiceId, null);
+  assert.equal(statement.closureAvailable, true);
+  assert.ok(Date.parse(statement.preview.cutoff) > Date.now());
+  const closeMonth = (month: string) => officePage.request.post(`${office}${billingPath}/close`, { headers, data: { month } });
+  const demonstration = await closeMonth(demoMonth);
+  assert.equal(demonstration.status(), 201, await demonstration.text());
+  const { invoice, replay } = await demonstration.json();
+  assert.equal(replay, false);
+  assert.equal(invoice.consumptionMonth, demoMonth);
+  assert.notEqual(invoice.id, after.invoice.id);
+  const seedReplay = await closeMonth(after.invoice.consumptionMonth);
+  assert.equal(seedReplay.status(), 200, await seedReplay.text());
+  assert.deepEqual(await seedReplay.json(), { invoice: after.invoice, replay: true });
+
   const currentTeacher = (await data(administrator, partner, `/api/education/people/${pendingTeacher.id}`)).person;
   assert.equal(currentTeacher.teacherProfile.approvalStatus, 'pending');
   assert.deepEqual(currentTeacher.schoolIds, []);

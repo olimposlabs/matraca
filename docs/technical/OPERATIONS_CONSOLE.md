@@ -6,7 +6,7 @@ O painel separa dados do produto de valores simulados. O custo estimado da avali
 
 ## Simulações e limites
 
-As preferências da operação são versionadas por organização. Atualize a revisão exibida antes de salvar se outro operador tiver alterado a mesma configuração. O cenário padrão de avaliação ou checkout vale quando o usuário seleciona o cenário configurado. E-mail suprimido simula uma solicitação aceita sem mensagem. E-mail com falha devolve erro local. O relógio financeiro afeta cálculo e fechamento de competência.
+As preferências da operação são versionadas por organização. Atualize a revisão exibida antes de salvar se outro operador tiver alterado a mesma configuração. O cenário padrão de avaliação ou checkout vale quando o usuário seleciona o cenário configurado. E-mail suprimido simula uma solicitação aceita sem mensagem. E-mail com falha devolve erro local. O relógio financeiro simulado permite visualizar a prévia de uma competência futura. O fechamento normal exige o corte real de São Paulo.
 
 Os limites de gravação, solicitações por hora, avaliações em andamento e concessão manual são reavaliados no servidor. Tentativas rejeitadas, falhas e reservas antigas aparecem nos indicadores com a auditoria disponível ao operador.
 
@@ -19,7 +19,7 @@ Os limites de gravação, solicitações por hora, avaliações em andamento e c
 
 ## Fechamento
 
-Na tela Faturamento, consulte a prévia, confirme a competência e feche. A mesma função transacional pode ser chamada por um job local.
+Na tela Faturamento, consulte a prévia e confirme a competência. O botão de fechamento fica disponível quando o corte aplicável é atingido. Para ensaiar uma emissão antecipada, inicie o sandbox em [Operações locais](../OPERATIONS.md#sandbox-com-dados-separados). A mesma função transacional pode ser chamada por um job local, com a regra de corte real.
 
 ```sh
 npm run billing:close -- --org parceiro --month 2026-11
