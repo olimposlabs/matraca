@@ -44,7 +44,10 @@ const TodayPage = lazy(() => import('./avulso-journey').then(page => ({ default:
 const OnboardingPage = lazy(() => import('./avulso-journey').then(page => ({ default: page.OnboardingPage })));
 const ClientAccountPage = lazy(() => import('./avulso-journey').then(page => ({ default: page.ClientAccountPage })));
 const JourneyPage = lazy(() => import('./journey').then(page => ({ default: page.JourneyPage })));
-const EvolutionPage = lazy(() => import('./journey').then(page => ({ default: page.EvolutionPage })));
+const EvolutionPage = lazy(() => import('./goal-evolution').then(page => ({ default: page.ClientEvolutionPage })));
+const PracticeRoutinePage = lazy(() => import('./practice-routine').then(page => ({ default: page.PracticeRoutinePage })));
+const PracticeModelsPage = lazy(() => import('./practice-routine').then(page => ({ default: page.PracticeModelsPage })));
+const WeeklyReviewPage = lazy(() => import('./practice-routine').then(page => ({ default: page.WeeklyReviewPage })));
 
 const waveformHeights = [18, 30, 23, 42, 57, 36, 25, 48, 68, 52, 31, 44, 60, 79, 65, 43, 29, 46, 63, 48, 34, 54, 72, 49, 31, 45, 58, 35, 25, 39, 22, 14];
 
@@ -305,6 +308,9 @@ function AppShell() {
       '/account': 'Minha conta — Matraca',
       '/app/journey': 'Minha jornada — Matraca',
       '/app/evolution': 'Minha evolução — Matraca',
+      '/app/routine': 'Minha rotina — Matraca',
+      '/app/practice-models': 'Modelos de prática — Matraca',
+      '/app/weekly-review': 'Revisão da semana — Matraca',
       '/admin': 'Gestão — Matraca',
       '/backoffice': 'Backoffice — Matraca',
       '/admin/education': 'Pessoas e turmas — Matraca',
@@ -360,6 +366,9 @@ function AppShell() {
             <Route path="/account" element={<ClientAccountPage />} />
             <Route path="/app/journey" element={<JourneyPage />} />
             <Route path="/app/evolution" element={<EvolutionPage />} />
+            <Route path="/app/routine" element={<PracticeRoutinePage />} />
+            <Route path="/app/practice-models" element={<PracticeModelsPage />} />
+            <Route path="/app/weekly-review" element={<WeeklyReviewPage />} />
             <Route path="/admin" element={<AdminEntry />} />
             <Route path="/admin/education" element={<EducationPage />} />
             <Route path="/teacher" element={<EducationPage view="teacher" />} />

@@ -72,7 +72,9 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : 'Não foi possível concluir. Tente novamente.';
 }
 
-export function EvaluationAction({ recording }: { recording: { id: string; estimatedCredits: number } }) {
+export function EvaluationAction({ recording }: { recording: {
+  id: string; estimatedCredits: number; durationMicroseconds: number; maximumSeconds: number;
+} }) {
   const navigate = useNavigate();
   const { user, org } = useAuth();
   const [scenario, setScenario] = useState<EvaluationScenario | 'configured'>('configured');
@@ -95,6 +97,7 @@ export function EvaluationAction({ recording }: { recording: { id: string; estim
   const singular = recording.estimatedCredits === 1;
   const customLabel = singular ? org?.branding.creditSingular : org?.branding.creditPlural;
   const label = typeof customLabel === 'string' ? customLabel : singular ? 'crédito' : 'créditos';
+  const maximumSeconds = Math.min(recording.maximumSeconds, capabilities?.maximumSeconds ?? recording.maximumSeconds);
 
   const key = capabilities ? `matraca-evaluation:${org?.id}:${user?.id}:${recording.id}:${capabilities.provider}:${scenario}` : null;
   useEffect(() => {
@@ -154,8 +157,9 @@ export function EvaluationAction({ recording }: { recording: { id: string; estim
   return <form className="evaluation-action" onSubmit={submit}>
     <div>
       <h3>{!capabilities ? 'Preparando avaliação…' : capabilities.provider === 'mock' ? 'Avaliação simulada' : 'Avaliação com OpenAI'}</h3>
+      <p>Duração verificada: {clock(recording.durationMicroseconds)}. Limite: {clock(maximumSeconds * 1_000_000)}.</p>
       <p>Esta solicitação reserva {recording.estimatedCredits} {label}. O saldo é debitado quando o relatório fica pronto.</p>
-      {capabilities?.provider === 'openai' && <p>Limite de cinco minutos. A análise visual usa quadros amostrados.</p>}
+      {capabilities?.provider === 'openai' && <p>A análise visual usa quadros amostrados.</p>}
     </div>
     {capabilities?.provider === 'openai' && <p role="status">{!capabilities.enabled
       ? 'Esta conta ainda não tem acesso à avaliação real.'
@@ -238,6 +242,7 @@ function EvaluationHistory() {
 }
 
 function EvaluationDetailPage({ id }: { id: string }) {
+  const { org, user } = useAuth();
   const [detail, setDetail] = useState<EvaluationDetail | null>(null);
   const [error, setError] = useState('');
   const [cancelError, setCancelError] = useState('');
@@ -285,6 +290,16 @@ function EvaluationDetailPage({ id }: { id: string }) {
     void player.play().catch(() => {});
   }
 
+  const canRepeat = detail && org?.kind === 'matraca' && user?.roles.includes('student')
+    && detail.purpose !== 'course' && !isActive(detail.status);
+  const retrySearch = canRepeat ? new URLSearchParams({
+    previousRecordingId: detail.recordingId,
+    ...(detail.purpose === 'diagnostic' && org.settings.diagnosticEnabled !== false ? { purpose: 'diagnostic' } : {}),
+  }) : null;
+  const focusSearch = canRepeat && detail.report ? new URLSearchParams({
+    sourceRecordingId: detail.recordingId, sourceEvaluationId: detail.id,
+  }) : null;
+
   return <section className="container evaluation-page">
     <Link className="evaluation-back" to="/app/evaluations"><ArrowLeft size={16} aria-hidden="true" /> Minhas avaliações</Link>
     {error && <div role="alert" className="evaluation-panel"><p>{error}</p><button className="button button-secondary" onClick={() => setReload(value => value + 1)}>Atualizar</button></div>}
@@ -318,6 +333,14 @@ function EvaluationDetailPage({ id }: { id: string }) {
         </div> : <p role="status" className="evaluation-panel">A gravação foi removida pela política de retenção.</p>}
         <EvaluationReportContent detail={detail} onSeek={seek} />
       </>}
+      {retrySearch && <section className="evaluation-panel" aria-labelledby="evaluation-next-heading">
+        <h2 id="evaluation-next-heading">Próxima prática</h2>
+        <p>Você pode repetir a fala ou escolher o que quer exercitar na próxima tentativa.</p>
+        <div className="evaluation-next-actions">
+          <Link className="button button-primary" to={`/app/recordings?${retrySearch}`}>Gravar nova tentativa <ArrowRight size={16} aria-hidden="true" /></Link>
+          {focusSearch && <Link className="button button-secondary" to={`/app/routine?${focusSearch}`}>Definir meu próximo foco</Link>}
+        </div>
+      </section>}
     </>}
   </section>;
 }

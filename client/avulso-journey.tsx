@@ -6,12 +6,15 @@ import type { ClientOnboarding, PracticeGoal } from '../server/practice-goals';
 import { ApiError, apiJson } from './api';
 import { AuthenticatedArea, LogoutButton, useAuth } from './auth';
 import { journeyIntents, readJourneyIntent, type JourneyIntent } from './journey-intent';
+import type { PracticeNextAction } from '../server/client-practice-insights';
+import { NextPractice } from './practice-next-action';
 import './avulso-journey.css';
 
 type Onboarding = Omit<ClientOnboarding, 'completedAt'> & { completedAt: string | null };
 type Goal = Omit<PracticeGoal, 'createdAt' | 'updatedAt'> & { createdAt: string; updatedAt: string };
 type JourneyDraft = { onboarding: Onboarding; goal: Goal | null };
 type Today = JourneyDraft & {
+  nextAction: PracticeNextAction;
   wallet: { balance: number; reserved: number; available: number };
   courses: { enabled: boolean; state: 'disabled' | 'none' | 'available'; activeCount: number };
   lastEvaluation: { id: string; recordingId: string; goalId: string | null; status: string; provider: 'mock' | 'openai'; reportState: 'none' | 'available' | 'removed'; createdAt: string } | null;
@@ -27,13 +30,13 @@ function NativeRealm({ children }: { children: ReactNode }) {
   const { org } = useAuth();
   return org?.kind === 'matraca' ? children : <Navigate to="/app/journey" replace />;
 }
-function ClientArea({ children }: { children: ReactNode }) {
+export function ClientArea({ children }: { children: ReactNode }) {
   return <AuthenticatedArea area="learner"><NativeRealm>{children}</NativeRealm></AuthenticatedArea>;
 }
-function RequestState({ error, retry, label }: { error: string | null; retry: () => void; label: string }) {
+export function RequestState({ error, retry, label }: { error: string | null; retry: () => void; label: string }) {
   return <div className="avulso-request-state" role={error ? 'alert' : 'status'}><RefreshCw size={24} className={error ? '' : 'spinning'} aria-hidden="true" /><h2>{error ? `Não foi possível consultar ${label}.` : `Preparando ${label}…`}</h2>{error && <><p>{error}</p><button className="button button-secondary" type="button" onClick={retry}>Tentar novamente</button></>}</div>;
 }
-function useJourneyRead<Value>(path: string) {
+export function useJourneyRead<Value>(path: string) {
   const [data, setData] = useState<Value | null>(null), [error, setError] = useState<string | null>(null), [revision, setRevision] = useState(0);
   useEffect(() => {
     const controller = new AbortController(); setError(null); setData(null);
@@ -58,8 +61,10 @@ function TodayContent() {
           : <><p>Descreva uma situação real ou comece com uma prática livre. Você não precisa estar em uma turma nem comprar um curso.</p><Link className="button button-primary" to="/app/onboarding">{today.onboarding.stage === 'not_started' ? 'Preparar meu objetivo' : 'Continuar meu objetivo'}<ArrowRight size={16} aria-hidden="true" /></Link></>}
         {goal?.objective && today.onboarding.stage !== 'completed' && <Link className="avulso-inline-link" to="/app/onboarding?step=preferences">Continuar minha preparação</Link>}
       </article><aside className="avulso-wallet-card"><Wallet size={23} aria-hidden="true" /><h2>Saldo disponível</h2><strong data-testid="today-available">{today.wallet.available.toLocaleString('pt-BR')}</strong><p>{today.wallet.available === 1 ? 'crédito para avaliação' : 'créditos para avaliação'}</p>{today.wallet.reserved > 0 && <p>{today.wallet.reserved} {today.wallet.reserved === 1 ? 'crédito reservado' : 'créditos reservados'} em avaliações.</p>}<p>{today.wallet.available === 0 ? 'Você pode praticar e salvar sua gravação sem pedir uma avaliação.' : 'Salvar a gravação não usa créditos. Confira o consumo antes de avaliar.'}</p><Link className="avulso-inline-link" to="/app/wallet">Minha carteira<ArrowRight size={15} aria-hidden="true" /></Link>{today.wallet.available === 0 && <Link className="avulso-inline-link" to={practicePath(goal)}>Praticar sem avaliação<ArrowRight size={15} aria-hidden="true" /></Link>}</aside></div>
+      {today.nextAction && <NextPractice action={today.nextAction} />}
       {today.onboarding.intent === 'build_habit' && <div className="avulso-callout"><Compass size={22} aria-hidden="true" /><div><h2>Uma prática de cada vez.</h2><p>{today.onboarding.availableMinutes ? `Você reservou ${today.onboarding.availableMinutes} minutos para praticar. ` : ''}Escolha uma fala curta, grave e ouça o que gostaria de melhorar.</p></div></div>}
       {today.onboarding.intent === 'find_mentor' && <HumanHelp />}
+      <nav className="avulso-practice-shortcuts" aria-label="Organizar minha prática"><Link to="/app/routine">Minha rotina<ArrowRight size={15} aria-hidden="true" /></Link><Link to="/app/practice-models">Modelos de prática<ArrowRight size={15} aria-hidden="true" /></Link><Link to="/app/weekly-review">Revisão da semana<ArrowRight size={15} aria-hidden="true" /></Link></nav>
       <div className="avulso-secondary-grid"><article className="avulso-card"><span className="eyebrow">SUAS TENTATIVAS</span><h2>{report?.reportState === 'removed' ? 'O relatório anterior não está mais disponível.' : report ? 'Retome sua última avaliação.' : 'Sua primeira prática começa aqui.'}</h2>
         {report ? <><p>{report.reportState === 'removed' ? 'O conteúdo foi removido conforme a retenção. O histórico continua registrado; faça uma nova prática quando quiser.' : report.status === 'completed' && report.reportState === 'available' ? `Consulte as observações da sua ${report.provider === 'mock' ? 'avaliação simulada' : 'avaliação por IA'} antes da próxima tentativa.` : ['queued', 'processing'].includes(report.status) ? 'Sua avaliação está em andamento. Você pode acompanhar o estado do pedido.' : 'Consulte o estado da avaliação para decidir seu próximo passo.'}</p><Link className="avulso-inline-link" to={`/app/evaluations/${report.id}`}>{report.reportState === 'available' ? 'Abrir relatório' : 'Ver estado da avaliação'}<ArrowRight size={15} aria-hidden="true" /></Link></>
           : <><p>Grave uma fala e confira a prévia. Você escolhe depois se quer solicitar uma avaliação.</p>{org?.settings.diagnosticEnabled !== false && <Link className="avulso-inline-link" to={practicePath(goal, true)}>Conhecer meu ponto de partida<ArrowRight size={15} aria-hidden="true" /></Link>}</>}
@@ -139,6 +144,9 @@ function AccountContent() {
   if (!org || !user) return null;
   const links = [
     ['/app/onboarding?step=goal', 'Meu objetivo', 'Edite seu objetivo e suas preferências.'],
+    ['/app/routine', 'Minha rotina', 'Frequência, tarefas próprias e autorrelatos.'],
+    ['/app/practice-models', 'Modelos de prática', 'Situações para preparar sua próxima fala.'],
+    ['/app/weekly-review', 'Revisão da semana', 'Atividade registrada e próximo passo.'],
     ['/app/wallet', 'Minha carteira', 'Saldo, reservas e histórico de consumo.'],
     ['/app/store', 'Loja', 'Cursos, pacotes e pedidos do piloto.'],
     ['/app/evaluations', 'Avaliações', 'Pedidos em andamento e relatórios.'],
