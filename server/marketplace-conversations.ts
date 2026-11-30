@@ -3,10 +3,10 @@ import type { FastifyInstance } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { assertMutation } from './auth.js';
-import { withMarketplacePair,type MarketplacePairScope } from './marketplace-access-scope.js';
+import { withMarketplacePair,withMarketplaceActor,withMarketplaceOwnBlock,type MarketplacePairScope,type MarketplaceOwnBlockScope } from './marketplace-access-scope.js';
 import { consumeMarketplaceAction,MarketplaceInteractionError } from './marketplace-action-limits.js';
 import { MARKETPLACE_INTERACTION_LIMITS,marketplaceMessageSchema,marketplaceBlockSchema,marketplacePageSchema,
-  type ConversationAccess,type ConversationMessage,type MessageCreate,type MessagesPage } from './marketplace-conversation-contract.js';
+  type ConversationAccess,type ConversationMessage,type MessageCreate,type MessagesPage,type OwnBlocksPage } from './marketplace-conversation-contract.js';
 import { offerProfileCompatibilityIssues,publishedOfferDocumentSchema } from './mentor-offer-schema.js';
 import { readRequestSelection,releasePairSelections } from './marketplace-selection-state.js';
 
@@ -123,8 +123,40 @@ async function changeBlock(client:PoolClient,scope:MarketplacePairScope,active:b
   return {access:await conversationAccess(client,scope),selectionReleased};
 }
 
+async function unblockOwnPerson(client:PoolClient,scope:MarketplaceOwnBlockScope,expectedRevision:number) {
+  if(!scope.block.active) return {blockId:scope.blockId,revision:scope.block.revision,active:false as const};
+  if(scope.block.revision!==expectedRevision) throw interactionConflict();
+  await consumeMarketplaceAction(client,scope.orgId,scope.actor.user.id,'block_change','account',MARKETPLACE_INTERACTION_LIMITS.blockChanges,900);
+  const result=(await client.query<{revision:number}>(`UPDATE marketplace_blocks SET active=false,revision=revision+1,updated_at=clock_timestamp()
+    WHERE org_id=$1 AND blocker_id=$2 AND blocked_id=$3 AND id=$4 AND active RETURNING revision`,
+  [scope.orgId,scope.actor.user.id,scope.peerId,scope.blockId])).rows[0];
+  if(!result) throw interactionConflict();
+  return {blockId:scope.blockId,revision:result.revision,active:false as const};
+}
+
 export async function registerMarketplaceConversations(app:FastifyInstance) {
-  const base='/api/marketplace/proposals/:id',bounded={bodyLimit:16384};
+  const base='/api/marketplace/proposals/:id',bounded={bodyLimit:16384},own='/api/marketplace/me/blocks';
+  app.get(own,request=>{
+    const page=interactionParse(marketplacePageSchema,request.query);
+    return withMarketplaceActor(request,['student','mentor'],async(client,actor)=>{
+      const rows=(await client.query<{id:string;revision:number;created_at:Date;updated_at:Date}>(
+        `SELECT b.id,b.revision,b.created_at,b.updated_at FROM marketplace_blocks b
+          JOIN users peer ON (peer.org_id,peer.id)=(b.org_id,b.blocked_id)
+          WHERE b.org_id=$1 AND b.blocker_id=$2 AND b.active AND peer.privacy_erasure_started_at IS NULL
+          ORDER BY b.created_at DESC,b.id LIMIT $3 OFFSET $4`,
+        [actor.org.id,actor.user.id,page.pageSize+1,(page.page-1)*page.pageSize])).rows;
+      // A pair can have switched professional/client roles. Do not deanonymize an old client using a current public profile.
+      return {...page,blocks:rows.slice(0,page.pageSize).map(row=>({blockId:row.id,revision:row.revision,
+        createdAt:row.created_at.toISOString(),updatedAt:row.updated_at.toISOString(),peerLabel:'Pessoa bloqueada'})),
+      hasMore:rows.length>page.pageSize} satisfies OwnBlocksPage;
+    });
+  });
+  app.post(`${own}/:blockId/unblock`,bounded,request=>{
+    assertMutation(request);
+    const {blockId}=interactionParse(z.object({blockId:z.uuid()}).strict(),request.params),
+      input=interactionParse(z.object({expectedRevision:z.number().int().min(1).max(2_147_483_647)}).strict(),request.body);
+    return withMarketplaceOwnBlock(request,blockId,(client,scope)=>unblockOwnPerson(client,scope,input.expectedRevision));
+  });
   app.get(`${base}/messages`,request=>{
     const {id}=interactionParse(interactionPath,request.params),page=interactionParse(marketplacePageSchema,request.query);
     return withMarketplacePair(request,{proposalId:id},{write:false},(client,scope)=>readMessages(client,scope,page));

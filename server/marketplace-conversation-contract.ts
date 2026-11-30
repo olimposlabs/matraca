@@ -53,3 +53,6 @@ export interface OperatorReportDetail {
   decision:{action:'resolve'|'dismiss';hideMessage:boolean;reason:string|null;createdAt:string}|null;
   canDecide:boolean;
 }
+
+export interface OwnMarketplaceBlock {blockId:string;revision:number;createdAt:string;updatedAt:string;peerLabel:string}
+export interface OwnBlocksPage {blocks:OwnMarketplaceBlock[];page:number;pageSize:number;hasMore:boolean}

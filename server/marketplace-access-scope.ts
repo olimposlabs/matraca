@@ -39,12 +39,13 @@ function sameActor(initial:AuthIdentity,current:AuthIdentity) {
   if(initial.user.id!==current.user.id||initial.org.id!==current.org.id) throw denied();
 }
 /** Single-account boundary. The actor row precedes the session lock, including after a wait. */
-export async function withMarketplaceActor<T>(request:FastifyRequest,role:'student'|'mentor',
+export async function withMarketplaceActor<T>(request:FastifyRequest,role:'student'|'mentor'|readonly ('student'|'mentor')[],
   run:(client:PoolClient,actor:AuthIdentity)=>Promise<T>):Promise<T> {
-  const initial=await requireIdentity(request,[role]);if(initial.org.kind!=='matraca') throw denied();
+  const roles=typeof role==='string'?[role]:role;
+  const initial=await requireIdentity(request,roles);if(initial.org.kind!=='matraca') throw denied();
   return request.server.db.transaction(async client=>{
     await lockIdentities(client,initial,initial.org.id,[initial.user.id]);
-    const actor=await requireIdentity(request,[role],client);sameActor(initial,actor);
+    const actor=await requireIdentity(request,roles,client);sameActor(initial,actor);
     if(actor.org.kind!=='matraca') throw denied();return run(client,actor);
   });
 }
@@ -121,5 +122,32 @@ export async function withMarketplaceReportOperator<T>(request:FastifyRequest,re
     if(actor.org.kind!=='backoffice') throw denied();
     const scope=await pairScope(client,actor,ids,{write,lockLevel:'proposal'},locked);
     return run(client,{...scope,actorSide:'operator',reportId});
+  });
+}
+
+export interface MarketplaceOwnBlockScope {
+  actor:AuthIdentity;orgId:string;blockId:string;peerId:string;
+  block:{active:boolean;revision:number;created_at:Date;updated_at:Date};
+}
+/** Own protective controls survive the conversation; never discover an arbitrary peer through this boundary. */
+export async function withMarketplaceOwnBlock<T>(request:FastifyRequest,blockId:string,
+  run:(client:PoolClient,scope:MarketplaceOwnBlockScope)=>Promise<T>):Promise<T> {
+  const initial=await requireIdentity(request,['student','mentor']);if(initial.org.kind!=='matraca') throw denied();
+  const existing=(await request.server.db.query<{blocked_id:string}>(`SELECT blocked_id FROM marketplace_blocks
+    WHERE org_id=$1 AND blocker_id=$2 AND id=$3`,[initial.org.id,initial.user.id,blockId])).rows[0];
+  if(!existing) throw missing();
+  const peerId=existing.blocked_id;
+  return request.server.db.transaction(async client=>{
+    const locked=await lockIdentities(client,initial,initial.org.id,[initial.user.id,peerId]);
+    const peer=locked.users.find(user=>user.id===peerId);
+    if(!peer||peer.privacy_erasure_started_at) throw missing();
+    const actor=await requireIdentity(request,['student','mentor'],client);sameActor(initial,actor);
+    if(actor.org.kind!=='matraca') throw denied();
+    const pair=[actor.user.id,peerId].sort().join(':');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,41))',[`${actor.org.id}:${pair}`]);
+    const block=(await client.query<MarketplaceOwnBlockScope['block']>(`SELECT active,revision,created_at,updated_at FROM marketplace_blocks
+      WHERE org_id=$1 AND blocker_id=$2 AND blocked_id=$3 AND id=$4 FOR UPDATE`,[actor.org.id,actor.user.id,peerId,blockId])).rows[0];
+    if(!block) throw missing();
+    return run(client,{actor,orgId:actor.org.id,blockId,peerId,block});
   });
 }
