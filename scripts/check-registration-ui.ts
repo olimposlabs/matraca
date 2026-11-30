@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium, expect, type Browser } from '@playwright/test';
+import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import { createApp } from '../server/app.js';
 import { mailboxRoot } from '../server/auth.js';
 import { passwordLogin, redactIdentitySecrets, syntheticPassword } from './password-ui-fixture.js';
@@ -26,6 +26,10 @@ const port = 3016, base = `http://127.0.0.1:${port}`;
 const originalPublicPort = process.env.APP_PUBLIC_PORT;
 const identity = { email: 'primeira-jornada@example.test', name: 'Lia da primeira jornada' };
 let app: Awaited<ReturnType<typeof createApp>> | undefined, browser: Browser | undefined;
+let diagnosticPage: Page | undefined, verificationCode: string | undefined;
+let step = 'preparar o ambiente sintético';
+const pageErrors: string[] = [];
+const bootstrap: { context?: number; session?: number } = {};
 try {
   await control.query(`CREATE SCHEMA ${schema}`);
   const migrations = new URL('../server/migrations/', import.meta.url);
@@ -58,33 +62,58 @@ try {
   await db.query("INSERT INTO commerce_offers(org_id,title,kind,status,data,course_id,course_version_id,created_by) VALUES($1,'Comece sua jornada','course','published',$2,$3,$4,$5)", [orgId, { creditAmount: 7, coursePriceCents: 12990 }, courseId, versionId, operatorId]);
   assert.equal((await db.query("SELECT count(*)::int AS total FROM users WHERE 'student'=ANY(roles)")).rows[0].total, 0);
   process.env.APP_PUBLIC_PORT = String(port);
-  app = await createApp({ databaseUrl: url.toString(), storageRoot: join(temporary, 'objects') });
+  app = await createApp({ databaseUrl: url.toString(), storageRoot: join(temporary, 'objects'), evaluationProvider: 'mock' });
   await app.listen({ host: '127.0.0.1', port });
   browser = await chromium.launch({ channel: 'chromium', headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
-  const page = await context.newPage(), pageErrors: string[] = [];
+  const page = diagnosticPage = await context.newPage();
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('response', response => {
+    const { origin, pathname } = new URL(response.url());
+    if (origin !== base || response.request().method() !== 'GET') return;
+    if (pathname === '/api/context') bootstrap.context = response.status();
+    if (pathname === '/api/auth/session') bootstrap.session = response.status();
+  });
+
+  step = 'abrir o formulário de cadastro de cliente';
   await page.goto(base, { waitUntil: 'domcontentloaded' });
   await page.getByRole('link', { name: 'Acessar minha área', exact: true }).click();
+  await expect(page).toHaveURL(`${base}/login`);
   await page.getByRole('link', { name: 'Criar conta de cliente', exact: true }).click();
-  await page.getByLabel('Como podemos chamar você?', { exact: true }).fill(identity.name);
-  await page.getByLabel('Seu e-mail', { exact: true }).fill(identity.email);
-  await page.getByLabel('Crie sua senha', { exact: true }).fill(syntheticPassword);
+  await expect(page).toHaveURL(`${base}/register/client`);
+  await expect(page.getByRole('heading', { name: 'Encontre seu ponto de partida.', exact: true })).toBeVisible();
+
+  step = 'preencher e enviar o cadastro de cliente';
+  const form = page.locator('form.auth-form');
+  const submit = form.getByRole('button', { name: 'Criar conta de cliente', exact: true });
+  await expect(submit).toBeEnabled();
+  const name = form.locator('input[name="name"]');
+  const email = form.locator('input[name="email"]');
+  const password = form.locator('input[name="password"]');
+  await expect(name).toHaveAccessibleName('Como podemos chamar você?');
+  await expect(email).toHaveAccessibleName('Seu e-mail');
+  await expect(password).toHaveAccessibleName('Crie sua senha');
+  await name.fill(identity.name);
+  await email.fill(identity.email);
+  await password.fill(syntheticPassword);
   const registered = page.waitForResponse(response => response.url().endsWith('/api/auth/register/client') && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Criar conta de cliente', exact: true }).click();
+  await submit.click();
   const registration = await registered;
   assert.equal(registration.status(), 202);
   const challengeId = (await registration.json()).challengeId as string;
   await expect(page).toHaveURL(new RegExp(`/verify-email\\?challengeId=${challengeId}$`));
   assert.equal((await db.query('SELECT count(*)::int AS total FROM sessions')).rows[0].total, 0);
   assert.equal((await db.query("SELECT count(*)::int AS total FROM users WHERE 'student'=ANY(roles)")).rows[0].total, 0);
+  step = 'confirmar o código de cadastro';
   const mailbox = join(mailboxRoot(join(temporary, 'objects')), orgId);
   const mail = JSON.parse(await readFile(join(mailbox, `${challengeId}.json`), 'utf8')) as { code: string; link?: string };
   assert.equal(mail.link, undefined);
-  await page.getByLabel('Código de confirmação', { exact: true }).fill(mail.code);
+  verificationCode = mail.code;
+  await page.getByLabel('Código de confirmação', { exact: true }).fill(verificationCode);
   await page.getByRole('button', { name: 'Confirmar e-mail', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'E-mail confirmado', exact: true })).toBeVisible();
   assert.equal((await page.request.get(`${base}/api/auth/session`)).status(), 401);
+  step = 'entrar e conferir a jornada após o cadastro';
   await passwordLogin(page, base, identity.email);
   const session = await (await page.request.get(`${base}/api/auth/session`)).json();
   const fresh = await browser.newContext();
@@ -181,10 +210,23 @@ try {
   }, null, 2));
   process.stdout.write('F14 J01: visitante, cadastro por código, login com senha, compra na mesma sessão, perfil, matrícula v1, estudo sem concessão duplicada, recarga e novo login persistentes, saldo 8, mobile e zero pageerrors passaram.\n');
 } catch (error) {
-  const safeError = redactIdentitySecrets(error instanceof Error ? error.message : String(error));
+  let safeError = redactIdentitySecrets(error instanceof Error ? error.message : String(error));
+  if (verificationCode) safeError = safeError.replaceAll(verificationCode, '[REDACTED]');
+  const page = diagnosticPage;
+  const route = page && !page.isClosed() ? new URL(page.url()).pathname : null;
+  const form = route === '/register/client' && page ? await page.evaluate(() => {
+    const email = document.querySelector<HTMLInputElement>('form.auth-form input[name="email"]');
+    return {
+      registeredForm: Boolean(document.querySelector('form.auth-form')),
+      emailField: Boolean(email),
+      expectedEmailLabel: Array.from(email?.labels ?? []).some(label => label.textContent?.trim() === 'Seu e-mail'),
+    };
+  }).catch(() => null) : null;
+  const diagnostic = { step, route, bootstrap, pageErrorCount: pageErrors.length, form };
   await mkdir(resolve('.data'), { recursive: true });
-  await writeFile(resolve('.data/phase14-registration-results.json'), JSON.stringify({ ok: false, journey: 'J01', recordedAt: new Date().toISOString(), error: safeError }, null, 2));
-  process.stderr.write(`F14 J01 falhou: ${safeError}\n`); process.exitCode = 1;
+  await writeFile(resolve('.data/phase14-registration-results.json'), JSON.stringify({ ok: false, journey: 'J01', recordedAt: new Date().toISOString(), error: safeError, diagnostic }, null, 2));
+  process.stderr.write(`F14 J01 falhou: ${safeError}\nDiagnóstico de J01: ${JSON.stringify(diagnostic)}\n`);
+  process.exitCode = 1;
 } finally {
   if (originalPublicPort === undefined) delete process.env.APP_PUBLIC_PORT; else process.env.APP_PUBLIC_PORT = originalPublicPort;
   await browser?.close(); await app?.close(); await db.close();

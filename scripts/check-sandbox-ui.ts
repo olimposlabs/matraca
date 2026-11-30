@@ -62,6 +62,26 @@ async function data(page: Page, base: string, endpoint: string) {
   return await response.json();
 }
 
+async function openSnapshotPage(page: Page, url: string, endpoint: string, stage: string) {
+  async function waitForGet(path: string) {
+    const resource = new URL(path, url).href;
+    const response = await page.waitForResponse(candidate => candidate.url() === resource
+      && candidate.request().method() === 'GET', { timeout: 20_000 }).catch(() => {
+      throw new Error(`${stage}: o navegador não recebeu GET ${path} na rota ${new URL(page.url()).pathname}.`);
+    });
+    assert.equal(response.status(), 200, `${stage}: GET ${path}`);
+    return response;
+  }
+
+  const [, response] = await Promise.all([
+    waitForGet('/api/auth/session'),
+    waitForGet(endpoint),
+    page.url() === url ? page.reload({ waitUntil: 'domcontentloaded' }) : page.goto(url, { waitUntil: 'domcontentloaded' }),
+  ]);
+  await expect(page, stage).toHaveURL(url);
+  return response.json();
+}
+
 async function assess(page: Page, url: string, objective: string) {
   await page.goto(url);
   await page.locator('#recording-objective').fill(objective);
@@ -103,13 +123,17 @@ try {
   await login(officePage, office, 'operador@matraca.test');
   const partnerId = (await data(partnerPage, partner, '/api/context')).org.id;
 
-  async function snapshot() {
+  async function snapshot(stage: string) {
     await directPage.goto(`${direct}/app/store`);
     await expect(directPage.getByRole('heading', { name: 'Continue sua próxima conversa.' }).first()).toBeVisible();
     await directPage.getByRole('button', { name: 'Meus pedidos', exact: true }).click();
     await expect(directPage.getByText('Pacote de prática · 10 créditos', { exact: true })).toBeVisible();
-    await partnerPage.goto(`${partner}/app/evaluations/${ids.evaluationId}`);
-    await expect(partnerPage.getByRole('heading', { name: 'Relatório simulado' })).toBeVisible();
+    const { evaluation } = await openSnapshotPage(partnerPage, `${partner}/app/evaluations/${ids.evaluationId}`,
+      `/api/evaluations/${ids.evaluationId}`, stage);
+    assert.equal(evaluation.id, ids.evaluationId, stage);
+    assert.equal(evaluation.status, 'completed', stage);
+    assert.equal(evaluation.simulated, true, stage);
+    await expect(partnerPage.getByRole('heading', { name: 'Relatório simulado', exact: true }), stage).toBeVisible();
     await expect.poll(() => partnerPage.locator('.evaluation-player video').evaluate((video: HTMLVideoElement) => video.duration)).toBeGreaterThan(0);
     await partnerPage.locator('.evaluation-player video').evaluate((video: HTMLVideoElement) => { video.muted = true; return video.play(); });
     await expect.poll(() => partnerPage.locator('.evaluation-player video').evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
@@ -125,10 +149,9 @@ try {
     const partnerAccount = await data(partnerPage, partner, '/api/auth/session');
     const wallet = await data(directPage, direct, '/api/wallet');
     assert.notEqual(directAccount.user.id, partnerAccount.user.id);
-    const billingPath = `${office}/backoffice/billing`;
-    await officePage.goto(billingPath);
-    await expect(officePage).toHaveURL(billingPath);
-    await expect(officePage.getByRole('heading', { name: 'Uma conta que faz sentido.', exact: true })).toBeVisible();
+    const { orgs } = await openSnapshotPage(officePage, `${office}/backoffice/billing`, '/api/backoffice/orgs', stage);
+    assert.ok(orgs.some((org: { id: string; kind: string }) => org.id === partnerId && org.kind === 'partner'), stage);
+    await expect(officePage.getByRole('heading', { name: 'Uma conta que faz sentido.', exact: true }), stage).toBeVisible();
     const organization = officePage.getByRole('combobox', { name: 'Organização parceira', exact: true });
     await expect(organization.locator(`option[value="${partnerId}"]`)).toHaveCount(1);
     await organization.selectOption(partnerId);
@@ -152,11 +175,11 @@ try {
   const pendingTeacher = (await invitation.json()).person;
   assert.equal(pendingTeacher.teacherProfile.approvalStatus, 'pending');
   assert.deepEqual(pendingTeacher.schoolIds, []);
-  const before = await snapshot();
+  const before = await snapshot('Antes de reiniciar o sandbox');
   await stop();
   assert.equal(await fetch(`${direct}/api/health`).then(() => true, () => false), false);
   await start(false);
-  const after = await snapshot();
+  const after = await snapshot('Depois de reiniciar o sandbox');
   assert.deepEqual(after, before);
   const currentTeacher = (await data(administrator, partner, `/api/education/people/${pendingTeacher.id}`)).person;
   assert.equal(currentTeacher.teacherProfile.approvalStatus, 'pending');
