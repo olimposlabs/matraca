@@ -65,6 +65,8 @@ A [PR #42](https://github.com/olimposlabs/matraca/pull/42) foi integrada em `62a
 
 Após o merge, passaram 87 testes em sete arquivos de identidade, cadastro, recuperação, concorrência, upgrade, expurgo e inbox. `npm exec -- tsx scripts/check-password-auth-ui.ts` confirmou novamente as jornadas de senha nos três portais em Chromium. A homologação manual permanece posterior e o avanço depende do fechamento técnico deste registro.
 
+O job de negócio da main e a primeira CI do fechamento `46438747356` identificaram uma corrida no roteiro de gamificação: dois indicadores transitórios com papel `status` coincidiam antes da confirmação de encerramento. O roteiro passou a aguardar a mensagem esperada na região da campanha. As verificações da concessão única de prêmios no banco e de repetição do encerramento permanecem no teste. A correção altera somente o roteiro de teste.
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.
