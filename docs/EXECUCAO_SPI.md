@@ -19,8 +19,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; fechamento PR #50, merge `bedc046`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
 | AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; fechamento PR #54, merge `cef2804`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
 | AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; fechamento PR #59, merge `07bb6c9`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
-| AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
-| AV09–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; fechamento PR #67, merge `c3afa4a`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
+| AV09 | Em validação | Base `c3afa4a`; pedido de serviço, checkout simulado e reversão integral |
+| AV10–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -187,6 +188,24 @@ O [segundo ciclo Codex](https://github.com/olimposlabs/matraca/pull/64#issuecomm
 A [PR #64](https://github.com/olimposlabs/matraca/pull/64) integrou o head `7e96bf7820ff75cffdad306b6ef5742e32998263` em `ee548d4bfc6b6bbc4d4286e89e01706b5748aa05`. Passaram [validate](https://github.com/olimposlabs/matraca/actions/runs/46487125923) com 798 testes, [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46487125885) com dezesseis roteiros Linux e revisão independente da combinação. A conversa do achado Codex foi resolvida após a correção. A árvore integrada `21a57f0be4989ce29b38defaa30d161ccc009e37` coincide com a candidata local. A diferença em relação ao head da PR é o fechamento documental da RB05 em `ae4272b18c69e47180e73eb4803745a02de44a2c`.
 
 No merge, passaram 237 regressões em 22 arquivos e as 21 verificações do Chromium AV08, com dados sintéticos e zero erros de página. O smoke cobriu escopo de cliente/mentor/operação, pedidos, propostas, ofertas, seleção, bloqueio após expurgo e exclusão de conteúdo. O repositório possui CI e Business E2E, sem workflow de deploy. Os workflows da main [CI](https://github.com/olimposlabs/matraca/actions/runs/46488971669) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46488971656) ficaram em acompanhamento. Homologação manual posterior.
+
+O [fechamento PR #67](https://github.com/olimposlabs/matraca/pull/67) integrou em `c3afa4ae849457a0e40af712ec2d6f46e2d22141`. A árvore coincide com o head `dfac607979c090a47b9c16323cf486170dbc491b`, aprovado pelo [validate](https://github.com/olimposlabs/matraca/actions/runs/46489399881), [Codex](https://github.com/olimposlabs/matraca/pull/67#issuecomment-7288552295) e revisão independente.
+
+Passaram as verificações terminais da main [CI funcional](https://github.com/olimposlabs/matraca/actions/runs/46488971669), [Business E2E funcional](https://github.com/olimposlabs/matraca/actions/runs/46488971656) e [CI do fechamento](https://github.com/olimposlabs/matraca/actions/runs/46490112290).
+
+#### AV09 — baseline e fronteiras
+
+Branch `codex/av09-service-checkout`, base `c3afa4ae849457a0e40af712ec2d6f46e2d22141`. Escopo de AM17–AM18, AM24–AM26 e AM31. Unificar oferta publicada e proposta reservada em pedido de serviço, com preço em centavos, termos, insumos e entregáveis congelados. Pagamento simulado elegível ativa o pedido para receber insumos. A fase preserva a ausência de acesso automático a materiais.
+
+A contratação comum permanece fechada para os três serviços até as fases de entrega correspondentes. Os fluxos positivos usam uma fixture explícita de construção do aplicativo. A política simulada usa taxa de demonstração de 1.000 pontos-base, cálculo inteiro e reversão integral pelos valores originais. Não há crédito de IA, repasse, integração de agenda ou provedor externo no checkout desta fase.
+
+Validar transações de criação e aceite, idempotência, perda de resposta, concorrência, expiração e aprovação tardia, bloqueio, suspensão, remoção e isolamento entre realms. Riscos principais são criar dois pedidos da mesma demanda, recalcular preço já aceito, reativar pedido terminal ou conservar texto depois do expurgo. Rollback desativa novas compras e preserva consulta, cancelamento seguro e fatos financeiros. Homologação manual posterior.
+
+#### AV09 — validação local
+
+Passaram 853 testes em 68 arquivos, com 55 cenários novos de upgrade, concorrência, checkout, pagamentos e retenção. Os testes de integração corrigiram a restrição de publicação que barrava a conversão da reserva e a perda de um resultado financeiro em andamento após revogação da sessão. A fase passou também em tipos, lint, build, migração 001–029 e ensaio local de captura, compensação e imutabilidade no runtime restrito antes e após restauração.
+
+O Chromium da AV09 passou em 21 verificações sintéticas, sem erros de página. Cobriu aplicação normal com serviços fechados, confirmação explícita, compra por oferta e por proposta, reenvio após perda de resposta, cancelamento e aprovação tardia, consulta pela contraparte e ausência de acesso a insumos. As regressões Chromium de oferta e pedidos de ajuda passaram. A revisão cruzada examinou persistência, escopos de checkout, reconciliação e interface.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

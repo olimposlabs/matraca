@@ -60,7 +60,9 @@ Créditos provenientes do curso, de compras extras ou de concessões manuais pre
 
 ## Preço do atendimento humano
 
-As ofertas de aula particular, avaliação humana e mentoria com plano apresentam valores em BRL. O servidor recebe preço inteiro positivo em centavos e guarda o valor na versão publicada da oferta. Cada mentor informa o preço de demonstração do serviço. As condições e valores dessa etapa pertencem ao piloto local. O preço do atendimento humano é separado do saldo de créditos de IA. O catálogo permite consultar ofertas e preços. Propostas privadas também registram preço em reais. Selecionar uma proposta reserva a escolha até o prazo exibido, sem movimentar carteira ou valores. O checkout e os registros de pagamento simulado entram na AV09, com contratação liberada por tipo somente quando o fluxo correspondente estiver completo. [Contrato do marketplace](technical/MARKETPLACE.md#av07--ofertas-e-catálogo)
+As ofertas de aula particular, avaliação humana e mentoria com plano apresentam valores em BRL. O servidor recebe preço inteiro positivo em centavos e guarda o valor na versão publicada da oferta. Cada mentor informa o preço de demonstração do serviço. Propostas privadas também registram preço em reais. Selecionar uma proposta reserva a escolha até o prazo exibido. O preço do atendimento humano é separado do saldo de créditos de IA.
+
+A AV09 congela bruto, comissão, líquido do mentor e versão da política no pedido. A comissão de demonstração é de 1.000 pontos-base. O servidor calcula o resultado inteiro, arredondando meio centavo para cima, e calcula o líquido subtraindo a comissão do bruto. Em um pedido simulado de R$ 100,00, a comissão é R$ 10,00 e o líquido é R$ 90,00. Estorno integral grava os mesmos valores com sinal oposto e referência à captura. A disponibilidade de contratação acompanha a entrega de cada serviço. [Checkout simulado](technical/MARKETPLACE.md#av09--pedidos-e-checkout-simulado)
 
 ## Créditos extras no white label
 
