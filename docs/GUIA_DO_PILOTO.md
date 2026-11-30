@@ -39,6 +39,13 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 3. Publique a versão revisada e confira o detalhe no catálogo. A edição do rascunho conserva a publicação anterior. Publique as alterações para trocar a versão; consulte o histórico na área de mentor.
 4. Pause para ocultar a oferta. Retomar a versão publicada conserva suas condições e exige perfil elegível. Arquivar encerra a oferta. Após suspensão e nova aprovação do perfil, retome deliberadamente as ofertas que deseja mostrar.
 
+### Pedido de ajuda e propostas
+
+1. Na área de cliente, abra Pedidos de ajuda. Escolha o serviço e preencha o objetivo, o idioma, o formato e as condições que você quer compartilhar. Use a seção privada para anotações próprias. Confira a prévia antes de publicar o resumo.
+2. No mural de mentor, veja os pedidos compatíveis. Revise as condições, preço e validade da proposta antes de enviar. A conversa da proposta fica entre as duas contas. Use bloquear ou denunciar quando precisar de intervenção.
+3. De volta ao pedido, compare preço, prazo e entregas das propostas. Se você publicar outra versão do resumo, uma proposta anterior precisa ser atualizada antes de entrar na seleção. Selecione uma proposta por até quinze minutos ou libere a escolha antes do prazo. A seleção nesta etapa não cria compra.
+4. No backoffice, abra as denúncias do marketplace. Confira o contexto disponível do caso aberto e registre a decisão. É possível ocultar a mensagem denunciada ao resolver o caso.
+
 ## Escola, professores e aluno parceiro
 
 1. Entre no parceiro com `admin@parceiro.test`. Abra Pessoas e turmas para gerir escolas, professores, certificações, alunos e grupos.
