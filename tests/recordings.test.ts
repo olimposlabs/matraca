@@ -285,6 +285,11 @@ describe('gravações privadas e upload real', () => {
     expect((await db.query('SELECT objective FROM recordings WHERE id=$1', [previousRecordingId])).rows[0].objective).toBe(free.objective);
     expect((await db.query('SELECT id FROM evaluation_requests WHERE student_id=$1', [student.userId])).rowCount).toBe(0);
     expect((await db.query('SELECT user_id FROM wallets WHERE user_id=$1', [student.userId])).rowCount).toBe(0);
+    const savedObjects = (await files(student)).sort();
+    await db.query('UPDATE practice_goals SET revision=2 WHERE id=$1', [goalId]);
+    expect((await upload(student, { ...free, practiceTaskId, practiceTaskRevision: 1, goalRevision: 1 })).statusCode).toBe(409);
+    expect((await upload(student, { ...free, previousRecordingId, goalRevision: 1 })).statusCode).toBe(409);
+    expect((await files(student)).sort()).toEqual(savedObjects);
     const stranger = await actor('student', student.orgId, 'matraca');
     expect((await get(stranger, `/api/recordings/options?purpose=free&previousRecordingId=${previousRecordingId}`)).statusCode).toBe(404);
     expect((await upload(stranger, { ...free, practiceTaskId, practiceTaskRevision: 1 })).statusCode).toBe(404);

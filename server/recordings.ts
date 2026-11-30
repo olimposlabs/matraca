@@ -113,7 +113,8 @@ async function captureContext(
   const practice = await resolveRecordingPractice(client, actor, input, lockContext);
   const goalId = input.goalId ?? practice.task?.goalId ?? practice.previous?.goalId ?? undefined;
   const goal = await resolveRecordingGoal(client, actor, { ...input, goalId }, lockContext).catch((error: unknown) => {
-    if (input.goalId || !goalId || !(error instanceof PracticeGoalError) || ![404, 409].includes(error.statusCode)) throw error;
+    if (input.goalId || input.goalRevision !== undefined || !goalId
+      || !(error instanceof PracticeGoalError) || ![404, 409].includes(error.statusCode)) throw error;
     // The recording remains repeatable if its old goal is no longer ready.
     return null;
   });
