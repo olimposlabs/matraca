@@ -77,7 +77,7 @@ try {
   await adminPage.getByLabel('Nome da medalha 5', { exact: true }).fill('Cinco práticas');
   await adminPage.getByLabel('Quantidade da medalha 5', { exact: true }).fill('5');
   await adminPage.getByRole('button', { name: 'Publicar regras' }).click();
-  await expect(adminPage.getByRole('status')).toContainText('Regras publicadas');
+  await expect(adminPage.getByRole('status').filter({ hasText: 'Regras publicadas' })).toBeVisible();
   const rules = await adminContext.request.get(`${base}/api/gamification/manage/policy`);
   assert.equal(rules.status(), 200);
   const savedRules = await rules.json(); assert.equal(savedRules.policy.points.lesson, 40); assert.equal(savedRules.policy.badges.length, 5);
@@ -104,7 +104,8 @@ try {
   await expect(adminPage.locator('.game-campaign-detail tbody tr')).toHaveCount(3);
   await adminPage.getByRole('button', { name: 'Encerrar e premiar', exact: true }).click();
   await adminPage.getByRole('button', { name: 'Confirmar encerramento', exact: true }).click();
-  await expect(adminPage.getByRole('status')).toContainText('Campanha encerrada');
+  const campaign = adminPage.getByRole('region', { name: 'Campanha Semana da voz' });
+  await expect(campaign.getByRole('status').filter({ hasText: 'Campanha encerrada' })).toBeVisible();
   await expect(adminPage.getByText('Prêmio concedido', { exact: true })).toBeVisible();
   assert.equal((await db.query("SELECT count(*)::int AS total FROM wallet_entries WHERE org_id=$1 AND source='leaderboard'", [orgId])).rows[0].total, 3);
   const repeated = await adminContext.request.post(`${base}/api/gamification/manage/campaigns/${campaignId}/close`, { headers: { 'x-matraca-request': '1' } });
