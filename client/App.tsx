@@ -65,6 +65,19 @@ const OfferPreviewPage = lazy(() => import('./mentor-offers').then(page => ({ de
 const OfferCatalogPage = lazy(() => import('./offer-catalog').then(page => ({ default: page.OfferCatalogPage })));
 const PublicOfferPage = lazy(() => import('./offer-catalog').then(page => ({ default: page.PublicOfferPage })));
 
+const HelpRequestsPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestsPage })));
+const HelpRequestCreatePage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestCreatePage })));
+const HelpRequestEditPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestEditPage })));
+const HelpRequestPreviewPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestPreviewPage })));
+const MentorRequestBoardPage = lazy(() => import('./mentor-requests').then(page => ({ default: page.MentorRequestBoardPage })));
+const MentorRequestDetailPage = lazy(() => import('./mentor-requests').then(page => ({ default: page.MentorRequestDetailPage })));
+const MentorProposalsPage = lazy(() => import('./marketplace-proposals').then(page => ({ default: page.MentorProposalsPage })));
+const RequestProposalsPage = lazy(() => import('./marketplace-proposals').then(page => ({ default: page.RequestProposalsPage })));
+const ProposalComposePage = lazy(() => import('./marketplace-proposals').then(page => ({ default: page.ProposalComposePage })));
+const MarketplaceProposalPage = lazy(() => import('./marketplace-proposals').then(page => ({ default: page.MarketplaceProposalPage })));
+const MarketplaceReportsPage = lazy(() => import('./marketplace-reports').then(page => ({ default: page.MarketplaceReportsPage })));
+const MarketplaceReportDetailPage = lazy(() => import('./marketplace-reports').then(page => ({ default: page.MarketplaceReportDetailPage })));
+
 const waveformHeights = [18, 30, 23, 42, 57, 36, 25, 48, 68, 52, 31, 44, 60, 79, 65, 43, 29, 46, 63, 48, 34, 54, 72, 49, 31, 45, 58, 35, 25, 39, 22, 14];
 
 export function Brand() {
@@ -325,6 +338,11 @@ function AppShell() {
       '/account': 'Minha conta — Matraca',
       '/account/profiles': 'Perfis da conta — Matraca',
       '/mentor': 'Área do mentor — Matraca',
+      '/app/requests': 'Meus pedidos de ajuda — Matraca',
+      '/app/requests/new': 'Criar pedido de ajuda — Matraca',
+      '/mentor/requests': 'Mural de pedidos — Matraca',
+      '/mentor/proposals': 'Minhas propostas — Matraca',
+      '/backoffice/marketplace/reports': 'Denúncias do marketplace — Matraca',
       '/mentor/offers': 'Minhas ofertas — Matraca',
       '/mentor/offers/new': 'Criar oferta — Matraca',
       '/offers': 'Serviços dos mentores — Matraca',
@@ -363,7 +381,7 @@ function AppShell() {
       '/admin/billing': 'Faturamento — Matraca',
       '/backoffice/billing': 'Faturamento — Matraca',
     };
-    document.title = titles[location.pathname] ?? (location.pathname.startsWith('/mentor/offers/') ? 'Minha oferta — Matraca' : location.pathname.startsWith('/offers/') ? 'Serviço de mentor — Matraca' : location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
+    document.title = titles[location.pathname] ?? (/^\/(app|mentor)\/proposals\//.test(location.pathname) ? 'Proposta privada — Matraca' : /^\/(app|mentor)\/requests\//.test(location.pathname) ? 'Pedido de ajuda — Matraca' : location.pathname.startsWith('/backoffice/marketplace/reports/') ? 'Revisar denúncia — Matraca' : location.pathname.startsWith('/mentor/offers/') ? 'Minha oferta — Matraca' : location.pathname.startsWith('/offers/') ? 'Serviço de mentor — Matraca' : location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
     if (!location.hash) window.scrollTo(0, 0);
   }, [location.pathname, location.hash]);
 
@@ -393,6 +411,20 @@ function AppShell() {
             <Route path="/account" element={<ClientAccountPage />} />
             <Route path="/account/profiles" element={<EnableProfilePage />} />
             <Route path="/mentor" element={<MentorHomePage />} />
+            <Route path="/app/requests" element={<HelpRequestsPage />} />
+            <Route path="/app/requests/new" element={<HelpRequestCreatePage />} />
+            <Route path="/app/requests/:id" element={<HelpRequestEditPage />} />
+            <Route path="/app/requests/:id/preview" element={<HelpRequestPreviewPage />} />
+            <Route path="/app/requests/:id/proposals" element={<RequestProposalsPage />} />
+            <Route path="/app/proposals/:id" element={<MarketplaceProposalPage />} />
+            <Route path="/mentor/requests" element={<MentorRequestBoardPage />} />
+            <Route path="/mentor/requests/:id" element={<MentorRequestDetailPage />} />
+            <Route path="/mentor/requests/:id/propose" element={<ProposalComposePage />} />
+            <Route path="/mentor/proposals" element={<MentorProposalsPage />} />
+            <Route path="/mentor/proposals/:id" element={<MarketplaceProposalPage mentor />} />
+            <Route path="/mentor/proposals/:id/revise" element={<ProposalComposePage revising />} />
+            <Route path="/backoffice/marketplace/reports" element={<MarketplaceReportsPage />} />
+            <Route path="/backoffice/marketplace/reports/:id" element={<MarketplaceReportDetailPage />} />
             <Route path="/mentor/offers" element={<MentorOffersPage />} />
             <Route path="/mentor/offers/new" element={<OfferCreatePage />} />
             <Route path="/mentor/offers/:id" element={<OfferEditPage />} />
