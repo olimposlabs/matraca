@@ -65,6 +65,7 @@ const OfferPreviewPage = lazy(() => import('./mentor-offers').then(page => ({ de
 const OfferCatalogPage = lazy(() => import('./offer-catalog').then(page => ({ default: page.OfferCatalogPage })));
 const PublicOfferPage = lazy(() => import('./offer-catalog').then(page => ({ default: page.PublicOfferPage })));
 
+const BlockedPeoplePage = lazy(() => import('./blocked-people').then(page => ({ default: page.BlockedPeoplePage })));
 const HelpRequestsPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestsPage })));
 const HelpRequestCreatePage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestCreatePage })));
 const HelpRequestEditPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestEditPage })));
@@ -338,6 +339,8 @@ function AppShell() {
       '/account': 'Minha conta — Matraca',
       '/account/profiles': 'Perfis da conta — Matraca',
       '/mentor': 'Área do mentor — Matraca',
+      '/app/blocked-people': 'Pessoas bloqueadas — Matraca',
+      '/mentor/blocked-people': 'Pessoas bloqueadas — Matraca',
       '/app/requests': 'Meus pedidos de ajuda — Matraca',
       '/app/requests/new': 'Criar pedido de ajuda — Matraca',
       '/mentor/requests': 'Mural de pedidos — Matraca',
@@ -411,6 +414,8 @@ function AppShell() {
             <Route path="/account" element={<ClientAccountPage />} />
             <Route path="/account/profiles" element={<EnableProfilePage />} />
             <Route path="/mentor" element={<MentorHomePage />} />
+            <Route path="/app/blocked-people" element={<BlockedPeoplePage />} />
+            <Route path="/mentor/blocked-people" element={<BlockedPeoplePage mentor />} />
             <Route path="/app/requests" element={<HelpRequestsPage />} />
             <Route path="/app/requests/new" element={<HelpRequestCreatePage />} />
             <Route path="/app/requests/:id" element={<HelpRequestEditPage />} />

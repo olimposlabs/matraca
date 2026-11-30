@@ -8,6 +8,7 @@ import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import type { MentorProfileView, ProfessionalProfile } from '../server/mentor-profiles.js';
 import type { OwnRequest } from '../server/marketplace-requests.js';
 import type { MarketplaceProposal } from '../server/marketplace-proposals.js';
+import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import {
   createPasswordFixture,
   passwordHeaders,
@@ -484,6 +485,146 @@ try {
     ).rows[0],
     financialBefore,
   );
+  step = 'desbloqueio independente após expurgo da negociação';
+  const oldRequestId = randomUUID(),
+    oldProposalId = randomUUID();
+  await db.transaction(async (sql) => {
+    await sql.query('INSERT INTO mentor_applications(org_id,user_id) VALUES($1,$2)', [
+      org.orgId,
+      pendingMentor.userId,
+    ]);
+    await sql.query(
+      `INSERT INTO marketplace_requests(id,org_id,client_id,service_type,status,draft,published_version,expires_at,client_key,fingerprint,created_at)
+      VALUES($1,$2,$3,'private_lesson','expired',$4,1,clock_timestamp()-interval '359 days',$5,$6,clock_timestamp()-interval '366 days')`,
+      [oldRequestId, org.orgId, client.userId, published.draft, randomUUID(), 'a'.repeat(64)],
+    );
+    await sql.query(
+      `INSERT INTO marketplace_request_versions(org_id,request_id,client_id,version,source_draft_revision,summary,publication_days)
+      VALUES($1,$2,$3,1,1,$4,7)`,
+      [org.orgId, oldRequestId, client.userId, published.published!.summary],
+    );
+    await sql.query(
+      `INSERT INTO marketplace_proposals(id,org_id,request_id,client_id,mentor_id,current_version,client_key,fingerprint)
+      VALUES($1,$2,$3,$4,$5,1,$6,$7)`,
+      [
+        oldProposalId,
+        org.orgId,
+        oldRequestId,
+        client.userId,
+        pendingMentor.userId,
+        randomUUID(),
+        'b'.repeat(64),
+      ],
+    );
+    await sql.query(
+      `INSERT INTO marketplace_proposal_versions(org_id,proposal_id,request_id,client_id,mentor_id,version,request_version,document,valid_until)
+      VALUES($1,$2,$3,$4,$5,1,1,$6,clock_timestamp()-interval '359 days')`,
+      [org.orgId, oldProposalId, oldRequestId, client.userId, pendingMentor.userId, sent[0].document],
+    );
+    for (const [blocker, blocked] of [
+      [client.userId, pendingMentor.userId],
+      [pendingMentor.userId, client.userId],
+    ]) {
+      await sql.query(
+        'INSERT INTO marketplace_blocks(org_id,blocker_id,blocked_id,active) VALUES($1,$2,$3,true)',
+        [org.orgId, blocker, blocked],
+      );
+    }
+  });
+  await call(client, `${proposals}/${oldProposalId}`, 'GET', undefined, 404);
+  const retention = await privacyPlan(db, fixture.storage, {});
+  await applyPrivacy(db, fixture.storage, {}, retention.fingerprint);
+  assert.equal(
+    (await db.query('SELECT count(*)::int AS n FROM marketplace_proposals WHERE id=$1', [oldProposalId]))
+      .rows[0].n,
+    0,
+  );
+  assert.equal(
+    (await db.query('SELECT count(*)::int AS n FROM marketplace_proposals WHERE id=$1', [sent[0].id])).rows[0]
+      .n,
+    1,
+  );
+  await page.getByRole('link', { name: 'Pessoas bloqueadas', exact: true }).click();
+  await expect(page).toHaveURL(`${base}/app/blocked-people`);
+  await expect(page.getByRole('heading', { name: 'Pessoas bloqueadas', exact: true })).toBeVisible();
+  await expect(page.locator('.blocked-person-card')).toHaveCount(1);
+  await expect(page.locator('.blocked-person-card')).toContainText('Pessoa bloqueada');
+  await expect(page.locator('.blocked-person-card')).not.toContainText(pendingMentor.email);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  const staleBlocks = await page.context().newPage();
+  staleBlocks.on('pageerror', (cause) => errors.push(redact(cause.message)));
+  await staleBlocks.goto(`${base}/app/blocked-people`);
+  await staleBlocks.getByRole('button', { name: 'Desbloquear pessoa', exact: true }).click();
+  await page.getByRole('button', { name: 'Desbloquear pessoa', exact: true }).click();
+  await action(
+    page,
+    `/api/marketplace/me/blocks/${pendingMentor.userId}/unblock`,
+    'POST',
+    'Confirmar desbloqueio',
+  );
+  await expect(
+    page.getByText(
+      'Seu bloqueio foi removido. Novas interações continuam sujeitas às condições do marketplace.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(page.locator('.blocked-person-card')).toHaveCount(0);
+  assert.deepEqual(
+    (
+      await db.query(
+        'SELECT blocker_id,active FROM marketplace_blocks WHERE org_id=$1 AND (blocker_id=$2 AND blocked_id=$3 OR blocker_id=$3 AND blocked_id=$2) ORDER BY blocker_id',
+        [org.orgId, client.userId, pendingMentor.userId],
+      )
+    ).rows,
+    [
+      { blocker_id: client.userId, active: false },
+      { blocker_id: pendingMentor.userId, active: true },
+    ].sort((a, b) => a.blocker_id.localeCompare(b.blocker_id)),
+  );
+  await action(
+    staleBlocks,
+    `/api/marketplace/me/blocks/${pendingMentor.userId}/unblock`,
+    'POST',
+    'Confirmar desbloqueio',
+  );
+  await expect(staleBlocks.locator('.blocked-person-card')).toHaveCount(0);
+  assert.equal(
+    (
+      await db.query(
+        'SELECT revision FROM marketplace_blocks WHERE org_id=$1 AND blocker_id=$2 AND blocked_id=$3',
+        [org.orgId, client.userId, pendingMentor.userId],
+      )
+    ).rows[0].revision,
+    2,
+  );
+  await staleBlocks.close();
+  const pendingPage = await newPage();
+  await login(pendingPage, pendingMentor, '/mentor');
+  await pendingPage.getByRole('link', { name: 'Pessoas bloqueadas', exact: true }).click();
+  await expect(pendingPage).toHaveURL(`${base}/mentor/blocked-people`);
+  await expect(pendingPage.locator('.blocked-person-card')).toHaveCount(1);
+  await expect(pendingPage.locator('.blocked-person-card')).not.toContainText(privateName);
+  await pendingPage.getByRole('button', { name: 'Desbloquear pessoa', exact: true }).click();
+  await action(
+    pendingPage,
+    `/api/marketplace/me/blocks/${client.userId}/unblock`,
+    'POST',
+    'Confirmar desbloqueio',
+  );
+  await expect(pendingPage.locator('.blocked-person-card')).toHaveCount(0);
+  assert.equal(
+    (
+      await db.query(
+        'SELECT count(*)::int AS n FROM marketplace_blocks WHERE org_id=$1 AND active AND blocker_id=ANY($2::uuid[]) AND blocked_id=ANY($2::uuid[])',
+        [org.orgId, [client.userId, pendingMentor.userId]],
+      )
+    ).rows[0].n,
+    0,
+  );
+  await page.goto(`${base}/app/blocked-people?page=2`);
+  await expect(page.getByRole('button', { name: 'Página anterior', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Página anterior', exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get('page')).toBe('1');
   assert.deepEqual(errors, []);
   await writeFile(
     artifact,
@@ -514,6 +655,9 @@ try {
           'no_financial_or_material_access',
           'mobile_keyboard',
           'closed_request_private_history',
+          'own_blocks_after_context_retention',
+          'unblock_replay_and_opposite_block_preserved',
+          'empty_block_page_previous_navigation',
         ],
       },
       null,
