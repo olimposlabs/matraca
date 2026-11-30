@@ -1,3 +1,5 @@
+import { parseArgs } from 'node:util';
+import { sandboxBillingError, sandboxCloseGuard } from '../scripts/sandbox-billing.js';
 import { createApp } from './app.js';
 import { configuration } from './config.js';
 import { MockEvaluationProvider } from './evaluation/provider.js';
@@ -7,11 +9,17 @@ import { createOpenAIProvider } from './evaluation/openai-runtime.js';
 import { verifiedMediaExecutor } from './media/executor.js';
 import { requireRuntimeDatabase } from './db-runtime.js';
 const evaluation = evaluationConfiguration();
-const databaseUrl = configuration().databaseUrl;
-const app = await createApp({ databaseUrl, clientRoot: process.env.APP_CLIENT_ROOT, evaluationProvider: evaluation.kind, liveLimits: evaluation.liveLimits });
+const { values: { sandbox } } = parseArgs({ options: { sandbox: { type: 'string' } } });
+const { databaseUrl, storageRoot, port } = configuration();
+const allowEarlySandboxClose = sandbox === undefined ? undefined : sandboxCloseGuard(sandbox, { databaseUrl, storageRoot });
+const app = await createApp({
+  databaseUrl, storageRoot, clientRoot: process.env.APP_CLIENT_ROOT, evaluationProvider: evaluation.kind, liveLimits: evaluation.liveLimits,
+  allowEarlySandboxClose,
+});
 const provider = await (async () => {
   try {
     await requireRuntimeDatabase(app.db, databaseUrl);
+    if (allowEarlySandboxClose && !await app.db.transaction(allowEarlySandboxClose)) throw new Error(sandboxBillingError);
     if (evaluation.kind === 'mock') return new MockEvaluationProvider();
     const executor = await verifiedMediaExecutor();
     const apiKey = await loadOpenAIKey();
@@ -23,8 +31,8 @@ const provider = await (async () => {
     throw error;
   }
 })();
-await app.listen({ host: '127.0.0.1', port: configuration().port });
-process.stdout.write(`Matraca API local disponível na porta ${configuration().port}. Avaliações: ${evaluation.kind}.\n`);
+await app.listen({ host: '127.0.0.1', port });
+process.stdout.write(`Matraca API local disponível na porta ${port}. Avaliações: ${evaluation.kind}.\n`);
 const stopWorker = startEvaluationWorker(app.db, provider);
 let stopping = false;
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

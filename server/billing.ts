@@ -21,6 +21,7 @@ interface AdjustmentView { id?: string; sourceInvoiceId: string; refundEntryId?:
 interface ConsumptionRow { id: string; amount: number; refunded: boolean }
 interface UsageAllocation { consumptionEntryId: string; credits: number; amountCents: number }
 type FinancialOptions = { orgId: string; month: string; now?: Date };
+export type SandboxCloseGuard = (client: PoolClient) => Promise<boolean>;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const invoiceView = (row: InvoiceRow) => ({ id: row.id, orgId: row.org_id, consumptionMonth: row.consumption_month.slice(0, 7), totalCents: Number(row.total_cents), state: row.state,
   snapshot: row.snapshot, closedAt: row.closed_at, settledAt: row.settled_at, simulated: true as const });
@@ -36,8 +37,15 @@ async function financialPeriod(client: PoolClient, month: string, now = new Date
   const period = (await client.query<{ start: Date; end: Date; realNow: Date }>(`SELECT ($1::date::timestamp AT TIME ZONE 'America/Sao_Paulo') AS start,
     ($2::date::timestamp AT TIME ZONE 'America/Sao_Paulo') AS end,clock_timestamp() AS "realNow"`, [`${month}-01`, `${following}-01`])).rows[0];
   if (now <= period.start) throw new CommerceError(409, 'A competência financeira ainda não começou.');
-  return { ...period, now, asOf: now < period.end ? now : period.end, provisional: now < period.end };
+  return { ...period, now, asOf: now < period.end ? now : period.end, provisional: now < period.end, realCutoffReached: period.realNow >= period.end };
 }
+
+type FinancialPeriod = Awaited<ReturnType<typeof financialPeriod>>;
+
+async function closureAvailable(client: PoolClient, period: FinancialPeriod, allowEarlySandboxClose?: SandboxCloseGuard) {
+  return !period.provisional && (period.realCutoffReached || await allowEarlySandboxClose?.(client) === true);
+}
+
 async function contracts(client: PoolClient, orgId: string) {
   const rows = (await client.query<ContractRow>(`SELECT DISTINCT ON (effective_from) id,effective_from::text,revision,document,created_at
     FROM billing_contract_versions WHERE org_id=$1 ORDER BY effective_from,revision DESC`, [orgId])).rows;
@@ -78,9 +86,9 @@ export function allocateBilledUsage(consumptions: readonly ConsumptionRow[], tab
 }
 
 /** Trusted financial clock only. This reads persisted events; it does not invent past or future eligibility. */
-export async function previewBillingInTransaction(client: PoolClient, input: FinancialOptions) {
+export async function previewBillingInTransaction(client: PoolClient, input: FinancialOptions, observedPeriod?: FinancialPeriod) {
   await commerceOrg(client, input.orgId, 'partner');
-  const period = await financialPeriod(client, input.month, input.now);
+  const period = observedPeriod ?? await financialPeriod(client, input.month, input.now);
   const snapshot = await eligibleSnapshot(client, input.orgId, input.month, period.asOf);
   const contractData = await contracts(client, input.orgId);
   const consumption = (await client.query<ConsumptionRow>(`SELECT e.id,(-e.delta)::integer AS amount,
@@ -117,16 +125,17 @@ async function invoice(client: PoolClient, orgId: string, id: string) {
   const row = (await client.query<InvoiceRow>('SELECT *,consumption_month::text FROM billing_invoices WHERE org_id=$1 AND id=$2', [orgId, id])).rows[0];
   if (!row) throw new CommerceError(404, 'Fatura não encontrada.'); return row;
 }
-async function closeInTransaction(client: PoolClient, input: FinancialOptions & { actorId: string }) {
+async function closeInTransaction(client: PoolClient, input: FinancialOptions & { actorId: string }, allowEarlySandboxClose?: SandboxCloseGuard) {
   pricingValue(() => validateMonth(input.month));
   const previous = (await client.query<InvoiceRow>('SELECT *,consumption_month::text FROM billing_invoices WHERE org_id=$1 AND consumption_month=$2::date', [input.orgId, `${input.month}-01`])).rows[0];
   if (previous) return { invoice: invoiceView(previous), replay: true };
   const period = await financialPeriod(client, input.month, input.now);
-  if (period.provisional) throw new CommerceError(409, 'A competência ainda está aberta. Consulte a prévia ou avance explicitamente o relógio financeiro simulado.');
+  if (period.provisional) throw new CommerceError(409, 'A competência ainda está aberta no relógio financeiro. Consulte a prévia.');
+  if (!await closureAvailable(client, period, allowEarlySandboxClose)) throw new CommerceError(409, 'A competência ainda está aberta no calendário real de São Paulo.');
   // Old transactions could still commit ledger rows dated before the month-end cut.
-  if (period.end <= period.realNow && (await client.query(`SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+  if (period.realCutoffReached && (await client.query(`SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
     AND pid<>pg_backend_pid() AND xact_start<$1 AND state<>'idle' LIMIT 1`, [period.end])).rowCount) throw new CommerceError(409, 'Há transação anterior ao corte ainda em andamento. Aguarde antes do fechamento.');
-  const preview = await previewBillingInTransaction(client, input);
+  const preview = await previewBillingInTransaction(client, input, period);
   const row = (await client.query<InvoiceRow>(`INSERT INTO billing_invoices(org_id,consumption_month,snapshot,total_cents,closed_by)
     VALUES($1,$2,$3,$4,$5) RETURNING *,consumption_month::text`, [input.orgId, `${input.month}-01`, preview, preview.totalCents, input.actorId])).rows[0];
   for (const allocation of preview.usageAllocations) await client.query('INSERT INTO billing_usage_allocations(org_id,invoice_id,consumption_entry_id,credits,amount_cents) VALUES($1,$2,$3,$4,$5)', [input.orgId, row.id, allocation.consumptionEntryId, allocation.credits, allocation.amountCents]);
@@ -140,18 +149,21 @@ async function closeInTransaction(client: PoolClient, input: FinancialOptions & 
 }
 
 /** Shared manual/scheduled close. Scheduler must supply a live backoffice operator and a trusted financial clock. */
-export async function closeBillingPeriod(db: Database, input: FinancialOptions & { actorId: string }) {
+export async function closeBillingPeriod(db: Database, input: FinancialOptions & { actorId: string }, allowEarlySandboxClose?: SandboxCloseGuard) {
   return db.transaction(async client => {
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))', [input.orgId]);
     const authorized = await client.query(`SELECT u.id FROM users u JOIN orgs o ON o.id=u.org_id WHERE u.id=$1 AND u.status='active' AND u.archived_at IS NULL
       AND u.roles=ARRAY['operator']::text[] AND o.kind='backoffice' AND o.status='active' FOR SHARE OF u,o`, [input.actorId]);
     if (!authorized.rowCount) throw new CommerceError(403, 'Fechamento exige operador ativo do backoffice.');
     await commerceOrg(client, input.orgId, 'partner', true);
-    return closeInTransaction(client, input);
+    return closeInTransaction(client, input, allowEarlySandboxClose);
   });
 }
 
-export async function registerBilling(app: FastifyInstance, options: { now?: (orgId: string) => Promise<Date> | Date } = {}) {
+export async function registerBilling(app: FastifyInstance, options: {
+  now?: (orgId: string) => Promise<Date> | Date;
+  allowEarlySandboxClose?: SandboxCloseGuard;
+} = {}) {
   const central = '/api/backoffice/billing/orgs/:orgId';
   app.post(`${central}/contracts/preview`, async request => {
     await commerceAccess(request, true, 'partner'); const input = parseCommerce(pricePreviewInput, request.body);
@@ -175,7 +187,8 @@ export async function registerBilling(app: FastifyInstance, options: { now?: (or
   });
   app.post(`${central}/close`, async (request, reply) => {
     const access = await commerceAccess(request, true, 'partner'), input = parseCommerce(monthInput, request.body), now = await options.now?.(access.org.id) ?? new Date();
-    const result = await commerceMutation(request, access, (client, current) => closeInTransaction(client, { orgId: current.org.id, actorId: current.actor.user.id, month: input.month, now }));
+    const result = await commerceMutation(request, access, (client, current) =>
+      closeInTransaction(client, { orgId: current.org.id, actorId: current.actor.user.id, month: input.month, now }, options.allowEarlySandboxClose));
     return reply.code(result.replay ? 200 : 201).send(result);
   });
   app.post(`${central}/invoices/:id/adjustments`, async (request, reply) => {
@@ -213,7 +226,10 @@ export async function registerBilling(app: FastifyInstance, options: { now?: (or
       const access = await commerceAccess(request, isCentral, 'partner'), input = parseCommerce(monthInput, request.query), now = await options.now?.(access.org.id) ?? new Date();
       return commerceMutation(request, access, async (client, current) => {
         const existing = (await client.query<InvoiceRow>('SELECT *,consumption_month::text FROM billing_invoices WHERE org_id=$1 AND consumption_month=$2::date', [current.org.id, `${input.month}-01`])).rows[0];
-        return existing ? { preview: existing.snapshot, closedInvoiceId: existing.id } : { preview: await previewBillingInTransaction(client, { orgId: current.org.id, month: input.month, now }), closedInvoiceId: null };
+        if (existing) return { preview: existing.snapshot, closedInvoiceId: existing.id };
+        const period = await financialPeriod(client, input.month, now);
+        const preview = await previewBillingInTransaction(client, { orgId: current.org.id, month: input.month }, period);
+        return { preview, closedInvoiceId: null, closureAvailable: isCentral && await closureAvailable(client, period, options.allowEarlySandboxClose) };
       });
     });
     app.get(`${prefix}/invoices`, async request => {

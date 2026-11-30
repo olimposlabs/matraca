@@ -26,9 +26,9 @@ O fechamento de competência `M` usa o instante inicial de `M+1` em `America/Sao
 
 A tabela de consumo é selecionada pela vigência de `M`. Licenças são selecionadas pela vigência de `M+1`. Contratos têm versões append-only, revisão por vigência mensal e CAS. Uma publicação que afetaria período já fechado é bloqueada. A prévia usa a última revisão de cada vigência. A fatura guarda cópias dos dois contratos, elegibilidade, linhas, consumo, ajustes e totais. O snapshot fechado é imutável.
 
-O fechamento usa lock por organização, chave única `(org_id,consumption_month)` e retorna a fatura original em replay. Antes de fechar um corte passado real, recusa enquanto houver outra transação do mesmo banco iniciada antes do corte ainda aberta: ela poderia confirmar um lançamento anterior ao corte depois da apuração. As gravações normais do ledger não permitem retrodatação pela API.
+O fechamento usa lock por organização e chave única `(org_id,consumption_month)`. Repetir a operação devolve a fatura original mesmo que o relógio tenha mudado. Uma nova fatura no fluxo normal exige que o PostgreSQL tenha atingido o corte real. Enquanto houver transação do mesmo banco iniciada antes desse corte ainda aberta, o fechamento retorna 409. Essa transação ainda pode confirmar um lançamento da competência. A API data os lançamentos financeiros no momento em que são registrados.
 
-A injeção `now(orgId)` altera apenas o relógio da apuração financeira. Não muda relógio de autenticação, histórico de elegibilidade, ledger ou criação de ajustes. Avançar o relógio não produz eventos futuros; o demonstrativo informa quando o relógio ultrapassa o real. Voltar o relógio não retrodata uma concessão ou ajuste criado agora. O agendamento F13 deve chamar a mesma função de fechamento, sem implementação paralela.
+A injeção `now(orgId)` define a data da apuração financeira. O demonstrativo usa os eventos persistidos e informa quando a data simulada ultrapassa a real. A data de autenticação, elegibilidade, lançamentos e ajustes continua sendo a data efetiva de cada evento. A emissão antecipada de demonstração exige um sandbox local verificado. A CLI de fechamento e o agendamento usam a verificação de corte real.
 
 ## Consumo, estornos e ajustes
 
@@ -66,8 +66,8 @@ Faturamento central: `/api/backoffice/billing/orgs/:orgId`. Leitura do administr
 | GET `/contracts` | `{items:[{id,effectiveFrom,revision,licenses,credits,extraTerms,createdAt}],coverage:{trackedSince}}` |
 | POST `/contracts/preview` (central) | `{licenses,credits,quantity,schools,students}` → `{consumption,licenses,totalCents}` |
 | POST `/contracts` (central) | `{effectiveFrom:'YYYY-MM',expectedRevision,licenses,credits,extraTerms?}` → 201 `{contract}` |
-| GET `/preview?month=YYYY-MM` | `{preview,closedInvoiceId}`, reutiliza snapshot se fechado |
-| POST `/close` (central) | `{month}` → 201 novo/200 replay `{invoice,replay}` |
+| GET `/preview?month=YYYY-MM` | `{preview,closedInvoiceId}`, com `closureAvailable` quando não houver fatura fechada. A fatura emitida devolve o snapshot original. |
+| POST `/close` (central) | `{month}` → 201 novo/200 replay `{invoice,replay}`. Antes do corte real normal, 409. |
 | GET `/invoices?page&pageSize` | Faturas com estado `open|settled`, valores e snapshot |
 | GET `/invoices/:id` | `{invoice,adjustments,settlement}` |
 | POST `/invoices/:id/adjustments` (central) | `{clientKey,amountCents,reason}` → 201 `{adjustment}` |

@@ -28,7 +28,7 @@ import { registerClientPracticeInsights } from './client-practice-insights.js';
 import { registerMentoring } from './mentoring.js';
 import { registerGamification } from './gamification.js';
 import { registerCommerce } from './commerce.js';
-import { registerBilling } from './billing.js';
+import { registerBilling, type SandboxCloseGuard } from './billing.js';
 import { financialClock, readOperationPolicy } from './operation-policy.js';
 import { registerOperations } from './operations.js';
 import type { LiveLimits } from './evaluation/live-policy.js';
@@ -46,6 +46,8 @@ export interface AppOptions {
   uploadLimits?: ConstructorParameters<typeof UploadCapacity>[2];
   /** Trusted server-side clock for the local financial simulator. */
   billingNow?: (orgId: string) => Date | Promise<Date>;
+  /** Proof of a disposable sandbox, checked in each early close transaction. */
+  allowEarlySandboxClose?: SandboxCloseGuard;
 }
 
 export async function createApp(options: AppOptions = {}) {
@@ -115,6 +117,7 @@ export async function createApp(options: AppOptions = {}) {
   });
   await registerBilling(app, {
     now: options.billingNow ?? (async orgId => financialClock((await readOperationPolicy(db, orgId)).config)),
+    allowEarlySandboxClose: options.allowEarlySandboxClose,
   });
   await registerOperations(app, options.liveLimits);
   const clientRoot = resolve(options.clientRoot ?? 'dist/client');
