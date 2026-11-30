@@ -40,17 +40,19 @@ export async function materialOrderEligibility(client: PoolClient, scope: Market
   order: MarketplaceOrderRow, services: MarketplaceServiceAvailability, grantedAt?: Date): Promise<{
     document: PublishedOfferDocument | null; serverNow: Date; reason: MaterialReason | null;
   }> {
-  const row = (await client.query<{ status: string; document: unknown; content_removed_at: Date | null; server_now: Date; suspended: boolean; blocked: boolean }>(
+  const row = (await client.query<{ status: string; document: unknown; content_removed_at: Date | null;
+    server_now: Date; suspended: boolean; blocked: boolean; lesson_paused: boolean }>(
     `SELECT p.status,d.document,d.content_removed_at,clock_timestamp() AS server_now,
       EXISTS(SELECT 1 FROM mentor_profile_events e WHERE e.org_id=$1 AND e.user_id=$3 AND e.action='suspend' AND e.created_at>=$4) AS suspended,
       EXISTS(SELECT 1 FROM marketplace_blocks b WHERE b.org_id=$1 AND (b.active OR b.updated_at>=$4)
-        AND ((b.blocker_id,b.blocked_id)=($2,$3) OR (b.blocker_id,b.blocked_id)=($3,$2))) AS blocked
+        AND ((b.blocker_id,b.blocked_id)=($2,$3) OR (b.blocker_id,b.blocked_id)=($3,$2))) AS blocked,
+      EXISTS(SELECT 1 FROM marketplace_private_lesson_cases c WHERE c.org_id=$1 AND c.order_id=$5) AS lesson_paused
       FROM marketplace_payments p LEFT JOIN marketplace_order_documents d ON(d.org_id,d.order_id)=(p.org_id,p.order_id)
       WHERE p.org_id=$1 AND p.order_id=$5`, [scope.orgId, scope.clientId, scope.mentorId, grantedAt ?? null, order.id])).rows[0];
   const serverNow = row?.server_now ?? (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
   const parsed = publishedOfferDocumentSchema.safeParse(row?.document), document = parsed.success ? parsed.data : null;
   let reason: MaterialReason | null = null;
-  if (!scope.partiesAvailable || !row || row.status !== 'approved' || order.status !== 'awaiting_inputs' || order.human_review_cancellation_pending_at
+  if (!scope.partiesAvailable || !row || row.status !== 'approved' || order.status !== 'awaiting_inputs' || order.human_review_cancellation_pending_at || row.lesson_paused
     || order.source_removed_at || row.content_removed_at || order.content_expires_at <= serverNow || !document) reason = 'order_unavailable';
   else if (!services[order.service_type]) reason = 'service_unavailable';
   else if (!scope.clientActive) reason = 'client_unavailable';

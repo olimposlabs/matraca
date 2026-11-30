@@ -4,6 +4,8 @@ import { cancelMarketplaceMaterialReaders } from './marketplace-material-retenti
 import { orderConflict, orderMoney, type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { settleMarketplacePayment, type PaymentEffect } from './marketplace-payments.js';
 import { releaseRequestSelection } from './marketplace-selection-state.js';
+import { releaseMarketplaceBookingsTx } from './marketplace-bookings.js';
+import { invalidateMarketplacePrivateLessonRemindersTx } from './marketplace-private-lessons.js';
 
 type OrderActor = { orgId: string; userId: string } | null;
 type OrderEventIntent = { clientKey: string; fingerprint: string };
@@ -38,7 +40,13 @@ export async function applyMarketplacePaymentEffect(
   if (!activated && row.status === 'awaiting_payment' && row.request_id && row.selection_id) {
     await releaseRequestSelection(client, row.org_id, row.request_id, row.selection_id, intent ? 'manual' : 'ineligible');
   }
-  if (!activated) await cancelMarketplaceMaterialReaders(client, [], [row.id]);
+  if (!activated) {
+    if (row.service_type !== 'human_review') {
+      await releaseMarketplaceBookingsTx(client, row.org_id, row.id, reason === 'privacy_removed' ? 'privacy_removed' : 'order_cancelled');
+    }
+    if (row.service_type === 'private_lesson') await invalidateMarketplacePrivateLessonRemindersTx(client, row);
+    await cancelMarketplaceMaterialReaders(client, [], [row.id]);
+  }
 }
 
 export async function cancelMarketplaceOrderTx(

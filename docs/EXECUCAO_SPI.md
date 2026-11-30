@@ -276,7 +276,7 @@ No merge passaram 90 regressões em doze arquivos e 24 verificações Chromium c
 
 Na AV14, atualizar a ação de esclarecimento imediatamente após o cliente revogar a gravação de uma entrega. A avaliação pode manter o botão até ser atualizada. O servidor revalida o acesso no comando e impede o esclarecimento sem concessão vigente. A versão entregue segue disponível para consulta e aceite.
 
-O [fechamento PR #76](https://github.com/olimposlabs/matraca/pull/76) integrou em `9d3c56d1129318422cd0f88e2aa70397efd4bcf1`. O head `e7bc30aa5d1c134394162dabe7c5b25e4c6388c7` passou em [validate](https://github.com/olimposlabs/matraca/actions/runs/46525440950), revisão independente e [Codex](https://github.com/olimposlabs/matraca/pull/76#issuecomment-7293646214). A árvore integrada coincide com o head validado. O CI funcional passou na main e o Business E2E funcional segue em acompanhamento.
+O [fechamento PR #76](https://github.com/olimposlabs/matraca/pull/76) integrou em `9d3c56d1129318422cd0f88e2aa70397efd4bcf1`. O head `e7bc30aa5d1c134394162dabe7c5b25e4c6388c7` passou em [validate](https://github.com/olimposlabs/matraca/actions/runs/46525440950), revisão independente e [Codex](https://github.com/olimposlabs/matraca/pull/76#issuecomment-7293646214). A árvore integrada coincide com o head validado. Passaram na main o [CI funcional](https://github.com/olimposlabs/matraca/actions/runs/46525150954), o [Business E2E funcional](https://github.com/olimposlabs/matraca/actions/runs/46525150908) e o [CI de fechamento](https://github.com/olimposlabs/matraca/actions/runs/46526497562).
 
 #### AV12 — baseline e fronteiras
 

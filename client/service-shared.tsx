@@ -40,6 +40,7 @@ export const serviceCancellationReasons: Record<OrderCancellationReason, string>
   service_unavailable: 'A contratação deste serviço não estava disponível.',
   privacy_removed: 'O pedido foi encerrado por remoção de conteúdo ou conta.',
   material_unavailable: 'Nenhuma gravação compatível permaneceu disponível para este serviço.',
+  booking_unavailable: 'A reserva do horário deixou de estar disponível antes do pagamento.',
 };
 export const serviceListPath = (viewer: MarketplaceOrderViewer) =>
   viewer === 'operator'
