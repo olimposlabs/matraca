@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { OrderCancellationReason } from './marketplace-order-contract.js';
+import { cancelMarketplaceMaterialReaders } from './marketplace-material-retention.js';
 import { orderConflict, orderMoney, type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { settleMarketplacePayment, type PaymentEffect } from './marketplace-payments.js';
 import { releaseRequestSelection } from './marketplace-selection-state.js';
@@ -36,6 +37,7 @@ export async function applyMarketplacePaymentEffect(
   if (!activated && row.status === 'awaiting_payment' && row.request_id && row.selection_id) {
     await releaseRequestSelection(client, row.org_id, row.request_id, row.selection_id, intent ? 'manual' : 'ineligible');
   }
+  if (!activated) await cancelMarketplaceMaterialReaders(client, [], [row.id]);
 }
 
 export async function cancelMarketplaceOrderTx(

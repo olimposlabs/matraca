@@ -19,6 +19,9 @@ import { registerMarketplaceRequests } from './marketplace-request-routes.js';
 import { registerMarketplaceConversations } from './marketplace-conversations.js';
 import { registerMarketplaceReports } from './marketplace-reports.js';
 import { registerMarketplaceOrders } from './marketplace-order-routes.js';
+import { registerMarketplaceMaterialCommands } from './marketplace-material-routes.js';
+import { registerMarketplaceMaterialReads } from './marketplace-material-reads.js';
+import { closeMarketplaceMaterialReaders } from './marketplace-material-leases.js';
 import { registerOrganizations } from './organizations.js';
 import { registerEducation } from './education.js';
 import { registerCredits } from './credits.js';
@@ -76,6 +79,7 @@ export async function createApp(options: AppOptions = {}) {
   app.decorate('uploads', uploads);
   const cleanup = setInterval(() => { void uploads.reconcile().catch(() => {}); }, 60_000);
   cleanup.unref();
+  app.addHook('preClose', async () => { await closeMarketplaceMaterialReaders(db); });
   app.addHook('onClose', async () => { clearInterval(cleanup); await db.close(); });
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Content-Security-Policy', webContentSecurity());
@@ -113,6 +117,8 @@ export async function createApp(options: AppOptions = {}) {
   await registerMarketplaceConversations(app);
   await registerMarketplaceReports(app);
   await registerMarketplaceOrders(app, checkoutServices, options.marketplaceCheckoutFixture);
+  await registerMarketplaceMaterialCommands(app, checkoutServices);
+  await registerMarketplaceMaterialReads(app, checkoutServices);
   await registerEducation(app);
   await registerCredits(app);
   await registerCourses(app);

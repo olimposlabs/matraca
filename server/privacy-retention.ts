@@ -8,6 +8,10 @@ import type { Database } from './db.js';
 import { cancelEvaluationInTransaction } from './evaluation/worker.js';
 import { dueMentorAsset, retireMentorAssets } from './mentor-asset-retention.js';
 import { eraseMarketplaceRetention, marketplaceRetentionSnapshot } from './marketplace-retention.js';
+import {
+  cancelMarketplaceMaterialReaders, eraseMarketplaceMaterialRetention, marketplaceMaterialRetentionSnapshot,
+  waitForMarketplaceMaterialReaders,
+} from './marketplace-material-retention.js';
 import { subjectOfSensitiveEvent } from './sensitive-access.js';
 import type { LocalStorage } from './storage.js';
 
@@ -83,6 +87,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   const files = await scanMailbox(storage, scope, subjectId(scope) ? users[0].email : undefined, Number(namespace.time));
   const parameters = filters(scope);
   const marketplace = await marketplaceRetentionSnapshot(client, parameters);
+  const marketplaceMaterials = await marketplaceMaterialRetentionSnapshot(client, parameters);
   const ids = async (statement: string, values: unknown[] = parameters) =>
     (await client.query<{ id: string }>(statement, values)).rows.map(row => row.id);
   const media = await ids(`SELECT id FROM recordings WHERE media_removed_at IS NULL AND ${scopeSql}
@@ -188,7 +193,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history,
     passwordCredentials, identityChallenges, mentorApplications, mentorAssets, mentorProfileEvents, mentorAssetAccess, mentorOffers, offerVersions,
     practiceGoals, clientOnboarding, goalRecordings,
-    practiceRoutines,practiceTasks,practiceTaskEvents,practiceRecordings, marketplace };
+    practiceRoutines,practiceTasks,practiceTaskEvents,practiceRecordings, marketplace, marketplaceMaterials };
   const fingerprint = createHash('sha256').update(JSON.stringify([
     namespace.database, namespace.schema, storage.root, scope.orgId, scope.studentId, scope.userId, users, selection,
     credentials, challenges, applications, mentorAssetRows, mentorProfiles, offerRows, goals, onboarding, goalLinks,routines,tasks,taskEvents,practiceLinks,
@@ -196,7 +201,10 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   return {
     ...selection, userIds: users.map(user => user.id),
     preview: {
-      fingerprint, accounts: users.length, marketplace: marketplace.preview, recordings: media.length, reports: reports.length, mailboxFiles: files.length,
+      fingerprint, accounts: users.length, marketplace: {
+        ...marketplace.preview, materialOrders: marketplaceMaterials.materials.length,
+        materialAccessEvents: marketplaceMaterials.access.length, materialReadLeases: marketplaceMaterials.leases.length,
+      }, recordings: media.length, reports: reports.length, mailboxFiles: files.length,
       pendingRequests: pending.length, contexts: contexts.length, recordingMetadata: metadata.length,
       authTokens: tokens.length, sessions: sessions.length, accessEvents: access.length,
       passwordCredentials: passwordCredentials.length, identityChallenges: identityChallenges.length,
@@ -246,11 +254,14 @@ async function retireMedia(db: Database, media: string[], storage: LocalStorage)
       const batch = await client.query<{ id: string }>(`SELECT id FROM recordings WHERE id=ANY($1::uuid[])
         AND media_removed_at IS NULL ORDER BY id FOR UPDATE`, [media.slice(offset, offset + 100)]);
       // Recheck after the lock. A submission may have finished reserving this media meanwhile.
-      return (await client.query<{ id: string; object_key: string }>(`UPDATE recordings m
+      const retired = (await client.query<{ id: string; object_key: string }>(`UPDATE recordings m
         SET media_retired_at=COALESCE(media_retired_at,now()) WHERE id=ANY($1::uuid[])
         AND NOT EXISTS(SELECT 1 FROM evaluation_requests WHERE recording_id=m.id AND ${activeRequest})
         RETURNING id,object_key`, [batch.rows.map(row => row.id)])).rows;
+      await cancelMarketplaceMaterialReaders(client, retired.map(entry => entry.id), []);
+      return retired;
     });
+    await waitForMarketplaceMaterialReaders(db, entries.map(entry => entry.id), []);
     for (const { id, object_key } of entries) {
       await storage.removeUploadObject(object_key);
       await db.query('UPDATE recordings SET media_removed_at=now() WHERE id=$1 AND media_removed_at IS NULL', [id]);
@@ -269,9 +280,15 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     }
     const plan = await snapshot(client, storage, scope);
     if (plan.preview.fingerprint !== confirmed) throw new Error('A seleção mudou. Emita uma nova simulação antes de aplicar.');
-    if (scope.orgId) await freezeScope(client, scope, plan.userIds);
+    if (scope.orgId) {
+      await freezeScope(client, scope, plan.userIds);
+      await cancelMarketplaceMaterialReaders(client, [], plan.marketplaceMaterials.materials.map(row => row.id));
+    }
     return plan;
   });
+  if (scope.orgId) {
+    await waitForMarketplaceMaterialReaders(db, [], manifest.marketplaceMaterials.materials.map(row => row.id));
+  }
   for (const item of manifest.pending) await db.transaction(client => cancelEvaluationInTransaction(client,
     { requestId: item.id, orgId: item.org_id, studentId: item.student_id }, 'Retenção da gravação'));
   const recordingsRemoved = await retireMedia(db, manifest.media, storage);
@@ -295,6 +312,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     await client.query('DELETE FROM mentor_asset_access_events WHERE id=ANY($1::bigint[])', [manifest.mentorAssetAccess]);
     await redactMentoring(client, manifest);
     await eraseMarketplaceRetention(client, manifest.marketplace, filters(scope));
+    await eraseMarketplaceMaterialRetention(client, manifest.marketplaceMaterials);
     await client.query(`UPDATE recordings SET filename='midia-removida',objective='Conteúdo removido',probe='{}'
       WHERE id=ANY($1::uuid[]) AND media_removed_at IS NOT NULL`, [manifest.metadata]);
     if (scope.orgId) {
