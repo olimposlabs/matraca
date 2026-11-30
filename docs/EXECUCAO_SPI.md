@@ -18,7 +18,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV04 | Concluída tecnicamente | PR #45, merge `7bb3893`; fechamento PR #47, merge `7de5b6c`; CI/revisões e smoke pós-merge |
 | AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; fechamento PR #50, merge `bedc046`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
 | AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; fechamento PR #54, merge `cef2804`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
-| AV07 | Em implementação | Base `cef2804`, ofertas, versões e catálogo |
+| AV07 | Validação técnica | Base `cef2804`, ofertas, versões e catálogo |
 | AV08–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -140,6 +140,12 @@ Branch `codex/av07-offers-catalog`, base `cef2804c7cc46d98ff7b52eb405282a9e98417
 Aceite AM13–AM14 e fronteiras AM18/AM30. O rascunho preserva a versão publicada enquanto é editado. Cada publicação válida guarda um snapshot imutável, com tipo, preço inteiro em centavos, condições do serviço e versão da política. O catálogo mostra somente versões elegíveis e deriva o mentor da aprovação atual, sem copiar a biografia. A suspensão pausa as ofertas em uma transação e a retomada exige nova elegibilidade e ação explícita. Disponibilidade e capacidade informadas pelo mentor são declarações nesta fase.
 
 Validar operações repetidas, duas abas, sessão/curadoria/expurgo concorrentes, texto e filtros com paginação estável, preço, termos e isolamento por host. Riscos: misturar rascunho com publicação, usar versão mutável em compra futura, reexpor oferta suspensa, confundir reais com créditos ou liberar serviço prematuramente. Rollback oculta o catálogo e fecha os comandos de oferta, conservando tabelas, snapshots e perfis. Homologação manual permanece posterior.
+
+Em Node 24, passaram 702 testes em 51 arquivos. A migração 026 e o upgrade 025→026 preservaram identidade, sessão, carteira e perfil. O ensaio de banco com restauração e rotação confirmou publicação pelo runtime restrito e bloqueio de alterações em versões existentes. O erro de sintaxe detectado na primeira execução da migração foi corrigido antes de aplicar a migração ao ambiente de verificação. Lint, tipos, build, CSP, Gitleaks e zero advisories passaram.
+
+A revisão cruzada encontrou uma divergência de Unicode na busca por nome e especialidade. A consulta normaliza o texto do catálogo e o termo, com regressão HTTP. Filtros e textos com U+0000 agora recebem erro de entrada antes da consulta ou persistência. O roteiro Chromium passou após corrigir nomes acessíveis dos filtros e a apresentação dos campos. Exercitou publicação dos três tipos, filtro, preço exato, versão e conflito concorrente, pausa, retomada, arquivo, suspensão, isolamento do parceiro e ausência de movimentação de carteira. A suíte agrega quinze roteiros.
+
+A árvore de validação `8097fc71159ec9ab8c6d3d0f48357dfd1f280276` incorporou as [PRs #55](https://github.com/olimposlabs/matraca/pull/55) e [#56](https://github.com/olimposlabs/matraca/pull/56) da RB02, que alteraram somente o registro SPI e os roteiros de cadastro e sandbox. O build e o Chromium da AV07 passaram na árvore combinada.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
