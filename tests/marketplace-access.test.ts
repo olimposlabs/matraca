@@ -19,7 +19,7 @@ const endpoint = '/api/marketplace/capabilities';
 const closedCapabilities = {
   publishOffers: false, submitProposals: false, contractServices: false, accessClientMaterials: false,
 };
-const servicesAfterReview = { private_lesson: false, human_review: true, development_mentoring: false };
+const servicesAfterReview = { private_lesson: true, human_review: true, development_mentoring: false };
 
 async function migrate(db: Database, before?: string) {
   for (const file of (await readdir(migrations)).filter(name => name.endsWith('.sql') && (!before || name < before)).sort()) {

@@ -39,7 +39,7 @@ describe('AV06 capacidade complementar com senha atual',()=>{
     for(const table of ['teacher_profiles','school_staff','classes']) expect((await f.db.query(`SELECT 1 FROM ${table} WHERE org_id=$1`,[user.orgId])).rowCount).toBe(0);
     const capabilities=await f.app.inject({method:'GET',url:'/api/marketplace/capabilities',headers:passwordHeaders(user,next)});
     expect(capabilities.json().capabilities).toMatchObject({client:true,mentor:true,mentorApproved:false,publishOffers:false,submitProposals:false,contractServices:true,accessClientMaterials:false});
-    expect(capabilities.json().services).toEqual({ private_lesson: false, human_review: true, development_mentoring: false });
+    expect(capabilities.json().services).toEqual({ private_lesson: true, human_review: true, development_mentoring: false });
     const audit=await f.db.query('SELECT metadata FROM audit_events WHERE org_id=$1',[user.orgId]);
     expect(JSON.stringify(audit.rows)).not.toContain(testPassword);expect(response.body).not.toMatch(/password|sessionToken|token_hash|roles/u);
   });
