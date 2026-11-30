@@ -55,6 +55,26 @@ describe('AV07 contrato público e privado de ofertas', () => {
     expect(() => normalizeOfferDraft({ ...draft, included: [' Café ', 'Cafe\u0301'] })).toThrow(expect.objectContaining({ statusCode: 400 }));
   });
 
+  it.each(['title', 'description', 'language', 'objectives', 'included', 'requiredInputs', 'excluded'] as const)(
+    'recusa NUL em %s com400 antes de persistir texto ou JSONB', field => {
+      const draft = complete();
+      const value = Array.isArray(draft[field]) ? ['Conteúdo\u0000não persistível'] : 'Conteúdo\u0000não persistível';
+      const invalid = { ...draft, [field]: value };
+      expect(offerDraftSchema.safeParse(invalid).success).toBe(false);
+      expect(() => normalizeOfferDraft(invalid)).toThrow(expect.objectContaining({ statusCode: 400 }));
+      expect(() => buildPublishedOfferDocument(invalid, OFFER_POLICY_VERSION)).toThrow(expect.objectContaining({ statusCode: 400 }));
+    });
+
+  it('preserva texto multilinha e tabulações internas permitidos pelo PostgreSQL', () => {
+    const description = 'Primeira linha da apresentação.\nSegunda linha\tcom detalhe.\r\nÚltima orientação.';
+    const draft = { ...complete(), description, included: ['Orientação inicial\nPróximo passo'] };
+    expect(normalizeOfferDraft(draft).description).toBe(description);
+    const document = buildPublishedOfferDocument(draft, OFFER_POLICY_VERSION);
+    expect(document.description).toBe(description);
+    expect(document.included).toEqual(draft.included);
+    expect(readPublishedOfferDocument({ service_type: document.serviceType, ...offerVersionContent(document) })).toEqual(document);
+  });
+
   it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER, Infinity, NaN, '10000', true])('recusa preço inválido %s sem coerção', value => {
     expect(offerDraftSchema.safeParse({ ...complete(), priceCents: value }).success).toBe(false);
     expect(publishableOfferSchema.safeParse({ ...complete(), priceCents: value }).success).toBe(false);

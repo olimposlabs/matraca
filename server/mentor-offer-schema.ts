@@ -24,6 +24,7 @@ export class OfferContractError extends Error {
 }
 
 const text = (max: number, min = 0) => z.string({ error: 'Informe um texto.' })
+  .refine(value => !value.includes('\u0000'), { error: 'O texto contém um caractere nulo não permitido.' })
   .transform(value => value.normalize('NFC').trim())
   .pipe(z.string().min(min, { error: `Use pelo menos ${min} caracteres.` })
     .max(max, { error: `Use no máximo ${max} caracteres.` }));
