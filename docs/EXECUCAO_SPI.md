@@ -23,7 +23,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; fechamento PR #71, merge `3111403`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
 | AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; fechamento PR #73, merge `37349cb`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
 | AV11 | Concluída tecnicamente | PR #75, merge `5d61652`; fechamento PR #76, merge `9d3c56d`; CI/revisões e smoke de 90 regressões mais Chromium |
-| AV12 | Em implementação | Base `9d3c56d`, agenda e aula particular |
+| AV12 | Concluída tecnicamente | PR #77, merge `e673570`; revisões, CI, smoke de 148 regressões mais Chromium e fechamento no registro |
 | AV13–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -285,6 +285,12 @@ Branch `codex/av12-private-lesson`, base `9d3c56d1129318422cd0f88e2aa70397efd4bc
 A remarcação precisa de aceite da contraparte e conserva o horário anterior até confirmar o novo. O horário passado não comprova realização. O fluxo de aula deve manter destino privado, lembretes locais, declarações de presença, ausência contestável, resumo com autoria e aceite explícito. Preservar a regra de estorno integral da janela de 24 horas e direcionar exceções para a operação. Homologação manual e provedores reais seguem posteriores.
 
 Validar disputa por horário, troca de proposta, replay, expiração, fuso e horário repetido ou inexistente, remarcação, acesso privado, presença e cancelamento nos dois caminhos. A reversão suspende novas reservas de aula e mantém consultas, cancelamentos seguros e agenda já confirmada. Avaliação humana, jornadas escolares e comprovantes existentes permanecem no escopo de regressão.
+
+A AV12 habilita aula particular em ofertas e propostas. O checkout confirma o horário e inicia a aula junto da captura simulada. A remarcação aceita pela contraparte troca o horário e retira o destino anterior. A aula registra presença, ausência contestada, resumo com autoria e aceite do cliente. A regra versionada aplica estorno integral até o corte de 24 horas inclusive. Casos próximos ou contestados ficam com a operação. O expurgo remove os dados privados e preserva movimentos financeiros e o encaminhamento mínimo. Para reversão, suspender novas reservas e preservar agenda, pedidos, migrações e comprovantes.
+
+A PR #77 foi integrada na main em `e673570bc8a921a81072530ef828c0574fe21a4e`. O head `36b21d21bf689e5a928e26ec323acd254cfe2553` passou em validate e Business E2E. A revisão independente confirmou a correção da lista de horários, a reconsulta do destino após remarcação, o bloqueio de novos compartilhamentos após aceite e a proteção do rascunho concorrente. Os dois ciclos do Codex encerraram sem achados, o primeiro sobre `6aad38a` e o segundo sobre o head final. As execuções automáticas do primeiro head foram substituídas após a correção de concorrência. [PR #77](https://github.com/olimposlabs/matraca/pull/77) · [CI](https://github.com/olimposlabs/matraca/actions/runs/46532094281) · [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46532094072) · [Primeiro ciclo](https://github.com/olimposlabs/matraca/pull/77#issuecomment-7294461436) · [Segundo ciclo](https://github.com/olimposlabs/matraca/pull/77#issuecomment-7294580130)
+
+Passaram 941 testes locais em 81 arquivos, tipos, lint, build, FFmpeg, proteção web e restauração do PostgreSQL com as migrações 032 e 033. O Chromium passou onze critérios de aula por oferta e proposta, cancelamento, destino e edição concorrente. Os seis roteiros de regressão AV06–AV11 passaram. A árvore integrada coincide com a validada. No merge passaram 148 regressões e as onze verificações Chromium, sem erros de página. A integração acionou CI e Business E2E na main. A homologação manual do encontro permanece posterior. [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46533667942) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46533667925)
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
