@@ -7,6 +7,7 @@ import { mailboxRoot } from './auth.js';
 import type { Database } from './db.js';
 import { cancelEvaluationInTransaction } from './evaluation/worker.js';
 import { dueMentorAsset, retireMentorAssets } from './mentor-asset-retention.js';
+import { eraseMarketplaceRetention, marketplaceRetentionSnapshot } from './marketplace-retention.js';
 import { subjectOfSensitiveEvent } from './sensitive-access.js';
 import type { LocalStorage } from './storage.js';
 
@@ -18,7 +19,7 @@ const userScopeSql = 'org_id=$1 AND ($2::uuid IS NULL OR id=$2)';
 const activeRequest = "status IN ('queued','processing')";
 const reportAge = "($1::uuid IS NOT NULL OR created_at<=now()-interval '365 days')";
 const subjectId = (scope: PrivacyScope) => scope.userId ?? scope.studentId;
-const filters = (scope: PrivacyScope) => [scope.orgId ?? null, subjectId(scope) ?? null];
+const filters = (scope: PrivacyScope): [string | null, string | null] => [scope.orgId ?? null, subjectId(scope) ?? null];
 
 async function scanMailbox(storage: LocalStorage, scope: PrivacyScope, targetEmail: string | undefined, now: number) {
   const root = mailboxRoot(storage.root);
@@ -81,6 +82,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   )).rows[0];
   const files = await scanMailbox(storage, scope, subjectId(scope) ? users[0].email : undefined, Number(namespace.time));
   const parameters = filters(scope);
+  const marketplace = await marketplaceRetentionSnapshot(client, parameters);
   const ids = async (statement: string, values: unknown[] = parameters) =>
     (await client.query<{ id: string }>(statement, values)).rows.map(row => row.id);
   const media = await ids(`SELECT id FROM recordings WHERE media_removed_at IS NULL AND ${scopeSql}
@@ -186,7 +188,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history,
     passwordCredentials, identityChallenges, mentorApplications, mentorAssets, mentorProfileEvents, mentorAssetAccess, mentorOffers, offerVersions,
     practiceGoals, clientOnboarding, goalRecordings,
-    practiceRoutines,practiceTasks,practiceTaskEvents,practiceRecordings };
+    practiceRoutines,practiceTasks,practiceTaskEvents,practiceRecordings, marketplace };
   const fingerprint = createHash('sha256').update(JSON.stringify([
     namespace.database, namespace.schema, storage.root, scope.orgId, scope.studentId, scope.userId, users, selection,
     credentials, challenges, applications, mentorAssetRows, mentorProfiles, offerRows, goals, onboarding, goalLinks,routines,tasks,taskEvents,practiceLinks,
@@ -194,7 +196,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   return {
     ...selection, userIds: users.map(user => user.id),
     preview: {
-      fingerprint, accounts: users.length, recordings: media.length, reports: reports.length, mailboxFiles: files.length,
+      fingerprint, accounts: users.length, marketplace: marketplace.preview, recordings: media.length, reports: reports.length, mailboxFiles: files.length,
       pendingRequests: pending.length, contexts: contexts.length, recordingMetadata: metadata.length,
       authTokens: tokens.length, sessions: sessions.length, accessEvents: access.length,
       passwordCredentials: passwordCredentials.length, identityChallenges: identityChallenges.length,
@@ -278,6 +280,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     await unlink(path).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
   }
   await db.transaction(async client => {
+    if (scope.orgId) await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))', [scope.orgId]);
     await client.query(`UPDATE evaluation_results SET report='{}',report_removed_at=now()
       WHERE request_id=ANY($1::uuid[]) AND report_removed_at IS NULL`, [manifest.reports]);
     await client.query(`UPDATE evaluation_requests SET context='{}'
@@ -291,6 +294,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     await client.query('DELETE FROM sensitive_access_events WHERE id=ANY($1::bigint[])', [manifest.access]);
     await client.query('DELETE FROM mentor_asset_access_events WHERE id=ANY($1::bigint[])', [manifest.mentorAssetAccess]);
     await redactMentoring(client, manifest);
+    await eraseMarketplaceRetention(client, manifest.marketplace, filters(scope));
     await client.query(`UPDATE recordings SET filename='midia-removida',objective='Conteúdo removido',probe='{}'
       WHERE id=ANY($1::uuid[]) AND media_removed_at IS NOT NULL`, [manifest.metadata]);
     if (scope.orgId) {

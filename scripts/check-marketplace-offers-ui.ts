@@ -331,7 +331,7 @@ try {
   const capabilities = await (await page.request.get(`${base}/api/marketplace/capabilities`)).json();
   assert.equal(capabilities.capabilities.publishOffers, true);
   assert.equal(capabilities.capabilities.contractServices, false);
-  assert.equal(capabilities.capabilities.submitProposals, false);
+  assert.equal(capabilities.capabilities.submitProposals, true);
   assert.equal(capabilities.capabilities.accessClientMaterials, false);
   assert.ok(Object.values(capabilities.services).every((value) => value === false));
   assert.equal(

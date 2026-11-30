@@ -36,7 +36,7 @@ Resposta:
 }
 ```
 
-`client` deriva do papel `student` corrente; `mentor` deriva do papel `mentor` corrente. `mentorApproved` exige papel e candidatura aprovada. Sem papel, uma candidatura antiga não aparece nem concede capacidade. A aprovação permite a publicação do perfil profissional. Na AV07, `publishOffers` exige o perfil profissional aprovado e válido, com tipo de serviço declarado. O rascunho profissional em edição não concede essa capacidade. Propostas, contratação e acesso a materiais de clientes continuam fechados nesta fase.
+`client` deriva do papel `student` corrente; `mentor` deriva do papel `mentor` corrente. `mentorApproved` exige papel e candidatura aprovada. Sem papel, uma candidatura antiga não aparece nem concede capacidade. A aprovação permite a publicação do perfil profissional. Na AV07, `publishOffers` exige o perfil profissional aprovado e válido, com tipo de serviço declarado. O rascunho profissional em edição não concede essa capacidade. Na AV08, `submitProposals` usa a mesma fronteira de elegibilidade profissional. Cada comando revalida também o pedido, a contraparte e o bloqueio. Contratação e acesso a materiais de clientes seguem fechados.
 
 ### Disponibilidade dos serviços
 
@@ -88,7 +88,30 @@ Uma publicação guarda o documento comercial em `mentor_offer_versions` e move 
 
 O catálogo filtra por serviço, termo, especialidade, idioma, formato, mentor, faixa de preço, data declarada ou prazo de avaliação humana. A busca textual é literal e as páginas têm tamanho limitado, ordenadas por publicação recente ou preço com desempate por ID. A data declarada não cria horário ou reserva. Respostas públicas entregam o documento comercial e a identidade profissional projetada, sem rascunhos, outra versão ou dados privados.
 
-A capacidade de publicação não concede contratação, proposta, acesso a materiais ou benefício na carteira. O catálogo informa `canContract: false`. A contratação, o calendário e a movimentação financeira simulada são gates de fases posteriores. A remoção explícita da conta apaga ofertas e versões nesta etapa, sem reconstruir o perfil. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local).
+Publicação de oferta e envio de proposta têm autorizações próprias. A oferta publicada não concede contratação, acesso a materiais ou benefício na carteira. O catálogo informa `canContract: false`. A contratação, o calendário e a movimentação financeira simulada são gates de fases posteriores. A remoção explícita da conta apaga ofertas e versões nesta etapa, sem reconstruir o perfil. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local).
+
+## AV08 — pedidos, propostas e conversa
+
+O cliente Matraca salva um briefing e decide quando publicar sua versão resumida. O mural exige mentor ativo e aprovado no mesmo host e organização. Sua resposta contém ID do pedido, versão, serviço, resumo, prazo e relógio do servidor. Nome da conta, contatos, anotações privadas e materiais do cliente ficam fora do mural. A prévia apresenta os mesmos campos que serão compartilhados e bloqueia padrões de contato no resumo.
+
+| Família HTTP | Operações |
+| --- | --- |
+| `/api/marketplace/me/requests` | Cria e lista pedidos do cliente. Detalhe, prévia, publicação, pausa, retomada, cancelamento e histórico usam o próprio pedido |
+| `GET /api/marketplace/requests` e `/:id` | Mural restrito, com filtros, paginação, exclusão de pedidos próprios ou de pessoas bloqueadas e disponibilidade efetiva |
+| `POST /api/marketplace/requests/:id/proposals/preview` e `/proposals` | Prévia sem escrita e envio da proposta pelo mentor, com versão atual do pedido, condições comerciais e validade |
+| `GET /api/marketplace/me/proposals`, `/me/requests/:id/proposals` e `/proposals/:id` | Histórico próprio e comparação do cliente. Revisão, retirada e versões do serviço ficam sob a proposta |
+| `POST /api/marketplace/me/requests/:id/select` e `/release-selection` | Seleciona uma versão exata de proposta de forma temporária ou encerra a reserva |
+| `/api/marketplace/proposals/:id/messages`, `/block`, `/unblock` e `/reports` | Conversa textual, bloqueio e denúncia no par autorizado |
+| `GET /api/marketplace/me/blocks` e `POST /api/marketplace/me/blocks/:blockId/unblock` | Lista os bloqueios que a própria pessoa criou e permite desfazê-los por referência opaca e revisão atual |
+| `/api/backoffice/marketplace/reports` | Fila e decisão do operador, com contexto limitado ao caso aberto |
+
+A publicação guarda uma versão imutável e exige confirmação após a prévia. Editar anotações privadas não muda o resumo, as propostas nem a data de expiração. Publicar outro resumo deixa as propostas que responderam à versão antiga consultáveis em privado e exige revisão antes de selecionar. A abertura usa uma janela declarada de um a trinta dias. Retomar pedido pausado conserva o prazo original. Todo conteúdo do agregado tem horizonte máximo de 365 dias desde a criação do pedido.
+
+O mentor envia uma proposta lógica por pedido e pode revisar suas condições por nova versão. Validade relativa de uma a 720 horas é convertida pelo relógio do banco e limitada ao prazo do pedido. A versão conserva a política, o preço em BRL e a referência do resumo. O cliente compara as propostas do próprio pedido. Mentores consultam as próprias propostas e não recebem as condições dos concorrentes. O reenvio idempotente retorna a mesma identidade e a repetição com conteúdo divergente retorna conflito.
+
+A seleção usa a revisão do pedido e da proposta e a versão comercial explícita. A reserva dura até quinze minutos ou até o primeiro prazo de expiração aplicável. O banco mantém uma reserva por pedido. Expiração, suspensão ou bloqueio retiram sua elegibilidade. Uma nova aprovação não reativa reserva encerrada por suspensão. O comando conserva o resultado do reenvio com a mesma chave, inclusive depois do fim da reserva. Selecionar não cria cobrança, pedido de serviço, crédito ou acesso a materiais.
+
+Mensagens são de texto simples e referenciam a versão vista pelo remetente. Cotas por conversa e por conta limitam envios e são transacionais. Bloqueio de qualquer lado fecha novos envios, propostas e seleções e encerra reservas entre as duas pessoas. A área Pessoas bloqueadas permite desfazer um bloqueio próprio depois que a proposta e a conversa saem da retenção. A migração 028 atribui referências aleatórias aos bloqueios existentes e novos. A referência e a revisão identificam o próprio bloqueio, mantendo anônima a conta da outra pessoa. Denúncias ficam privadas para o autor e para a operação. A operação vê contexto limitado e auditado enquanto o caso está aberto e pode ocultar apenas a mensagem denunciada. A exclusão de uma conta retira o acesso ao par antes da remoção física. [Retenção](../OPERATIONS.md#retenção-e-remoção-local)
 
 ## Invariantes aprovadas para as fases seguintes
 
