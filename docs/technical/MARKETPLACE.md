@@ -24,13 +24,13 @@ Resposta:
     "mentorApproved": false,
     "publishOffers": false,
     "submitProposals": false,
-    "contractServices": false,
+    "contractServices": true,
     "accessClientMaterials": false
   },
   "mentorApplication": null,
   "services": {
     "private_lesson": false,
-    "human_review": false,
+    "human_review": true,
     "development_mentoring": false
   }
 }
