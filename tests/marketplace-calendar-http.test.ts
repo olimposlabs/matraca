@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MarketplaceBookingView } from '../server/marketplace-calendar-contract.js';
+import type { MarketplaceBookingView, MarketplaceSlotsView } from '../server/marketplace-calendar-contract.js';
 import type { CheckoutPreview, CheckoutSource, MarketplaceOrder } from '../server/marketplace-order-contract.js';
 import type { OwnRequest } from '../server/marketplace-requests.js';
 import type { MarketplaceProposal, ProposalPreview } from '../server/marketplace-proposals.js';
@@ -57,6 +57,11 @@ describe('AV12 marketplace booking routes', () => {
     const booking = payment.json<{ order: MarketplaceOrder }>().order.booking!;
     expect(booking).toMatchObject({ status: 'confirmed', startsAt: originalStart });
     expect((await f.call(stranger, bookingPath(order.id))).statusCode).toBe(404);
+    const schedule = await f.call(customer, `${bookingPath(order.id)}/slots?from=${day}&days=1`);
+    expect(schedule.statusCode, schedule.body).toBe(200);
+    const options = schedule.json<MarketplaceSlotsView>().slots.map(slot => slot.startsAt);
+    expect(options).toContain(replacementStart);
+    expect(options).not.toContain(originalStart);
 
     const input = { expectedBookingId: booking.id, startsAt: replacementStart, clientKey: randomUUID() };
     const path = `${bookingPath(order.id)}/reschedule`;

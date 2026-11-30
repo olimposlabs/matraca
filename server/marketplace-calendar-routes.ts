@@ -129,7 +129,8 @@ export async function registerMarketplaceCalendar(app: FastifyInstance, options:
       const current = await readCurrentConfirmedBookingTx(db, order.org_id, order.id);
       const now = await options.clock(db);
       if (!current || new Date(current.startsAt) <= now) throw bookingConflict();
-      return listMarketplaceSlotsTx(db, await rematchTarget(db, order, current), search, now);
+      const view = await listMarketplaceSlotsTx(db, await rematchTarget(db, order, current), search, now);
+      return { ...view, slots: view.slots.filter(slot => slot.startsAt !== current.startsAt) };
     });
   });
   app.post(`${booking}/reschedule`, { bodyLimit: 4096 }, request => {
