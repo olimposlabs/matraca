@@ -49,6 +49,14 @@ const CourseEvolutionPage = lazy(() => import('./journey').then(page => ({ defau
 const PracticeRoutinePage = lazy(() => import('./practice-routine').then(page => ({ default: page.PracticeRoutinePage })));
 const PracticeModelsPage = lazy(() => import('./practice-routine').then(page => ({ default: page.PracticeModelsPage })));
 const WeeklyReviewPage = lazy(() => import('./practice-routine').then(page => ({ default: page.WeeklyReviewPage })));
+const MentorHomePage = lazy(() => import('./mentor-workspace').then(page => ({ default: page.MentorHomePage })));
+const MentorProfilePage = lazy(() => import('./mentor-workspace').then(page => ({ default: page.MentorProfilePage })));
+const MentorAccountPage = lazy(() => import('./mentor-workspace').then(page => ({ default: page.MentorAccountPage })));
+const EnableProfilePage = lazy(() => import('./mentor-workspace').then(page => ({ default: page.EnableProfilePage })));
+const MentorDirectoryPage = lazy(() => import('./mentor-directory').then(page => ({ default: page.MentorDirectoryPage })));
+const PublicMentorPage = lazy(() => import('./mentor-directory').then(page => ({ default: page.PublicMentorPage })));
+const MentorReviewPage = lazy(() => import('./mentor-review').then(page => ({ default: page.MentorReviewPage })));
+const MentorReviewDetailPage = lazy(() => import('./mentor-review').then(page => ({ default: page.MentorReviewDetailPage })));
 
 const waveformHeights = [18, 30, 23, 42, 57, 36, 25, 48, 68, 52, 31, 44, 60, 79, 65, 43, 29, 46, 63, 48, 34, 54, 72, 49, 31, 45, 58, 35, 25, 39, 22, 14];
 
@@ -89,7 +97,7 @@ function SiteHeader() {
           {menuOpen ? <X size={22} /> : <Menu size={22} />}
         </button>
         <nav id="main-navigation" className={`main-navigation${menuOpen ? ' is-open' : ''}`} aria-label="Navegação principal">
-          {(!org || org.kind === 'matraca') && <><a href="/#como-funciona" onClick={() => setMenuOpen(false)}>Como funciona</a><a href="/#para-escolas" onClick={() => setMenuOpen(false)}>Para escolas</a></>}
+          {(!org || org.kind === 'matraca') && <><a href="/#como-funciona" onClick={() => setMenuOpen(false)}>Como funciona</a><a href="/#para-escolas" onClick={() => setMenuOpen(false)}>Para escolas</a><Link to="/mentors" onClick={() => setMenuOpen(false)}>Mentores</Link></>}
           {org?.kind === 'partner' && <span className="tenant-header-note">Seu espaço de aprendizagem</span>}
           {org?.kind === 'backoffice' && <span className="tenant-header-note">Operação Matraca</span>}
           <Link className="header-login" to={user ? sessionHome(org) : '/login'}>{user ? 'Meu espaço' : 'Entrar'} <ArrowRight size={16} aria-hidden="true" /></Link>
@@ -267,6 +275,7 @@ function MemberEntry() {
   const { user, org } = useAuth();
   const location = useLocation();
   const intent = org?.kind === 'matraca' ? readJourneyIntent(location.search) : null;
+  if (org?.kind === 'matraca' && user?.roles.includes('mentor') && !user.roles.includes('student')) return <Navigate to="/mentor" replace />;
   return user?.roles.includes('student') ? <Navigate to={org?.kind === 'matraca' ? intent ? withJourneyIntent('/app/onboarding?step=intent', intent) : '/app/today' : '/app/journey'} replace /> : <AuthenticatedArea />;
 }
 
@@ -307,6 +316,12 @@ function AppShell() {
       '/app/today': 'Hoje — Matraca',
       '/app/onboarding': 'Seu objetivo — Matraca',
       '/account': 'Minha conta — Matraca',
+      '/account/profiles': 'Perfis da conta — Matraca',
+      '/mentor': 'Área do mentor — Matraca',
+      '/mentor/profile': 'Meu perfil de mentor — Matraca',
+      '/mentor/account': 'Conta de mentor — Matraca',
+      '/mentors': 'Conheça os mentores — Matraca',
+      '/backoffice/mentors': 'Candidaturas de mentores — Matraca',
       '/app/journey': 'Minha jornada — Matraca',
       '/app/evolution': 'Minha evolução — Matraca',
       '/app/evolution/courses': 'Evolução das atividades de curso — Matraca',
@@ -338,7 +353,7 @@ function AppShell() {
       '/admin/billing': 'Faturamento — Matraca',
       '/backoffice/billing': 'Faturamento — Matraca',
     };
-    document.title = titles[location.pathname] ?? (location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
+    document.title = titles[location.pathname] ?? (location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
     if (!location.hash) window.scrollTo(0, 0);
   }, [location.pathname, location.hash]);
 
@@ -366,6 +381,14 @@ function AppShell() {
             <Route path="/app/today" element={<TodayPage />} />
             <Route path="/app/onboarding" element={<OnboardingPage />} />
             <Route path="/account" element={<ClientAccountPage />} />
+            <Route path="/account/profiles" element={<EnableProfilePage />} />
+            <Route path="/mentor" element={<MentorHomePage />} />
+            <Route path="/mentor/profile" element={<MentorProfilePage />} />
+            <Route path="/mentor/account" element={<MentorAccountPage />} />
+            <Route path="/mentors" element={<MentorDirectoryPage />} />
+            <Route path="/mentors/:id" element={<PublicMentorPage />} />
+            <Route path="/backoffice/mentors" element={<MentorReviewPage />} />
+            <Route path="/backoffice/mentors/:id" element={<MentorReviewDetailPage />} />
             <Route path="/app/journey" element={<JourneyPage />} />
             <Route path="/app/evolution" element={<EvolutionPage />} />
             <Route path="/app/evolution/courses" element={<CourseEvolutionPage />} />

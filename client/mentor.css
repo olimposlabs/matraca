@@ -1,0 +1,340 @@
+.mentor-status-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 24px;
+  margin-bottom: 24px;
+  background: #edf3e5;
+  border: 1px solid #d9e2cf;
+  border-radius: 16px;
+}
+.mentor-status-card > strong {
+  font-size: 1.15rem;
+}
+.mentor-status-card > span {
+  font-size: 0.86rem;
+  color: #566653;
+}
+.mentor-status-card p {
+  flex-basis: 100%;
+  margin: 0;
+  line-height: 1.7;
+}
+.mentor-status-card a {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 650;
+}
+.mentor-home-grid,
+.mentor-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.mentor-home-grid .button {
+  margin-top: 20px;
+}
+.mentor-account,
+.mentor-enable {
+  max-width: 760px;
+}
+.mentor-account .avulso-actions {
+  margin-top: 25px;
+}
+.mentor-editor {
+  max-width: 900px;
+  margin-bottom: 24px;
+}
+.mentor-editor > fieldset {
+  display: grid;
+  gap: 22px;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.mentor-editor label {
+  display: grid;
+  gap: 9px;
+}
+.mentor-editor textarea,
+.mentor-editor input:not([type='checkbox']):not([type='file']) {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #ccd6c3;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  line-height: 1.55;
+}
+.mentor-editor textarea {
+  resize: vertical;
+}
+.mentor-editor textarea:focus,
+.mentor-editor input:focus {
+  outline: 2px solid #527447;
+  outline-offset: 2px;
+}
+.mentor-editor small {
+  color: #667364;
+  line-height: 1.6;
+}
+.mentor-editor h2:focus {
+  outline: 2px solid #527447;
+  outline-offset: 5px;
+}
+.mentor-options {
+  border: 1px solid #dfe5d8;
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  gap: 16px 22px;
+  flex-wrap: wrap;
+}
+.mentor-options legend {
+  padding: 0 8px;
+  font-weight: 650;
+}
+.mentor-options label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 0.9rem;
+}
+.mentor-options input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: #456b47;
+}
+.mentor-assets {
+  border-top: 1px solid #dce2d5;
+  padding-top: 20px;
+}
+.mentor-assets p {
+  color: #62705e;
+  line-height: 1.7;
+}
+.mentor-assets ul,
+.mentor-review-assets ul {
+  padding-left: 20px;
+}
+.mentor-assets li,
+.mentor-review-assets li {
+  margin: 14px 0;
+}
+.mentor-assets li small,
+.mentor-review-assets li small {
+  display: block;
+  margin: 7px 0;
+}
+.mentor-upload-label {
+  display: grid;
+  gap: 10px;
+}
+.mentor-upload-label input {
+  padding: 12px;
+  border: 1px solid #cdd8c4;
+  border-radius: 8px;
+  max-width: 100%;
+  background: white;
+}
+.mentor-asset-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-bottom: 18px;
+}
+.mentor-asset-preview img {
+  width: 128px;
+  height: 128px;
+  object-fit: cover;
+  border-radius: 18px;
+}
+.mentor-upload-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+.mentor-submission {
+  max-width: 900px;
+  margin-bottom: 24px;
+}
+.mentor-submission .avulso-actions {
+  margin-top: 22px;
+}
+.mentor-draft-preview {
+  border: 1px dashed #94ad85;
+  border-radius: 12px;
+  margin-top: 18px;
+  padding: 22px;
+  background: #f7faf2;
+}
+.mentor-unused,
+.mentor-history {
+  max-width: 900px;
+  margin-top: 30px;
+}
+.mentor-history-toggle {
+  margin-top: 20px;
+}
+.mentor-history ol {
+  padding-left: 25px;
+}
+.mentor-history li {
+  padding: 12px 0;
+}
+.mentor-history li > span {
+  display: block;
+  font-size: 0.8rem;
+  color: #6b7765;
+  margin-top: 7px;
+}
+.mentor-history li p {
+  margin-bottom: 0;
+}
+.mentor-preserve-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+.mentor-public-card {
+  background: white;
+  padding: 34px;
+  border: 1px solid #d9dfd2;
+  border-radius: 20px;
+  margin: 20px 0;
+}
+.mentor-public-card.compact {
+  margin: 0;
+}
+.mentor-public-identity {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.mentor-public-identity h1,
+.mentor-public-identity h2 {
+  margin: 0 0 9px;
+  overflow-wrap: anywhere;
+}
+.mentor-public-identity h1 {
+  font-size: 2.7rem;
+}
+.mentor-public-identity p {
+  font-size: 0.85rem;
+  color: #647260;
+  margin: 0;
+}
+.mentor-avatar {
+  width: 100px;
+  height: 100px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.mentor-avatar-empty {
+  display: grid;
+  place-items: center;
+  background: #f0f4e8;
+  color: #57704b;
+}
+.mentor-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0;
+}
+.mentor-tags span {
+  padding: 7px 12px;
+  border-radius: 30px;
+  background: #f0f4e8;
+  color: #506347;
+  font-size: 0.8rem;
+}
+.mentor-public-notice {
+  border-top: 1px solid #dde4d5;
+  margin-top: 28px;
+  padding-top: 20px;
+  color: #697460;
+  font-size: 0.87rem;
+  line-height: 1.7;
+}
+.mentor-public-card section {
+  margin-top: 28px;
+}
+.mentor-public-card ul {
+  line-height: 1.9;
+}
+.mentor-queue {
+  display: grid;
+  gap: 14px;
+  margin-top: 22px;
+}
+.mentor-queue-row {
+  color: inherit;
+  text-decoration: none;
+}
+.mentor-queue-row h2 {
+  margin: 0 0 12px;
+  font-size: 1.35rem;
+}
+.mentor-queue-row small {
+  color: #65725e;
+}
+.mentor-queue-filter {
+  display: grid;
+  gap: 9px;
+  max-width: 360px;
+}
+.mentor-queue-filter select {
+  padding: 12px;
+  border: 1px solid #cbd6c1;
+  border-radius: 8px;
+  background: white;
+}
+.mentor-review-content,
+.mentor-decision {
+  max-width: 900px;
+  margin-bottom: 24px;
+}
+.mentor-decision label {
+  display: grid;
+  gap: 12px;
+}
+.mentor-decision textarea {
+  width: 100%;
+  border: 1px solid #cbd6c1;
+  border-radius: 8px;
+  padding: 12px;
+  font: inherit;
+}
+@media (max-width: 760px) {
+  .mentor-home-grid,
+  .mentor-directory-grid {
+    grid-template-columns: 1fr;
+  }
+  .mentor-public-card {
+    padding: 24px;
+  }
+  .mentor-public-identity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .mentor-public-identity h1 {
+    font-size: 2.1rem;
+  }
+  .mentor-options {
+    flex-direction: column;
+  }
+  .mentor-assets .button {
+    white-space: normal;
+  }
+}
