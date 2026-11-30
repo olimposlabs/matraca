@@ -124,6 +124,8 @@ Em Node 24, passaram 624 testes em 46 arquivos. Os 76 novos incluem ativação p
 
 No roteiro Chromium da AV06 passaram cadastro de mentor, edição e reserva de revisão, correção solicitada pelo operador, acesso privado à foto e prova em análise, perfil público aprovado, manutenção do snapshot durante nova revisão, suspensão e conta dupla com revogação da sessão anterior. Os roteiros de senha da AV03, jornada direta da AV04 e rotina da AV05 passaram no build integrado. A suíte passa a agrupar quatorze roteiros. Build, tipos, lint e CSP passaram. Homologação manual posterior.
 
+A branch incorporou a [RB02 da PR #51](https://github.com/olimposlabs/matraca/pull/51), merge `020845adc6c8a2b48ff8c3467aaa06144bf5ddf4`, antes da integração. Passaram 627 testes em 46 arquivos, tipos, lint, build, CSP, dependências e novo ensaio de banco. O roteiro AV03 passou no build combinado. Na primeira repetição da AV06, a asserção de navegação esperava a URL antiga; foi corrigida para o parâmetro de verificação do perfil introduzido pela RB02. O roteiro passou sem alterações na aplicação.
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.
