@@ -141,6 +141,38 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
     expect((await fixture.db.query('SELECT id FROM users WHERE org_id=$1', [start.org.orgId])).rowCount).toBe(0);
   });
 
+  it('reenvios durante o cooldown não esgotam a entrega permitida depois dele', async () => {
+    const start = await registration();
+    const wrong = start.mail.code === '00000000' ? '11111111' : '00000000';
+    expect((await post(start.org, 'verify-email', { challengeId: start.challengeId, code: wrong }, start.cookie)).statusCode).toBe(400);
+    const attemptsBefore = (await fixture.db.query('SELECT coalesce(sum(attempts),0)::int AS total FROM auth_rate_limits')).rows[0].total as number;
+    for (let resend = 0; resend < 4; resend++) {
+      const early = await post(start.org, 'resend-code', { challengeId: start.challengeId }, start.cookie);
+      expect(early.statusCode).toBe(202);
+      expect(early.json().challengeId).toBe(start.challengeId);
+      expect(responseCookies(early) || start.cookie).toBe(start.cookie);
+      expect((await fixture.db.query('SELECT coalesce(sum(attempts),0)::int AS total FROM auth_rate_limits')).rows[0].total)
+        .toBeGreaterThanOrEqual(attemptsBefore + resend + 1);
+    }
+    expect(await fixture.mail(start.org.orgId)).toHaveLength(1);
+    expect((await fixture.db.query('SELECT id,attempts,revoked_at FROM identity_challenges WHERE org_id=$1', [start.org.orgId])).rows)
+      .toEqual([{ id: start.challengeId, attempts: 1, revoked_at: null }]);
+    await fixture.db.query("UPDATE identity_challenges SET created_at=clock_timestamp()-interval '2 minutes' WHERE id=$1", [start.challengeId]);
+    const resent = await post(start.org, 'resend-code', { challengeId: start.challengeId }, start.cookie);
+    expect(resent.statusCode).toBe(202);
+    const nextId = resent.json<{ challengeId: string }>().challengeId;
+    expect(nextId).not.toBe(start.challengeId);
+    const messages = await fixture.mail(start.org.orgId);
+    expect(messages).toHaveLength(2);
+    const next = messages.find(item => item.challengeId === nextId);
+    expect(next?.code).toMatch(/^\d{8}$/u);
+    expect((await fixture.db.query('SELECT attempts FROM identity_challenges WHERE id=$1', [nextId])).rows)
+      .toEqual([{ attempts: 1 }]);
+    expect((await fixture.db.query('SELECT revoked_at IS NOT NULL AS revoked FROM identity_challenges WHERE id=$1', [start.challengeId])).rows)
+      .toEqual([{ revoked: true }]);
+    expect((await post(start.org, 'verify-email', { challengeId: nextId, code: next!.code }, responseCookies(resent))).statusCode).toBe(204);
+  });
+
   it('reenvio suprimido preserva o desafio e a prova anteriores após o cooldown', async () => {
     const start = await registration();
     await fixture.db.query("UPDATE identity_challenges SET created_at=clock_timestamp()-interval '2 minutes' WHERE id=$1", [start.challengeId]);

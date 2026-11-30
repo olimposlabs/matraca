@@ -223,7 +223,6 @@ export async function createPasswordIdentity(app: FastifyInstance, provider: Pas
       const prior=await challenge(scope,challengeId), oldIntent=intentFor(request,challengeId);
       if (!prior || prior.purpose==='password_reset' || !oldIntent || !prior.intent_hash
           || !equalHash(prior.intent_hash,hash(oldIntent))) return proof;
-      const deliveryAdmitted=await deliveryBudget(request,prior.recipient);
       await mailTransaction(async(client,written)=>{
         if (!await lockScope(client,scope)) return;
         await lockEmail(client,scope,prior.recipient);
@@ -235,7 +234,7 @@ export async function createPasswordIdentity(app: FastifyInstance, provider: Pas
         proof={challengeId,intent:oldIntent};
         const ready=(await client.query<{ready:boolean}>(`SELECT created_at<=clock_timestamp()-interval '60 seconds' AS ready
           FROM identity_challenges WHERE id=$1`,[item.id])).rows[0].ready;
-        if (!ready || !deliveryAdmitted) return;
+        if (!ready || !await takeBudget(client,`password:delivery:${scope.hostname}:${item.recipient}`,5)) return;
         const path=await issue(client,scope,{purpose:item.purpose,recipient:item.recipient,userId:item.user_id ?? undefined,
           revision:item.credential_revision ?? undefined,name:item.registration_name ?? undefined,
           role:item.registration_role ?? undefined,pendingHash:item.pending_password_hash ?? undefined,attempts:item.attempts},id,intent);
