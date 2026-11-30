@@ -71,7 +71,7 @@ async function currentView(db:PoolClient,scope:MarketplaceParticipantsScope,orde
 export async function listMarketplaceMaterials(request:FastifyRequest,id:string,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES,options:{allowOperator?:boolean}={}) {
  return withMarketplaceOrder(request,id,{write:false,...options},(db,scope,order)=>currentView(db,scope,order,services));
 }
-async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:MarketplaceOrderRow,input:MaterialPreviewInput,services:MarketplaceServiceAvailability):Promise<MaterialPreview> {
+async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:MarketplaceOrderRow,input:MaterialPreviewInput,services:MarketplaceServiceAvailability,lockResource=true):Promise<MaterialPreview> {
  if(!clientCanChange(scope)) throw forbidden();
  const revision=await materialRevision(db,order);if(revision!==input.expectedMaterialsRevision) throw conflict();
  const grants=await lockGrants(db,order),eligibility=await materialOrderEligibility(db,scope,order,services);
@@ -84,7 +84,7 @@ async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:
    if(parent&&!reason) reason=(await materialOrderEligibility(db,scope,order,services,parent.granted_at)).reason;
  }
  if(!reason) {
-   const loaded=await loadMarketplaceMaterialResource(db,scope,order,input.resource);
+   const loaded=await loadMarketplaceMaterialResource(db,scope,order,input.resource,{lock:lockResource});
    reason=loaded.reason;
    if(parent&&loaded.recordingId!==parent.recording_id) reason='parent_unavailable';
    if(!reason&&eligibility.document) reason=materialResourceCompatibility(eligibility.document,loaded.recording);
@@ -170,8 +170,10 @@ export async function listMarketplaceMaterialCandidates(request:FastifyRequest,i
    const candidates:MaterialCandidate[]=[];
    for(const row of rows.slice(0,input.pageSize)) {
      const resource:MaterialResource=input.kind==='recording'?{kind:'recording',recordingId:row.id}:{kind:'evaluation_report',evaluationId:row.id,parentGrantId:parent!.id};
-     const preview=await previewTx(db,scope,order,{resource,expectedMaterialsRevision:revision},services);
-     const loaded=await loadMarketplaceMaterialResource(db,scope,order,resource);
+     // Candidate pages are advisory metadata. Do not accumulate row locks in display-date order:
+     // retention processes recordings by UUID. Exact preview/confirmation lock and revalidate later.
+     const preview=await previewTx(db,scope,order,{resource,expectedMaterialsRevision:revision},services,false);
+     const loaded=await loadMarketplaceMaterialResource(db,scope,order,resource,{lock:false});
      candidates.push({resource,label:row.label,mediaKind:loaded.recording.has_video?'video':'audio',
        durationSeconds:Number(loaded.recording.duration_us)/1_000_000,createdAt:row.created_at.toISOString(),expiresAt:loaded.resourceExpiresAt.toISOString(),available:preview.available,reason:preview.reason});
    }
