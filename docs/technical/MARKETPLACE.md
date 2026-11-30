@@ -130,7 +130,24 @@ Pagamento aprovado durante a vigência passa o pedido a **aguardando insumos**. 
 
 As condições e valores são imutáveis. O documento comercial tem horizonte máximo de 365 dias a partir da criação do pedido de serviço, limitado pelo horizonte do pedido de ajuda de origem. A exclusão explícita encerra e compensa o que ainda estiver em aberto na AV09, apaga as condições copiadas e conserva valores e eventos financeiros mínimos. A expiração não permite recuperar uma cópia pela fonte ainda existente. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local)
 
-O fluxo positivo desta fase usa `AppOptions.marketplaceCheckoutFixture` fornecida por testes isolados. A disponibilidade normal de compra continua dependente dos gates de AV11, AV12 e AV13. A leitura de materiais exige uma concessão específica, prevista para a AV10.
+O fluxo positivo desta fase usa `AppOptions.marketplaceCheckoutFixture` fornecida por testes isolados. A disponibilidade normal de compra continua dependente dos gates de AV11, AV12 e AV13. A leitura de materiais exige uma concessão específica.
+
+## AV10 — consentimento e leitura de insumos
+
+O cliente de um pedido pago escolhe uma gravação própria e confirma destinatário, finalidade e prazo. A prévia confere formato, duração e disponibilidade até a entrega, mais 48 horas para pedir esclarecimento e 48 horas para a resposta. O servidor mantém a retenção original do arquivo e vincula a concessão ao pedido. Um relatório de IA associado à gravação pode ser acrescentado mediante confirmação separada. Revogar ou substituir a gravação encerra o acesso derivado. Revogar apenas o relatório conserva a concessão da gravação.
+
+| Família HTTP | Operações |
+| --- | --- |
+| `GET /api/marketplace/orders/:id/materials` e `/candidates` | Estado do pedido e candidatos privados para o cliente |
+| `POST /api/marketplace/orders/:id/materials/preview` e `/grants` | Conferência e confirmação explícita com revisão própria e chave |
+| `POST /api/marketplace/orders/:id/materials/:grantId/revoke` | Retira a autorização com revisão e reenvio seguro |
+| `GET/HEAD /api/marketplace/orders/:id/materials/:grantId/media` | Reprodução e faixa da gravação autorizada |
+| `GET /api/marketplace/orders/:id/materials/:grantId/report` e `/export` | Projeção pedagógica do relatório e exportação privada |
+| `GET /api/backoffice/marketplace/orders/:id/materials` | Situação operacional no escopo do operador |
+
+As URLs privadas revalidam a concessão, os participantes e o pedido. Uma leitura aberta tem lease curta, limitada pelo prazo da concessão, do recurso e da conexão. A revogação encerra novos acessos e invalida leitores existentes. O estado operacional indica insumo disponível, ausente ou bloqueado. O serviço permanece aguardando insumos até a fase de entrega correspondente. O relatório consentido contém a projeção pedagógica, separada das informações da conta e do uso do provedor.
+
+O expurgo de qualquer parte apaga concessões e trilhas selecionadas. A exclusão do mentor preserva o arquivo próprio do cliente. No expurgo da gravação, o servidor marca a mídia indisponível e termina leitores temporários antes de remover os bytes. Comprovantes e fatos financeiros seguem a política da AV09. [Gravações](RECORDINGS.md) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local)
 
 ## Invariantes aprovadas para as fases seguintes
 

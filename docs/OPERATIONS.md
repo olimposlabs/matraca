@@ -82,6 +82,8 @@ Para pedido de remoção, use `--org <uuid>` nos dois comandos e acrescente `--s
 
 Os bloqueios entre contas continuam válidos após a retenção periódica das conversas. Cada autor pode desfazer seu bloqueio pela área Pessoas bloqueadas. A remoção explícita de uma das contas elimina os bloqueios do par.
 
+A retenção contabiliza pedidos com concessões, trilha de leitura contratual e leases vencidas. A trilha sensível tem horizonte de 90 dias. Na remoção da conta, o marcador encerra novos acessos, a rotina cancela leitores do escopo e remove concessões e comandos. A retirada de uma gravação marca o recurso antes de esperar encerramento ou expiração da lease, com limite local de seis segundos por espera. A exclusão do mentor deixa o objeto de gravação na conta do cliente. Os comprovantes financeiros seguem a política do pedido.
+
 Se a execução for interrompida, gere uma nova simulação para a mesma seleção. A mídia aposentada fica sem acesso e os objetos que faltam podem ser removidos na retomada. Mantenha cópias locais protegidas e teste a restauração sintética. Um backup anterior pode conter dados já removidos. Restaure-o isoladamente, reaplique as remoções registradas e só então retome acesso. O expurgo da mídia no aplicativo abrange o storage selecionado. Cópias legadas e o tratamento do provedor seguem seu próprio ciclo. [Retenção no provedor](technical/OPENAI.md#uso-custo-e-limitações)
 
 O seed preserva o identificador de uma conta desidentificada, e a inicialização do sandbox segue com as demais contas. Quando a demonstração depende de uma conta removida, o comando de exemplos conserva os registros anteriores.

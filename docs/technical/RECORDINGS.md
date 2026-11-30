@@ -29,6 +29,8 @@ Upload é exclusivo do aluno para si. Listagem, detalhe e download usam o mesmo 
 
 Downloads privados usam `streamPrivateFile`, com faixa única, suporte a busca temporal, `Content-Length`, `Content-Range`, `nosniff`, `no-store` e CSP restritiva. A autorização é refeita a cada pedido, inclusive de faixa. O acesso ao caminho exige sessão no mesmo domínio.
 
+Na AV10, o mentor avulso recebe um caminho por pedido e concessão. O servidor verifica autorização antes de abrir o arquivo ou informar tamanho e faixa, inclusive em HEAD. A abertura usa o arquivo original com lease de cinco segundos, renovada enquanto o pedido, a concessão e a mídia permanecem elegíveis. Revogação e cancelamento interrompem o acesso. A remoção física marca a mídia e espera apenas o encerramento ou o prazo da lease. A gravação conserva o horizonte de 30 dias. [Consentimento humano](MARKETPLACE.md#av10--consentimento-e-leitura-de-insumos)
+
 A rotina local aplica 30 dias à mídia bruta e adia a remoção enquanto houver pedido ativo. Depois de aposentar a mídia no banco, o endpoint encerra a reprodução e a interface preserva o histórico com `mediaAvailable=false`. O objeto é removido em seguida. Se uma execução falhar nesse intervalo, um novo manifesto retoma a remoção. [Retenção local](../OPERATIONS.md#retenção-e-remoção-local)
 
 ## Contrato HTTP
