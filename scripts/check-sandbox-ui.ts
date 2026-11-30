@@ -120,8 +120,13 @@ try {
     const partnerAccount = await data(partnerPage, partner, '/api/auth/session');
     const wallet = await data(directPage, direct, '/api/wallet');
     assert.notEqual(directAccount.user.id, partnerAccount.user.id);
-    await officePage.goto(`${office}/backoffice/billing`);
-    await officePage.getByRole('combobox', { name: 'Organização parceira', exact: true }).selectOption(partnerId);
+    const billingPath = `${office}/backoffice/billing`;
+    await officePage.goto(billingPath);
+    await expect(officePage).toHaveURL(billingPath);
+    await expect(officePage.getByRole('heading', { name: 'Uma conta que faz sentido.', exact: true })).toBeVisible();
+    const organization = officePage.getByRole('combobox', { name: 'Organização parceira', exact: true });
+    await expect(organization.locator(`option[value="${partnerId}"]`)).toHaveCount(1);
+    await organization.selectOption(partnerId);
     await officePage.getByRole('button', { name: 'Faturas', exact: true }).click();
     const total = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(invoice.invoice.totalCents / 100);
     await expect(officePage.getByText(total, { exact: true })).toBeVisible();

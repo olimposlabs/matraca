@@ -80,6 +80,8 @@ Em Node 24, passaram 506 testes em 37 arquivos. Os 29 casos novos cobrem objetiv
 
 O roteiro novo `scripts/check-avulso-journey-ui.ts` passou com as três entradas, rascunho retomado, edição e conflito entre abas, gravação vinculada sem saldo ou curso, relatório removido, portal parceiro, largura móvel e teclado. Build, tipos, lint e CSP também passaram. O comando agregado tem doze roteiros. Business E2E conserva essa suíte e deixa de repeti-la quando a alteração se limita ao registro SPI e à matriz AM. A validação principal segue em toda PR e na main.
 
+Na primeira execução remota `46444246224`, o roteiro do sandbox não encontrou o seletor de organização parceira do faturamento dentro do prazo. O controle ganhou um rótulo acessível explícito. O roteiro passou a confirmar a rota, a montagem do painel e a opção do parceiro antes de selecionar. O ensaio de persistência continua comparando o mesmo pedido, fatura, extrato e mídia antes e depois de reiniciar.
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.
