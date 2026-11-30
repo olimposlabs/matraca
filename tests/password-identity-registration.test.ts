@@ -24,20 +24,23 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
     return { org: target, email: email.trim().toLowerCase(), challengeId, mail: mail!, cookie: responseCookies(response), response };
   }
 
-  it('mantém o modo legado por padrão e desabilita seus endpoints no modo password', async () => {
-    const legacy = await createApp({ databaseUrl: fixture.databaseUrl, storageRoot: fixture.storage.root });
+  it('constrói apenas entrada por senha e retira os comandos de magic link', async () => {
+    const defaultApp = await createApp({ databaseUrl: fixture.databaseUrl, storageRoot: fixture.storage.root });
     try {
-      const response = await legacy.inject({ method: 'POST', url: '/api/auth/request',
+      const response = await defaultApp.inject({ method: 'POST', url: '/api/auth/request',
         headers: passwordHeaders(fixture.org), payload: { email: 'inexistente@example.test' } });
-      expect(response.statusCode).toBe(202);
+      expect(response.statusCode).toBe(404);
+      const login = await defaultApp.inject({method:'POST',url:'/api/auth/login',headers:passwordHeaders(fixture.org),payload:{email:'inexistente@example.test',password:testPassword}});
+      expect(login.statusCode).toBe(401);
       for (const path of ['register', 'request', 'preview', 'consume']) {
         const denied = await post(fixture.org, path, { name: 'Pessoa', email: 'inexistente@example.test', token: 'a'.repeat(43) });
         expect(denied.statusCode).toBe(404);
       }
       const navigation = await fixture.app.inject({ method: 'GET', url: '/api/auth/consume?token=' + 'a'.repeat(43), headers: { host: fixture.org.host } });
-      expect(navigation.statusCode).toBe(404);
+      expect(navigation.statusCode).toBe(303);
+      expect(navigation.headers.location).toBe('/login/confirm');
       expect(navigation.headers['set-cookie']).toBeUndefined();
-    } finally { await legacy.close(); }
+    } finally { await defaultApp.close(); }
   });
 
   it('guarda apenas desafio até comprovar o e-mail e não retorna senha, código ou hash', async () => {
@@ -201,6 +204,21 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
     expect((await fixture.db.query('SELECT password_hash,revision FROM password_credentials WHERE user_id=$1', [existing.userId])).rows[0]).toEqual(before);
     expect((await fixture.db.query('SELECT name,roles FROM users WHERE id=$1', [existing.userId])).rows[0])
       .toEqual({ name: 'Pessoa sintética', roles: ['student'] });
+  });
+
+  it('falha simulada de e-mail no cadastro não distingue conta existente e endereço novo', async () => {
+    const org=await fixture.tenant(), existing=await fixture.seedUser({org,password:testPassword});
+    await fixture.db.query('INSERT INTO operation_policies(org_id,config) VALUES($1,$2)',
+      [org.orgId,{...defaultOperationPolicy,mailMode:'failure'}]);
+    const results=[];
+    for (const email of [existing.email,`${randomUUID()}@example.test`]) {
+      results.push(await post(org,'register/client',{name:'Pessoa sintética',email,password:testPassword}));
+    }
+    expect(results.map(result=>result.statusCode)).toEqual([500,500]);
+    expect(results[0].body).toBe(results[1].body);
+    expect(await fixture.mail(org.orgId)).toHaveLength(0);
+    expect((await fixture.db.query('SELECT id FROM identity_challenges WHERE org_id=$1',[org.orgId])).rowCount).toBe(0);
+    expect((await fixture.db.query('SELECT revision FROM password_credentials WHERE user_id=$1',[existing.userId])).rows[0].revision).toBe(1);
   });
 
   it.each([{ roles: ['operator'] }, { orgId: randomUUID() }, { approved: true }, { password: 'curta' }])(

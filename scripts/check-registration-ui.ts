@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { chromium, expect, type Browser } from '@playwright/test';
 import { createApp } from '../server/app.js';
 import { mailboxRoot } from '../server/auth.js';
+import { passwordLogin, redactIdentitySecrets, syntheticPassword } from './password-ui-fixture.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { courseDocumentSchema, emptyCourse, validatePublication, type CourseDocument } from '../server/course-model.js';
 import { createDatabase } from '../server/db.js';
@@ -65,44 +66,37 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto(base, { waitUntil: 'domcontentloaded' });
   await page.getByRole('link', { name: 'Acessar minha área', exact: true }).click();
-  await page.getByRole('button', { name: 'Criar conta', exact: true }).click();
+  await page.getByRole('link', { name: 'Criar conta de cliente', exact: true }).click();
   await page.getByLabel('Como podemos chamar você?', { exact: true }).fill(identity.name);
   await page.getByLabel('Seu e-mail', { exact: true }).fill(identity.email);
-  const registered = page.waitForResponse(response => response.url().endsWith('/api/auth/register') && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Criar conta e receber link', exact: true }).click();
-  assert.equal((await registered).status(), 202);
-  await expect(page.getByText('SOLICITAÇÃO RECEBIDA', { exact: true })).toBeVisible();
+  await page.getByLabel('Crie sua senha', { exact: true }).fill(syntheticPassword);
+  const registered = page.waitForResponse(response => response.url().endsWith('/api/auth/register/client') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Criar conta de cliente', exact: true }).click();
+  const registration = await registered;
+  assert.equal(registration.status(), 202);
+  const challengeId = (await registration.json()).challengeId as string;
+  await expect(page).toHaveURL(new RegExp(`/verify-email\\?challengeId=${challengeId}$`));
   assert.equal((await db.query('SELECT count(*)::int AS total FROM sessions')).rows[0].total, 0);
+  assert.equal((await db.query("SELECT count(*)::int AS total FROM users WHERE 'student'=ANY(roles)")).rows[0].total, 0);
   const mailbox = join(mailboxRoot(join(temporary, 'objects')), orgId);
-  async function consumeLatestMessage() {
-    const messages = await Promise.all((await readdir(mailbox)).filter(file => file.endsWith('.json')).map(async file => JSON.parse(await readFile(join(mailbox, file), 'utf8')) as { orgId: string; to: string; hostname: string; createdAt: string; link: string }));
-    const mail = messages.filter(item => item.orgId === orgId && item.to === identity.email && item.hostname === '127.0.0.1').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-    assert.ok(mail, 'Mensagem local para o cadastro deve existir.');
-    assert.equal(new URL(mail.link).origin, base);
-    // Never log the one-use link or session cookie.
-    await page.goto(mail.link, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Confirmar entrada', exact: true }).click();
-    await expect(page).toHaveURL(`${base}/app/journey`);
-  }
-  await consumeLatestMessage();
+  const mail = JSON.parse(await readFile(join(mailbox, `${challengeId}.json`), 'utf8')) as { code: string; link?: string };
+  assert.equal(mail.link, undefined);
+  await page.getByLabel('Código de confirmação', { exact: true }).fill(mail.code);
+  await page.getByRole('button', { name: 'Confirmar e-mail', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'E-mail confirmado', exact: true })).toBeVisible();
+  assert.equal((await page.request.get(`${base}/api/auth/session`)).status(), 401);
+  await passwordLogin(page, base, identity.email);
   const session = await (await page.request.get(`${base}/api/auth/session`)).json();
-  const firstRequests = await browser.newContext();
+  const fresh = await browser.newContext();
   try {
-    const earlier = await readdir(mailbox);
-    const issued = await Promise.all(Array.from({ length: 2 }, () => firstRequests.request.post(`${base}/api/auth/request`, {
-      headers: { 'x-matraca-request': '1' }, data: { email: identity.email },
-    })));
-    assert.deepEqual(issued.map(response => response.status()), [202, 202]);
-    const added = (await readdir(mailbox)).filter(file => !earlier.includes(file));
-    assert.equal(added.length, 2);
-    const tabs = await Promise.all(added.map(() => firstRequests.newPage()));
-    await Promise.all(tabs.map(async (tab, index) => {
-      const mail = JSON.parse(await readFile(join(mailbox, added[index]), 'utf8')) as { link: string };
-      await tab.goto(mail.link);
-      await expect(tab.getByRole('button', { name: 'Confirmar entrada', exact: true })).toBeVisible();
-    }));
-    assert.equal((await firstRequests.request.get(`${base}/api/auth/session`)).status(), 401);
-  } finally { await firstRequests.close(); }
+    for (const endpoint of ['request', 'preview', 'consume', 'register']) {
+      const closed = await fresh.request.post(`${base}/api/auth/${endpoint}`, {
+        headers: { 'x-matraca-request': '1' }, data: { email: identity.email },
+      });
+      assert.equal(closed.status(), 404);
+    }
+    assert.equal((await fresh.request.get(`${base}/api/auth/session`)).status(), 401);
+  } finally { await fresh.close(); }
   assert.equal(session.user.email, identity.email); assert.deepEqual(session.user.roles, ['student']); assert.equal(session.org.id, orgId);
   const studentId = session.user.id as string;
   async function balance() { return (await (await page.request.get(`${base}/api/wallet`)).json()).wallet; }
@@ -153,11 +147,7 @@ try {
   // additionally checks persistence and that welcome/acquisition grants do not repeat.
   await page.getByRole('link', { name: 'Minha jornada', exact: true }).click();
   await page.getByRole('button', { name: 'Sair da conta', exact: true }).click();
-  await page.goto(`${base}/login`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Seu e-mail', { exact: true }).fill(identity.email);
-  await page.getByRole('button', { name: 'Receber link de acesso', exact: true }).click();
-  await expect(page.getByText('SOLICITAÇÃO RECEBIDA', { exact: true })).toBeVisible();
-  await consumeLatestMessage();
+  await passwordLogin(page, base, identity.email);
   await expect(page.getByRole('heading', { name: 'Analista de projetos', exact: true })).toBeVisible();
   await expect(page.locator('.journey-course-grid')).toContainText('1 de 1 unidades concluídas');
   assert.deepEqual(await balance(), { balance: 8, reserved: 0, available: 8 });
@@ -176,14 +166,14 @@ try {
     head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     dirtyPaths: execFileSync('git', ['status', '--short'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean),
     browser: 'Chromium', port, schema, sameContextSignupAndPurchase: true,
-    studentCreatedThroughUi: true, magicLinksConsumed: 2, paidOrders: 1,
+    studentCreatedThroughUi: true, codesConfirmed: 1, passwordLogins: 2, legacyLoginRoutesClosed: true, paidOrders: 1,
     courseVersion: 1, completedUnits: 1, initialCredits: 1, acquisitionCredits: 7,
     finalWallet: await balance(), pageErrors,
     screenshots: ['phase14-registration-checkout.png', 'phase14-registration-desktop.png', 'phase14-registration-mobile.png'],
   }, null, 2));
-  process.stdout.write('F14 J01: visitante, cadastro, magic link real, compra na mesma sessão, perfil, matrícula v1, estudo sem concessão duplicada, recarga e novo login persistentes, saldo 8, mobile e zero pageerrors passaram.\n');
+  process.stdout.write('F14 J01: visitante, cadastro por código, login com senha, compra na mesma sessão, perfil, matrícula v1, estudo sem concessão duplicada, recarga e novo login persistentes, saldo 8, mobile e zero pageerrors passaram.\n');
 } catch (error) {
-  const safeError = (error instanceof Error ? error.message : String(error)).replace(/token=[^\s"'&)<]+/gi, 'token=[REDACTED]');
+  const safeError = redactIdentitySecrets(error instanceof Error ? error.message : String(error));
   await mkdir(resolve('.data'), { recursive: true });
   await writeFile(resolve('.data/phase14-registration-results.json'), JSON.stringify({ ok: false, journey: 'J01', recordedAt: new Date().toISOString(), error: safeError }, null, 2));
   process.stderr.write(`F14 J01 falhou: ${safeError}\n`); process.exitCode = 1;

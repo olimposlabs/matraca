@@ -226,11 +226,11 @@ describe('controles operacionais e reconciliação', () => {
     }, payload });
     expect(upload.statusCode, upload.body).toBe(413);
     expect((await db.query('SELECT id FROM recordings WHERE org_id=$1', [student.orgId])).rowCount).toBe(0);
-    expect((await call(student, 'POST', '/api/auth/request', { email: `${student.userId}@example.test` })).statusCode).toBe(202);
-    expect((await db.query('SELECT id FROM auth_tokens WHERE org_id=$1', [student.orgId])).rowCount).toBe(0);
+    expect((await call(student, 'POST', '/api/auth/forgot-password', { email: `${student.userId}@example.test` })).statusCode).toBe(202);
+    expect((await db.query('SELECT id FROM identity_challenges WHERE org_id=$1', [student.orgId])).rowCount).toBe(0);
     expect((await call(operator, 'PUT', `${ops(student)}/policy`, { config: { ...config, mailMode: 'failure' }, expectedRevision: 1 })).statusCode).toBe(200);
-    const known = await call(student, 'POST', '/api/auth/request', { email: `${student.userId}@example.test` });
-    const unknown = await call(student, 'POST', '/api/auth/request', { email: 'unknown@example.test' });
+    const known = await call(student, 'POST', '/api/auth/forgot-password', { email: `${student.userId}@example.test` });
+    const unknown = await call(student, 'POST', '/api/auth/forgot-password', { email: 'unknown@example.test' });
     expect(known.statusCode).toBe(500);
     expect(unknown.body).toBe(known.body);
   });

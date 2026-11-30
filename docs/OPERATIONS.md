@@ -10,7 +10,7 @@ O volume matraca-postgres persiste entre reinícios. Os arquivos da instância n
 
 `npm run db:start`, `npm run db:migrate` e `npm run db:seed` permitem executar as etapas separadamente. O Compose prepara uma nova instância em `127.0.0.1:54339`. `npm run db:start` cria a senha de bootstrap em arquivo privado e concede ao banco escolhido papéis distintos de migração e execução. O processo de inicialização da API recebe a conexão de execução. A CLI de migração é executada separadamente e preserva o registro de checksums. O modo de execução rejeita APP_MODE diferente de local até existir configuração produtiva explícita.
 
-CI executa verificações locais equivalentes, com banco de serviço e sem segredos de nuvem. Não há job de deploy. Disponibilidade de Codex Review e resultado dos checks devem ser verificados por PR.
+CI executa verificações locais equivalentes com banco de serviço. O job business-e2e prepara bancos Docker próprios e executa os dez roteiros de negócio e o roteiro de autenticação por senha em Chromium, sem segredos de nuvem. Não há job de deploy. Disponibilidade de Codex Review e resultado dos checks devem ser verificados por PR.
 
 ## Revisão do Codex no GitHub
 
@@ -35,7 +35,7 @@ O modo dev usa Vite em5173 e API em3001. O Vite permite apenas os diretórios p�
 npm run pilot:sandbox -- start --name revisao --port 5174 --examples
 ```
 
-O sandbox cria um banco com credenciais próprias e uma pasta privada para mídia, mailbox e build. O terminal mostra os endereços, que incluem um identificador do diretório de trabalho para separar sessões entre checkouts. Use o host mostrado para solicitar o link e a pasta do sandbox na consulta.
+O sandbox cria um banco com credenciais próprias e uma pasta privada para mídia, mailbox e build. O terminal mostra os endereços, que incluem um identificador do diretório de trabalho para separar sessões entre checkouts. Use o host mostrado para entrar com senha ou solicitar recuperação, e a pasta do sandbox para consultar códigos/links locais.
 
 ```sh
 STORAGE_ROOT=.data/sandboxes-v2/revisao/objects npm run inbox -- --email ana@exemplo.test

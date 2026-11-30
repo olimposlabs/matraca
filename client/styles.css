@@ -315,6 +315,23 @@ main { flex: 1; }
 .auth-form input { display: block; width: 100%; background: #fffefa; border: 1px solid #d9dcd0; border-radius: 9px; padding: 14px 13px; font-size: 14px; color: var(--color-ink); margin-top: 9px; min-height: 47px; }
 .auth-form input::placeholder { color: #7b8272; font-weight: 400; }
 .auth-form input:disabled { background: #f4f3ec; }
+/* Password identity shares the existing organization-themed authentication shell. */
+.auth-field + .auth-field { margin-top: 20px; }
+.auth-field-hint { display: block; margin-top: 8px; color: var(--color-muted); font-size: 11px; line-height: 1.65; font-weight: 400; }
+.auth-password-input { position: relative; }
+.auth-password-input input { padding-right: 53px; }
+.auth-password-toggle { position: absolute; top: 3px; right: 3px; min-width: 43px; min-height: 43px; display: grid; place-items: center; background: transparent; border: 0; color: var(--color-muted); border-radius: 7px; }
+.auth-links { display: flex; justify-content: space-between; gap: 15px; flex-wrap: wrap; margin-top: 24px; font-size: 12px; line-height: 1.65; }
+.auth-links a { text-decoration: underline; text-underline-offset: 3px; }
+.auth-links a:hover { color: var(--color-primary-hover); }
+.auth-registration-options { border-top: 1px solid var(--color-line); margin-top: 26px; padding-top: 12px; }
+.auth-registration-options > p { color: var(--color-muted); font-size: 12px; text-align: center; margin-bottom: 18px; }
+.auth-code { letter-spacing: .25em; font-variant-numeric: tabular-nums; }
+.auth-success { display: flex; align-items: center; gap: 12px; color: var(--color-success); margin: 25px 0; font-size: 13px; }
+.auth-requested { margin-top: 25px; }
+.auth-requested > .button { margin-top: 24px; }
+.auth-return { margin-top: 25px; }
+.auth-form .auth-username { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; padding: 0; border: 0; pointer-events: none; }
 .auth-full-width { width: 100%; }
 .auth-form > .button { margin-top: 24px; font-size: 13px; }
 .auth-fine-print, .auth-requested > .auth-fine-print { font-size: 11px; text-align: center; line-height: 1.8; color: var(--color-muted); margin: 23px 0 0; }

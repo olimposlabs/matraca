@@ -47,19 +47,25 @@ const priceTable = { mode: 'volume', tiers: [{ from: 1, to: 9, unitPriceCents: 1
 async function session(org: typeof direct, id: string): Promise<Session> {
   const raw = randomBytes(32).toString('base64url');
   const hash = createHash('sha256').update(raw).digest('hex');
-  const intent = randomBytes(32).toString('base64url');
-  const intentHash = createHash('sha256').update(intent).digest('hex');
-  const token = await app.db.query(`
-    INSERT INTO auth_tokens(org_id,user_id,hostname,token_hash,purpose,expires_at,intent_hash)
-    SELECT org_id,id,$3,$4,'login',now()+interval '1 minute',$5
-    FROM users WHERE org_id=$1 AND id=$2 AND status='active' AND archived_at IS NULL
-  `, [org.id, id, org.host, hash, intentHash]);
-  if (!token.rowCount) throw new Error('Persona ativa do seed não encontrada.');
-  const login = await app.inject({ method: 'POST', url: '/api/auth/consume',
-    headers: { host: org.host, cookie: `matraca_login_intent_fixture=${intent}`, 'x-matraca-request': '1' }, payload: { token: raw } });
-  const cookie = login.cookies.find(item => item.name === 'matraca_session');
-  if (!cookie) throw new Error('Não foi possível iniciar a sessão da persona sintética.');
-  const credential = { host: org.host, cookie: `${cookie.name}=${cookie.value}` };
+  const allowed = new Map([
+    [directStudentId, direct.id], [partnerStudentId, partner.id],
+    [operatorId, office.id], [teacherId, partner.id],
+  ]);
+  if (allowed.get(id) !== org.id) throw new Error('A sessão sintética exige uma persona conhecida do seed.');
+  await app.db.transaction(async client => {
+    await client.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1,4))', [org.id]);
+    const live = await client.query(`SELECT u.id FROM orgs o JOIN users u ON u.org_id=o.id
+      JOIN domains d ON d.org_id=o.id
+      WHERE o.id=$1 AND u.id=$2 AND d.hostname=$3 AND o.status='active' AND u.status='active'
+        AND u.archived_at IS NULL AND u.privacy_erasure_started_at IS NULL
+        AND o.privacy_erasure_started_at IS NULL FOR SHARE OF o FOR UPDATE OF u`, [org.id,id,org.host]);
+    if (!live.rowCount) throw new Error('Persona ativa do seed não encontrada.');
+    await client.query(`INSERT INTO sessions(org_id,user_id,hostname,token_hash,expires_at)
+      VALUES($1,$2,$3,$4,clock_timestamp()+interval '15 minutes')`, [org.id,id,org.host,hash]);
+    await client.query(`INSERT INTO audit_events(org_id,actor_user_id,event_type,metadata)
+      VALUES($1,$2,'session_started',$3)`, [org.id,id,{hostname:org.host,synthetic:true}]);
+  });
+  const credential = { host: org.host, cookie: `matraca_session=${raw}` };
   sessions.push(credential);
   return async (method, url, payload, contentType) => {
     const response = await app.inject({

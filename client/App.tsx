@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
 import {
   ArrowDown,
   ArrowRight,
@@ -22,7 +22,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AuthProvider, AuthenticatedArea, LoginPage, LoginConfirmationPage, WorkspaceNavigation, sessionHome, useAuth } from './auth';
+import { AuthProvider, AuthenticatedArea, LoginPage, LoginConfirmationPage, RegistrationPage, VerificationPage, InvitationPage, EmailRequestPage, ResetPasswordPage, ChangePasswordPage, SessionExpiredPage, WorkspaceNavigation, sessionHome, useAuth } from './auth';
 import { apiJson } from './api';
 import { OrganizationsPage, OrganizationSettingsPage, brandDisplayName, organizationTheme } from './organizations';
 
@@ -263,14 +263,32 @@ function AdminEntry() {
 
 function AppShell() {
   const location = useLocation();
-  const { org } = useAuth();
+  const navigate = useNavigate();
+  const { org, expired } = useAuth();
+  const expirationShown = useRef(false);
+
+  useEffect(() => {
+    if (!expired) expirationShown.current = false;
+    else if (!expirationShown.current) {
+      expirationShown.current = true;
+      navigate('/session-expired', { replace: true });
+    }
+  }, [expired, navigate]);
 
   useEffect(() => {
     const titles: Record<string, string> = {
       '/': 'Matraca — Um espaço para a sua voz',
       '/status': 'Status do ambiente — Matraca',
-      '/login': 'Acesso ao piloto — Matraca',
-      '/login/confirm': 'Confirmar entrada — Matraca',
+      '/login': 'Entrar — Matraca',
+      '/register/client': 'Criar conta de cliente — Matraca',
+      '/register/mentor': 'Criar conta de mentor — Matraca',
+      '/verify-email': 'Confirmar e-mail — Matraca',
+      '/activate-invitation': 'Ativar convite — Matraca',
+      '/forgot-password': 'Recuperar acesso — Matraca',
+      '/reset-password': 'Redefinir senha — Matraca',
+      '/account/password': 'Alterar senha — Matraca',
+      '/session-expired': 'Sessão encerrada — Matraca',
+      '/login/confirm': 'Entrar com senha — Matraca',
       '/app': 'Área do aluno — Matraca',
       '/app/journey': 'Minha jornada — Matraca',
       '/app/evolution': 'Minha evolução — Matraca',
@@ -315,6 +333,14 @@ function AppShell() {
             <Route path="/status" element={<StatusPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/login/confirm" element={<LoginConfirmationPage />} />
+            <Route path="/register/client" element={<RegistrationPage key="client" profile="client" />} />
+            <Route path="/register/mentor" element={<RegistrationPage key="mentor" profile="mentor" />} />
+            <Route path="/verify-email" element={<VerificationPage />} />
+            <Route path="/activate-invitation" element={<InvitationPage />} />
+            <Route path="/forgot-password" element={<EmailRequestPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/account/password" element={<ChangePasswordPage />} />
+            <Route path="/session-expired" element={<SessionExpiredPage />} />
             <Route path="/app" element={<MemberEntry />} />
             <Route path="/app/journey" element={<JourneyPage />} />
             <Route path="/app/evolution" element={<EvolutionPage />} />

@@ -194,9 +194,9 @@ export async function createPasswordIdentity(app: FastifyInstance, provider: Pas
       const existingBeforeHash=await snapshot(scope,input.email);
       const encoded=await provider.hash(password);
       if (!await deliveryBudget(request,input.email)) return {challengeId:id} as CodeProof;
-      if (existingBeforeHash) return {challengeId:id,intent};
       await mailTransaction(async(client,written)=>{
         if (!await lockScope(client,scope)) return;
+        if (!await canMail(client,scope) || existingBeforeHash) return;
         await lockEmail(client,scope,input.email);
         if (await subject(client,scope,input.email,true)) return;
         written(await issue(client,scope,{purpose:'registration',recipient:input.email,name:input.name,role,pendingHash:encoded},id,intent));
@@ -208,6 +208,7 @@ export async function createPasswordIdentity(app: FastifyInstance, provider: Pas
       if (!await budget(request,purpose,email) || !await deliveryBudget(request,email)) return {challengeId:id} as CodeProof;
       await mailTransaction(async(client,written)=>{
         if (!await lockScope(client,scope)) return;
+        if (!await canMail(client,scope)) return;
         const user=await subject(client,scope,email,true);
         if (!eligible(scope,user)) return;
         const current=await credential(client,scope.org.id,user.id);
