@@ -470,3 +470,5 @@ RB-09 preserva a classificação HTTP e a telemetria ao receber corpo não JSON.
 RB-11 identifica a origem do relatório e mantém a apreciação humana autorizada quando a retenção remove dependências. A revisão cruzada conferiu a edição textual quando apenas a mídia foi retirada. O roteiro cobriu os rótulos de relatório, remoção parcial, reabertura da apreciação e respostas 401 e 403 da API local. RB-12 exibe o limite de bytes da política e usa margem proporcional na captura. O Chromium confirmou três fragmentos úteis de áudio e vídeo sob limite de 1 MiB, envio de vídeo e rejeição HTTP 413 de um arquivo maior.
 
 Na validação local passaram 635 testes em 46 arquivos, incluindo 20 testes focados do provedor e 21 de mentoria. Lint, tipos, build e os roteiros Chromium de estúdio, avaliações e sandbox passaram com dados sintéticos. Homologação manual permanece reservada ao E2E final.
+
+A fase sincronizou a AV07 em `de9abf548caadb0ba36036610d5302c4d249a8f1` durante a revisão da PR. Na árvore conjunta passaram 710 testes em 51 arquivos, lint, tipos, build, verificação de insumos e os três roteiros Chromium focados.
