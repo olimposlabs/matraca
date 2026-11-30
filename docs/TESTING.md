@@ -16,6 +16,8 @@ Prepare as jornadas com `npm run db:start`, `npx playwright install chromium` e 
 
 ## Estratégia
 
+O programa proposto de jornada avulsa e marketplace possui a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md). Ela define cobertura futura, com todas as jornadas inicialmente não executadas, e complementa as regressões J01–J20 e S01–S08. A homologação manual dessa ampliação também ficará para uma rodada posterior, conforme orientação de 30/11/2026; testes técnicos e E2E automatizados continuam exigidos durante a implementação.
+
 - Conforme orientação do fundador em 16/11/2026, concentre a homologação manual dele em um único E2E final, após a implementação de todo o escopo. Use a matriz J01–J20 como roteiro e registre essa homologação como pendente até sua execução. Continue as verificações técnicas pertinentes às mudanças durante o desenvolvimento, sem solicitar validações manuais intermediárias ao fundador.
 - Inspecione os testes existentes antes de alterar comportamento. Atualize os casos afetados e acrescente regressões para bugs. Escolha o nível que verifica o comportamento observável e simule fronteiras externas quando necessário. Derive os resultados esperados dos contratos e critérios de aceite para manter as asserções independentes da lógica sob teste.
 - Use os comandos definidos pelo projeto. Registre resultados e limitações da validação. Ao introduzir a primeira suíte, documente aqui comandos, pré-requisitos e lacunas conhecidas.

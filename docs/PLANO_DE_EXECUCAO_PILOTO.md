@@ -16,6 +16,8 @@ Fontes de requisitos são o [plano de ensino](PLANO_DE_ENSINO.md), as regras de 
 
 Em 24/11/2026, após o SPI original, o fundador autorizou conectar a OpenAI real no ambiente local. As fronteiras abaixo registram o plano original. A exceção vigente para avaliação está descrita em [Integração OpenAI](technical/OPENAI.md); os demais provedores externos continuam simulados e não há deploy AWS.
 
+Em 30/11/2026, o fundador solicitou priorizar a jornada avulsa, adotar senha com link apenas para recuperação e planejar um marketplace bilateral de três serviços humanos. O [novo plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) detalha essa ampliação. As escolhas e fases do plano original abaixo permanecem como baseline histórica; não comprovam a implementação da ampliação.
+
 ## Fronteira entre aplicação e simulação
 
 | Área | Funcionará no piloto | Fronteira externa simulada |
@@ -83,7 +85,7 @@ O estado corrente das fases está no [registro SPI](EXECUCAO_SPI.md). Cada fase 
 
 Trabalhos independentes poderão ocorrer em paralelo, com contratos e responsabilidade por arquivos definidos. Créditos e autorização terão revisão específica antes de sua integração às telas. A execução manterá um registro curto com fase, passo, resultado dos testes, problemas resolvidos e próximos itens. Retomadas usarão esse registro, sem presumir conclusão pela passagem do tempo.
 
-Comandos previstos são `npm run dev`, `npm run db:migrate`, `npm run db:seed`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e` e `npm run build`. Eles ainda não existem. Serão criados, executados e documentados na fase 01. Reset da demonstração terá escopo local explícito e preservará qualquer estado externo.
+Na elaboração original, foram previstos `npm run dev`, `npm run db:migrate`, `npm run db:seed`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e` e `npm run build`. Esses comandos já existem no manifesto atual; requisitos e uso efetivos estão em [Testes](TESTING.md) e [Operações](OPERATIONS.md). O reset da demonstração tem escopo local explícito e preserva qualquer estado externo.
 
 ## Fase 01 — Fundação e prova técnica
 

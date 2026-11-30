@@ -4,6 +4,16 @@ Execução autorizada em 10 de novembro de 2026. O fundador autorizou desenvolvi
 
 ## Baseline
 
+### Planejamento da jornada avulsa e marketplace · 30/11/2026
+
+O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.
+
+Esta alteração prepara o plano, sem iniciar uma fase AV ou modificar a aplicação. As escolhas adicionais estão identificadas como propostas. A orientação para a execução é aguardar no máximo cinco minutos por resposta útil do Codex Review e usar revisão independente quando ele não responder, mantendo CI e tratamento de achados obrigatórios. Toda homologação manual ficará para uma rodada posterior; os testes técnicos continuam por fase. AWS e deploy permanecem fora do escopo local.
+
+O checkout em Documents estava em `3e41ad9` e apresentou leituras bloqueadas por arquivos descarregados pelo iCloud. Um clone independente da main foi usado para preservar o ambiente original e incorporar à análise a OpenAI real opcional e os controles S01–S08 já integrados. A consulta da franquia não confirmou o reset às 17h informado na solicitação; o planejamento prioriza entregas revisáveis e não depende desse horário.
+
+### Baseline do piloto original
+
 - Repositório remoto olimposlabs/matraca, inicialmente vazio.
 - Branch de integração main.
 - Baseline documental 0b18304, publicada na main.

@@ -2,6 +2,8 @@
 
 ## Decisão vigente
 
+A [proposta de jornada avulsa e marketplace](PLANO_AVULSO_MARKETPLACE.md), preparada em 30/11/2026, descreve futuras fronteiras de credenciais, mentores, contratação e acesso humano. Essas fronteiras ainda não estão implementadas. As decisões aprovadas e os componentes efetivamente introduzidos serão registrados aqui durante as fases AV01–AV17.
+
 O fundador aprovou o plano em 10 de novembro de 2026 e definiu AWS como destino posterior. O desenvolvimento atual é local, sem deploy. A proposta anterior de Cloudflare foi substituída por uma base independente de seu runtime.
 
 | Componente | Implementação local |
