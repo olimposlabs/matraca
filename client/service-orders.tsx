@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type {
   MarketplaceOrder,
@@ -162,7 +162,7 @@ function OrderDetails({
   const booking = value.booking;
   const cancellationNeedsReview = value.cancellationMode === 'operational';
   const cancellationIntent = JSON.stringify([value.id, value.revision, booking?.id, value.cancellationMode]);
-  async function refreshAfterServiceCommand() {
+  const refreshAfterServiceCommand = useCallback(async () => {
     const refreshId = ++refreshSequence.current;
     try {
       const result = await apiJson<{ order: MarketplaceOrder }>(path);
@@ -172,7 +172,7 @@ function OrderDetails({
     } catch (cause) {
       if (refreshId === refreshSequence.current) setError(mentorError(cause));
     }
-  }
+  }, [path]);
   async function simulate() {
     if (busy.current || !value.canSimulate) return;
     refreshSequence.current++;
@@ -303,11 +303,11 @@ function OrderDetails({
       <ServiceMaterials
         order={value}
         orderChanged={
-          value.serviceType === 'human_review' ? () => void refreshAfterServiceCommand() : undefined
+          value.serviceType === 'human_review' ? refreshAfterServiceCommand : undefined
         }
       />
-      <HumanReview order={value} orderChanged={() => void refreshAfterServiceCommand()} />
-      <PrivateLesson order={value} orderChanged={() => void refreshAfterServiceCommand()} />
+      <HumanReview order={value} orderChanged={refreshAfterServiceCommand} />
+      <PrivateLesson order={value} orderChanged={refreshAfterServiceCommand} />
       <ServiceMoney finance={value.finance} />
       {value.documentState === 'available' && value.document ? (
         <OfferDocument document={value.document} availabilityNote="terms" />

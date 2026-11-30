@@ -148,11 +148,34 @@ describe('AV12: encontro particular, presença e entrega', () => {
     const delivered = await f.call(item.mentor, `${item.lessonPath}/summary`, 'POST', publishInput);
     expect(delivered.statusCode, delivered.body).toBe(201);
     expect(delivered.json().lesson).toMatchObject({ status: 'delivered', summary: { ...summary, authorLabel: 'Pessoa profissional' } });
+    const materials = item.orderPath + '/materials';
+    const { id: recordingId } = await f.recording(item.buyer);
+    const materialInput = { resource: { kind: 'recording', recordingId }, expectedMaterialsRevision: 0 };
+    const preview = await f.call(item.buyer, materials + '/preview', 'POST', materialInput);
+    expect(preview.statusCode, preview.body).toBe(200);
+    const { noticeVersion, previewFingerprint } = preview.json();
+    const grant = await f.call(item.buyer, materials + '/grants', 'POST', {
+      ...materialInput, noticeVersion, previewFingerprint, clientKey: randomUUID(), consentConfirmed: true,
+    });
+    expect(grant.statusCode, grant.body).toBe(201);
+    const edit = { ...materialInput, expectedMaterialsRevision: 1 };
+    const prepared = await f.call(item.buyer, materials + '/preview', 'POST', edit);
+    expect(prepared.statusCode, prepared.body).toBe(200);
+    expect(prepared.json()).toMatchObject({ available: true });
     const acceptInput = command(delivered.json().lesson);
     expect((await f.call(item.mentor, `${item.lessonPath}/accept`, 'POST', acceptInput)).statusCode).toBe(403);
     const accepted = await f.call(item.buyer, `${item.lessonPath}/accept`, 'POST', acceptInput);
     expect(accepted.statusCode, accepted.body).toBe(200);
     expect(accepted.json().lesson).toMatchObject({ status: 'completed', canAcceptSummary: false });
+    expect((await f.call(item.buyer, materials)).json()).toMatchObject({
+      canGrant: false, canRevoke: true, grants: [{ available: true, kind: 'recording' }],
+    });
+    expect((await f.call(item.buyer, materials + '/preview', 'POST', edit)).json())
+      .toMatchObject({ available: false, reason: 'order_unavailable', previewFingerprint: null });
+    expect((await f.call(item.buyer, materials + '/grants', 'POST', {
+      ...edit, noticeVersion, previewFingerprint: prepared.json().previewFingerprint,
+      clientKey: randomUUID(), consentConfirmed: true,
+    })).statusCode).toBe(409);
     expect((await f.call(item.buyer, `${item.lessonPath}/accept`, 'POST', acceptInput)).json().replay).toBe(true);
     await expect(f.db.query(`UPDATE marketplace_private_lessons SET summary='Outro texto',revision=revision+1 WHERE order_id=$1`,
       [item.order.id])).rejects.toMatchObject({ code: '23514' });

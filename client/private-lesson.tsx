@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type {
   MarketplaceBookingView,
@@ -20,6 +20,7 @@ import { MentorError, mentorDate, mentorError, mentorFormats } from './mentor-sh
 import { useCommandKey } from './proposal-conversation';
 import { BookingTime, bookingDate, ServiceSlotPicker } from './service-slots';
 
+const lessonRefreshMs = 5000;
 const states: Record<PrivateLessonStatus, string> = {
   awaiting_booking: 'Aguardando a confirmação da reserva',
   scheduled: 'Aula agendada',
@@ -68,7 +69,9 @@ function LessonDetails({
   initial, path, reload, orderChanged,
 }: { initial: PrivateLessonView; path: string; reload: () => void; orderChanged: () => void }) {
   const [lesson, setLesson] = useState(initial);
-  const [venue, setVenue] = useState(initial.venue?.kind === 'online' ? initial.venue.url : initial.venue?.address ?? '');
+  const [venueDraft, setVenueDraft] = useState<{ bookingId: string; text: string } | null>(null);
+  const [destinationVisible, setDestinationVisible] = useState(() => !document.hidden);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [claim, setClaim] = useState<PrivateLessonAttendance | ''>('');
   const [summary, setSummary] = useState('');
   const [nextStep, setNextStep] = useState('');
@@ -77,12 +80,78 @@ function LessonDetails({
   const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
+  const lastLesson = useRef(initial);
+  const refreshRequest = useRef<AbortController | null>(null);
   const key = useCommandKey();
   const booking = lesson.booking;
+  const venue = venueDraft && venueDraft.bookingId === booking?.id ? venueDraft.text
+    : lesson.venue?.kind === 'online' ? lesson.venue.url : lesson.venue?.address ?? '';
+  const destination = destinationVisible ? lesson.venue : null;
+
+  const updateLesson = useCallback((latest: PrivateLessonView) => {
+    const previous = lastLesson.current;
+    lastLesson.current = latest;
+    setLesson(latest);
+    if (latest.booking?.id !== previous.booking?.id || latest.status !== previous.status
+      || latest.operationalCase?.reason !== previous.operationalCase?.reason) orderChanged();
+  }, [orderChanged]);
+  const cancelRefresh = useCallback(() => {
+    refreshRequest.current?.abort();
+    refreshRequest.current = null;
+  }, []);
+  const refresh = useCallback(async (hideDestination = false) => {
+    if (hideDestination) setDestinationVisible(false);
+    if (document.hidden || busy.current || refreshRequest.current) return;
+    const request = new AbortController();
+    refreshRequest.current = request;
+    try {
+      const latest = await apiJson<PrivateLessonView>(path + '/lesson', { signal: request.signal });
+      if (!request.signal.aborted && !document.hidden) {
+        updateLesson(latest);
+        setDestinationVisible(true);
+        setRefreshError(null);
+      }
+    } catch (cause) {
+      if (!request.signal.aborted) {
+        setDestinationVisible(false);
+        setRefreshError(mentorError(cause));
+      }
+    } finally {
+      if (refreshRequest.current === request) refreshRequest.current = null;
+    }
+  }, [path, updateLesson]);
+
+  useEffect(() => {
+    const focus = () => { if (!document.hidden) void refresh(true); };
+    const visibility = () => {
+      if (document.hidden) {
+        cancelRefresh();
+        setDestinationVisible(false);
+      } else void refresh(true);
+    };
+    window.addEventListener('focus', focus);
+    document.addEventListener('visibilitychange', visibility);
+    const poll = window.setInterval(() => void refresh(), lessonRefreshMs);
+    return () => {
+      cancelRefresh();
+      window.clearInterval(poll);
+      window.removeEventListener('focus', focus);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [cancelRefresh, refresh]);
+
+  useEffect(() => {
+    if (lesson.status !== 'scheduled' || !booking) return;
+    const remaining = Date.parse(booking.endsAt) - Date.parse(lesson.serverNow);
+    if (remaining <= 0 || remaining > lessonRefreshMs) return;
+    const timeout = window.setTimeout(() => void refresh(true), remaining);
+    return () => window.clearTimeout(timeout);
+  }, [booking, lesson.serverNow, lesson.status, refresh]);
 
   async function command(action: 'venue' | 'attendance' | 'summary' | 'accept', fields: object, message: string) {
     if (!booking || pending || conflict || busy.current) return;
     busy.current = true;
+    cancelRefresh();
     setPending(true);
     setError(null);
     setNotice('');
@@ -93,15 +162,17 @@ function LessonDetails({
         body: { ...payload, clientKey: key.forPayload({ action, ...payload }) },
       });
       key.acknowledged();
-      setLesson(result.lesson);
+      updateLesson(result.lesson);
+      if (action === 'venue') setVenueDraft(null);
+      setDestinationVisible(!document.hidden);
       setNotice(message);
-      orderChanged();
     } catch (cause) {
       setError(mentorError(cause));
       setConflict(cause instanceof ApiError && cause.status === 409);
     } finally {
       busy.current = false;
       setPending(false);
+      void refresh();
     }
   }
 
@@ -124,6 +195,12 @@ function LessonDetails({
     void command('summary', { summary: summary.trim(), nextStep: nextStep.trim() }, 'Resumo entregue.');
   }
 
+  if (refreshError) return <RequestState error={refreshError} retry={() => void refresh(true)} label="sua aula particular" />;
+
+  function updateVenue(text: string) {
+    if (booking) setVenueDraft({ bookingId: booking.id, text });
+  }
+
   return (
     <>
       <p role="status"><strong>{states[lesson.status]}.</strong></p>
@@ -135,15 +212,15 @@ function LessonDetails({
           <ul>{lesson.objectives.map((objective, index) => <li key={index}>{objective}</li>)}</ul>
         </div>
       )}
-      {lesson.venue?.kind === 'online' && (
-        <a className="button button-secondary" href={lesson.venue.url} target="_blank" rel="noreferrer">
+      {destination?.kind === 'online' && (
+        <a className="button button-secondary" href={destination.url} target="_blank" rel="noreferrer">
           Abrir link privado do encontro
         </a>
       )}
-      {lesson.venue?.kind === 'in_person' && (
+      {destination?.kind === 'in_person' && (
         <div>
           <h3>Local privado do encontro</h3>
-          <p className="mentor-preserve-text">{lesson.venue.address}</p>
+          <p className="mentor-preserve-text">{destination.address}</p>
         </div>
       )}
       {lesson.status === 'scheduled' && !lesson.venue && !lesson.canSetVenue && (
@@ -160,19 +237,19 @@ function LessonDetails({
           do pedido.
         </p>
       )}
-      {lesson.canSetVenue && (
+      {lesson.canSetVenue && destinationVisible && (
         <form className="booking-panel-form" aria-label="Informar dados privados do encontro" onSubmit={saveVenue}>
           <fieldset disabled={pending || conflict}>
             <legend>Dados privados do encontro</legend>
             {lesson.format === 'online' ? (
               <label>
                 Link HTTPS da aula
-                <input type="url" required maxLength={2048} value={venue} onChange={(event) => setVenue(event.target.value)} />
+                <input type="url" required maxLength={2048} value={venue} onChange={(event) => updateVenue(event.target.value)} />
               </label>
             ) : (
               <label>
                 Local da aula
-                <textarea required maxLength={1000} value={venue} onChange={(event) => setVenue(event.target.value)} />
+                <textarea required maxLength={1000} value={venue} onChange={(event) => updateVenue(event.target.value)} />
               </label>
             )}
             <button className="button button-primary" type="submit">Salvar dados do encontro</button>
@@ -180,7 +257,7 @@ function LessonDetails({
         </form>
       )}
       {lesson.status === 'scheduled' && booking && (
-        <BookingResource path={path + '/booking'} viewer={lesson.viewer}
+        <BookingResource key={booking.id} path={path + '/booking'} viewer={lesson.viewer}
           changed={() => { orderChanged(); reload(); }} />
       )}
       {(lesson.attendance.client || lesson.attendance.mentor) && (

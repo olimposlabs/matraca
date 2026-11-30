@@ -38,15 +38,16 @@ const addDays = (time: Date, days: number) => new Date(time.getTime() + days * 8
 /** Paid-service eligibility only: checkout deadlines and pending selection admission no longer apply. */
 export async function materialOrderEligibility(client: PoolClient, scope: MarketplaceParticipantsScope,
   order: MarketplaceOrderRow, services: MarketplaceServiceAvailability, grantedAt?: Date): Promise<{
-    document: PublishedOfferDocument | null; serverNow: Date; reason: MaterialReason | null;
+    document: PublishedOfferDocument | null; serverNow: Date; reason: MaterialReason | null; canIssueGrant: boolean;
   }> {
   const row = (await client.query<{ status: string; document: unknown; content_removed_at: Date | null;
-    server_now: Date; suspended: boolean; blocked: boolean; lesson_paused: boolean }>(
+    server_now: Date; suspended: boolean; blocked: boolean; lesson_paused: boolean; lesson_accepted: boolean }>(
     `SELECT p.status,d.document,d.content_removed_at,clock_timestamp() AS server_now,
       EXISTS(SELECT 1 FROM mentor_profile_events e WHERE e.org_id=$1 AND e.user_id=$3 AND e.action='suspend' AND e.created_at>=$4) AS suspended,
       EXISTS(SELECT 1 FROM marketplace_blocks b WHERE b.org_id=$1 AND (b.active OR b.updated_at>=$4)
         AND ((b.blocker_id,b.blocked_id)=($2,$3) OR (b.blocker_id,b.blocked_id)=($3,$2))) AS blocked,
-      EXISTS(SELECT 1 FROM marketplace_private_lesson_cases c WHERE c.org_id=$1 AND c.order_id=$5) AS lesson_paused
+      EXISTS(SELECT 1 FROM marketplace_private_lesson_cases c WHERE c.org_id=$1 AND c.order_id=$5) AS lesson_paused,
+      EXISTS(SELECT 1 FROM marketplace_private_lessons l WHERE l.org_id=$1 AND l.order_id=$5 AND l.accepted_at IS NOT NULL) AS lesson_accepted
       FROM marketplace_payments p LEFT JOIN marketplace_order_documents d ON(d.org_id,d.order_id)=(p.org_id,p.order_id)
       WHERE p.org_id=$1 AND p.order_id=$5`, [scope.orgId, scope.clientId, scope.mentorId, grantedAt ?? null, order.id])).rows[0];
   const serverNow = row?.server_now ?? (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
@@ -59,7 +60,7 @@ export async function materialOrderEligibility(client: PoolClient, scope: Market
   else if (!scope.mentorApproved || !scope.mentorProfile || row.suspended
     || offerProfileCompatibilityIssues(document, scope.mentorProfile).length) reason = 'mentor_unavailable';
   else if (scope.blocked || row.blocked) reason = 'pair_blocked';
-  return { document, serverNow, reason };
+  return { document, serverNow, reason, canIssueGrant: !reason && !row?.lesson_accepted };
 }
 
 /** Caller has locked order/grants. lock:false is only for an owner's candidate metadata; never byte/report access or consent. */
