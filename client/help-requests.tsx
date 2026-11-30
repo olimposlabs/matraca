@@ -176,7 +176,7 @@ function RequestEditor({ initial, reload }: { initial: OwnRequest; reload: () =>
     [conflict, setConflict] = useState(false),
     [cancel, setCancel] = useState(false);
   const state = request.effectiveStatus,
-    readonly = state === 'cancelled' || state === 'selection_reserved';
+    readonly = state === 'cancelled' || state === 'selection_reserved' || state === 'contracted';
   async function command(action: 'pause' | 'resume' | 'cancel' | 'release-selection') {
     if (pending) return;
     setPending(true);

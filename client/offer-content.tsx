@@ -48,10 +48,10 @@ export function OfferRealm({ children }: { children: ReactNode }) {
     </section>
   );
 }
-export function OfferAvailabilityNote() {
+export function OfferAvailabilityNote({ closed = true }: { closed?: boolean }) {
   return (
     <div className="offer-availability-note">
-      <strong>Contratação ainda indisponível.</strong>
+      {closed && <strong>Contratação ainda indisponível.</strong>}
       <p>
         O preço em reais é do serviço humano. Créditos de avaliação por IA são separados. Disponibilidade e
         capacidade são declarações do mentor, sem reserva de vaga ou agenda.
@@ -78,9 +78,11 @@ function Items({ title, items }: { title: string; items: string[] }) {
 export function OfferDocument({
   document,
   heading = 'h2',
+  availabilityNote = 'closed',
 }: {
   document: PublishedOfferDocument;
   heading?: 'h1' | 'h2' | 'h3';
+  availabilityNote?: 'closed' | 'terms';
 }) {
   const Heading = heading;
   return (
@@ -136,8 +138,8 @@ export function OfferDocument({
             <div>
               <dt>Prazo de entrega</dt>
               <dd>
-                {document.details.deliveryHours} horas corridas após pagamento confirmado e material válido,
-                quando a contratação estiver aberta
+                {document.details.deliveryHours} horas corridas após pagamento confirmado e material válido
+                {availabilityNote === 'closed' ? ', quando a contratação estiver aberta' : ''}
               </dd>
             </div>
             <div>
@@ -175,7 +177,7 @@ export function OfferDocument({
       <Items title="O que não está incluído" items={document.excluded} />
       <Items title="Condições de demonstração" items={document.terms} />
       <p className="avulso-muted">Política: {document.policyVersion}. Condições do piloto local.</p>
-      <OfferAvailabilityNote />
+      <OfferAvailabilityNote closed={availabilityNote === 'closed'} />
     </article>
   );
 }

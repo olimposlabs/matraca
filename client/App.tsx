@@ -65,6 +65,9 @@ const OfferPreviewPage = lazy(() => import('./mentor-offers').then(page => ({ de
 const OfferCatalogPage = lazy(() => import('./offer-catalog').then(page => ({ default: page.OfferCatalogPage })));
 const PublicOfferPage = lazy(() => import('./offer-catalog').then(page => ({ default: page.PublicOfferPage })));
 
+const ServiceCheckoutPage = lazy(() => import('./service-checkout').then(page => ({ default: page.ServiceCheckoutPage })));
+const ServiceOrdersPage = lazy(() => import('./service-orders').then(page => ({ default: page.ServiceOrdersPage })));
+const ServiceOrderPage = lazy(() => import('./service-orders').then(page => ({ default: page.ServiceOrderPage })));
 const BlockedPeoplePage = lazy(() => import('./blocked-people').then(page => ({ default: page.BlockedPeoplePage })));
 const HelpRequestsPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestsPage })));
 const HelpRequestCreatePage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestCreatePage })));
@@ -339,6 +342,10 @@ function AppShell() {
       '/account': 'Minha conta — Matraca',
       '/account/profiles': 'Perfis da conta — Matraca',
       '/mentor': 'Área do mentor — Matraca',
+      '/app/service-checkout': 'Revisar contratação — Matraca',
+      '/app/services': 'Meus serviços — Matraca',
+      '/mentor/services': 'Meus atendimentos — Matraca',
+      '/backoffice/marketplace/orders': 'Pedidos de serviços — Matraca',
       '/app/blocked-people': 'Pessoas bloqueadas — Matraca',
       '/mentor/blocked-people': 'Pessoas bloqueadas — Matraca',
       '/app/requests': 'Meus pedidos de ajuda — Matraca',
@@ -384,7 +391,7 @@ function AppShell() {
       '/admin/billing': 'Faturamento — Matraca',
       '/backoffice/billing': 'Faturamento — Matraca',
     };
-    document.title = titles[location.pathname] ?? (/^\/(app|mentor)\/proposals\//.test(location.pathname) ? 'Proposta privada — Matraca' : /^\/(app|mentor)\/requests\//.test(location.pathname) ? 'Pedido de ajuda — Matraca' : location.pathname.startsWith('/backoffice/marketplace/reports/') ? 'Revisar denúncia — Matraca' : location.pathname.startsWith('/mentor/offers/') ? 'Minha oferta — Matraca' : location.pathname.startsWith('/offers/') ? 'Serviço de mentor — Matraca' : location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
+    document.title = titles[location.pathname] ?? (/^\/(app|mentor)\/services\//.test(location.pathname) || location.pathname.startsWith('/backoffice/marketplace/orders/') ? 'Pedido de serviço — Matraca' : /^\/(app|mentor)\/proposals\//.test(location.pathname) ? 'Proposta privada — Matraca' : /^\/(app|mentor)\/requests\//.test(location.pathname) ? 'Pedido de ajuda — Matraca' : location.pathname.startsWith('/backoffice/marketplace/reports/') ? 'Revisar denúncia — Matraca' : location.pathname.startsWith('/mentor/offers/') ? 'Minha oferta — Matraca' : location.pathname.startsWith('/offers/') ? 'Serviço de mentor — Matraca' : location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
     if (!location.hash) window.scrollTo(0, 0);
   }, [location.pathname, location.hash]);
 
@@ -414,6 +421,13 @@ function AppShell() {
             <Route path="/account" element={<ClientAccountPage />} />
             <Route path="/account/profiles" element={<EnableProfilePage />} />
             <Route path="/mentor" element={<MentorHomePage />} />
+            <Route path="/app/service-checkout" element={<ServiceCheckoutPage />} />
+            <Route path="/app/services" element={<ServiceOrdersPage />} />
+            <Route path="/app/services/:id" element={<ServiceOrderPage />} />
+            <Route path="/mentor/services" element={<ServiceOrdersPage side="mentor" />} />
+            <Route path="/mentor/services/:id" element={<ServiceOrderPage side="mentor" />} />
+            <Route path="/backoffice/marketplace/orders" element={<ServiceOrdersPage side="operator" />} />
+            <Route path="/backoffice/marketplace/orders/:id" element={<ServiceOrderPage side="operator" />} />
             <Route path="/app/blocked-people" element={<BlockedPeoplePage />} />
             <Route path="/mentor/blocked-people" element={<BlockedPeoplePage mentor />} />
             <Route path="/app/requests" element={<HelpRequestsPage />} />
