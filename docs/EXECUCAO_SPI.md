@@ -376,3 +376,13 @@ Base verificada `60cebf70a0ee1ed09fd2db267d4e3a8a5e0a56ef`. A conferência inclu
 O aceite técnico passou no Node 24.22.3 com 378 testes em 27 arquivos, lint, tipos, build, verificação do executor, consulta ao registro npm e varredura dos arquivos versionados. Passaram o teste de cabeçalhos/HMR e os dez roteiros Chromium, com as jornadas J01–J20. Os testes usaram PostgreSQL local, personas e mídia sintéticas e transporte simulado para avaliação. [Run do CI da base integrada](https://github.com/olimposlabs/matraca/actions/runs/45551017517) · [Matriz e roteiro manual](technical/PILOT_ACCEPTANCE.md)
 
 Os merges acionaram apenas CI. O sandbox local de aceite reúne portal direto, parceiro e backoffice com exemplos sintéticos. A homologação do fundador segue pendente em uma rodada única. Os controles da conta do provedor e a captura em dispositivos físicos têm evidências próprias.
+
+## SPI de revisão da base · RB01
+
+O fundador aprovou em 30/11/2026 o [plano de seis fases](PLANO_SPI_REVISAO_BASE.md), integrado pela [PR #44](https://github.com/olimposlabs/matraca/pull/44). Baseline da RB01 `7bb3893e6abbbe219481016b688dd927255fd1c0`, que inclui a AV03, seu fechamento na [PR #43](https://github.com/olimposlabs/matraca/pull/43) e a AV04. A CI do fechamento técnico da AV03 passou. Os ambientes de demonstração seguem independentes da validação.
+
+A fase cobre RB-01 a RB-03. O job de negócio verifica insumos antes de instalar pacotes e o scanner confere os workflows do repositório. A CLI de migração verifica os registros aplicados antes de executar SQL pendente. A jornada de sandbox fixa o provedor simulado nos processos que inicia. Para reversão, reverter as ferramentas e o workflow com arquivos SQL e registros de migração preservados.
+
+Na validação local passaram 508 testes em 37 arquivos, ESLint, tipos, build, FFmpeg e a verificação de insumos. O ensaio de banco passou em migração nova, restauração, rotação e uso do papel restrito. O Chromium verificou J05, J08, J10, J11 e J19 com a execução do sandbox fixada em mock mesmo diante de outro provedor no ambiente do chamador. Uma revisão independente conferiu o diff nesta rodada.
+
+O primeiro Business E2E encontrou uma instabilidade no roteiro do sandbox ao pressionar Tab durante a abertura da página. O roteiro verifica que o link de acessibilidade foi renderizado antes da primeira tecla e abre os demais portais depois da checagem de foco. [Run inicial](https://github.com/olimposlabs/matraca/actions/runs/46450722764)

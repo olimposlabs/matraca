@@ -1,6 +1,6 @@
 import process from 'node:process';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 
@@ -8,14 +8,22 @@ const gitleaks = 'zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb
 const digest = /@sha256:[a-f0-9]{64}$/u;
 
 function pinnedReferences() {
-  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
-  const actions = [...workflow.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gmu)].map(match => match[1]);
+  const workflowDirectory = '.github/workflows';
+  const workflowFiles = readdirSync(workflowDirectory, { withFileTypes: true })
+    .filter(file => file.isFile() && /\.ya?ml$/u.test(file.name))
+    .map(file => join(workflowDirectory, file.name));
+  const workflows = new Map(workflowFiles.map(file => [file, readFileSync(file, 'utf8')]));
+  const actions = [...workflows.values()].flatMap(workflow =>
+    [...workflow.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gmu)].map(match => match[1]));
   if (actions.length === 0 || actions.some(action => !/^[\w-]+\/[\w.-]+@[a-f0-9]{40}$/u.test(action))) {
     throw new Error('Fixe as Actions por SHA completo.');
   }
-  for (const file of ['.github/workflows/ci.yml', 'compose.yaml']) {
-    const images = [...readFileSync(file, 'utf8').matchAll(/^\s*image:\s*(\S+)/gmu)].map(match => match[1]);
-    if (!images.some(image => image.startsWith('postgres:')) || images.some(image => !digest.test(image))) {
+  const compose = 'compose.yaml';
+  const requiresPostgres = new Set([join(workflowDirectory, 'ci.yml'), compose]);
+  for (const [file, content] of [...workflows, [compose, readFileSync(compose, 'utf8')]]) {
+    const images = [...content.matchAll(/^\s*image:\s*(\S+)/gmu)].map(match => match[1]);
+    if ((requiresPostgres.has(file) && !images.some(image => image.startsWith('postgres:')))
+        || images.some(image => !digest.test(image))) {
       throw new Error(`Fixe as imagens de ${file} por digest.`);
     }
   }
