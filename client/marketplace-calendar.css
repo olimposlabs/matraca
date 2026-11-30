@@ -1,0 +1,145 @@
+.booking-calendar-editor,
+.booking-config,
+.booking-calendar-day,
+.booking-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.booking-config,
+.booking-picker {
+  min-inline-size: 0;
+}
+
+.booking-config legend,
+.booking-picker legend {
+  padding: 0 7px;
+  font-weight: 700;
+}
+
+.booking-config-fields,
+.booking-calendar-window,
+.booking-date-search,
+.booking-slot-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.booking-calendar-editor label,
+.booking-picker label,
+.booking-panel label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.booking-calendar-editor input:not([type="checkbox"]),
+.booking-picker input:not([type="radio"]),
+.booking-picker select,
+.booking-panel input:not([type="radio"]):not([type="checkbox"]),
+.booking-panel textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  font: inherit;
+  background: #fff;
+}
+
+.booking-calendar-day + .booking-calendar-day,
+.booking-calendar-exception + .booking-calendar-exception {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line);
+}
+
+.booking-calendar-exception {
+  display: grid;
+  gap: 10px;
+}
+
+.booking-calendar-day .button,
+.booking-calendar-exception .button {
+  justify-self: start;
+}
+
+.booking-calendar-editor .booking-choice,
+.booking-picker .booking-slot-option,
+.booking-panel .booking-choice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.booking-picker {
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  margin: 20px 0;
+}
+
+.booking-slot-option {
+  padding: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: #fff;
+}
+
+.booking-slot-option:has(:checked) {
+  border-color: currentColor;
+  outline: 1px solid currentColor;
+}
+
+.booking-slot-option input {
+  flex-shrink: 0;
+}
+
+.booking-panel {
+  margin: 24px 0;
+}
+
+.booking-panel-form {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+}
+
+.booking-panel-form fieldset {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+
+.booking-panel-form legend {
+  margin-bottom: 10px;
+  font-weight: 700;
+}
+
+.booking-panel textarea {
+  resize: vertical;
+}
+
+.booking-panel time,
+.booking-panel a,
+.booking-slot-option span {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 650px) {
+  .booking-config-fields,
+  .booking-calendar-window,
+  .booking-date-search,
+  .booking-slot-list {
+    grid-template-columns: 1fr;
+  }
+}

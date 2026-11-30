@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import type { MarketplaceSlot, MarketplaceSlotsView } from '../server/marketplace-calendar-contract';
 import type { CheckoutPreview, CheckoutSource, MarketplaceOrder } from '../server/marketplace-order-contract';
 import { ApiError, apiJson } from './api';
 import { ClientArea, RequestState } from './avulso-journey';
@@ -8,6 +9,7 @@ import { MentorError, mentorDate, mentorError } from './mentor-shared';
 import { OfferDocument } from './offer-content';
 import { useCommandKey } from './proposal-conversation';
 import { checkoutSourceFromQuery, ServiceMoney, ServiceSimulationNotice } from './service-shared';
+import { BookingTime, ServiceSlotPicker } from './service-slots';
 
 const path = '/api/marketplace/me/orders';
 export function ServiceCheckoutPage() {
@@ -30,8 +32,12 @@ export function ServiceCheckoutPage() {
   );
 }
 function Checkout({ source }: { source: CheckoutSource }) {
-  const [preview, setPreview] = useState<CheckoutPreview | null>(null),
-    [error, setError] = useState<string | null>(null);
+  const [conditions, setConditions] = useState<CheckoutPreview | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
+  const [slot, setSlot] = useState<MarketplaceSlot | null>(null);
+  const [slotPreview, setSlotPreview] = useState<CheckoutPreview | null>(null);
+  const [slotError, setSlotError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0),
     [pending, setPending] = useState(false),
     [conflict, setConflict] = useState(false);
@@ -40,28 +46,61 @@ function Checkout({ source }: { source: CheckoutSource }) {
     navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null),
     busy = useRef(false);
+  const needsSlot = conditions?.document.serviceType === 'private_lesson';
+  const hasMatchingSlot = !!slot && slotPreview?.bookingSlot?.startsAt === slot.startsAt;
+  const preview = needsSlot ? (hasMatchingSlot ? slotPreview : null) : conditions;
+  const loadSlots = useCallback((search: { from?: string; days: number }, signal: AbortSignal) =>
+    apiJson<MarketplaceSlotsView>(path + '/slots', { method: 'POST', body: { source, ...search }, signal }), [source]);
+
   useEffect(() => {
     const controller = new AbortController();
-    setPreview(null);
-    setError(null);
-    setConfirmed(null);
-    setConflict(false);
+    setConditions(null);
+    setReadError(null);
     void apiJson<CheckoutPreview>(`${path}/preview`, {
       method: 'POST',
       body: { source },
       signal: controller.signal,
     })
       .then((value) => {
-        if (!controller.signal.aborted) setPreview(value);
+        if (!controller.signal.aborted) setConditions(value);
       })
       .catch((cause) => {
-        if (!controller.signal.aborted) setError(mentorError(cause));
+        if (!controller.signal.aborted) setReadError(mentorError(cause));
       });
     return () => controller.abort();
   }, [source, refresh]);
+
   useEffect(() => {
-    if (preview) heading.current?.focus();
-  }, [preview]);
+    if (!slot) return;
+    const controller = new AbortController();
+    void apiJson<CheckoutPreview>(path + '/preview', {
+      method: 'POST', body: { source, startsAt: slot.startsAt }, signal: controller.signal,
+    }).then((value) => {
+      if (!controller.signal.aborted) setSlotPreview(value);
+    }).catch((cause) => {
+      if (!controller.signal.aborted) setSlotError(mentorError(cause));
+    });
+    return () => controller.abort();
+  }, [source, slot]);
+
+  useEffect(() => {
+    if (conditions) heading.current?.focus();
+  }, [conditions]);
+
+  function selectSlot(next: MarketplaceSlot | null) {
+    setSlot(next);
+    setSlotPreview(null);
+    setSlotError(null);
+    setError(null);
+    setConflict(false);
+    setConfirmed(null);
+  }
+
+  function refreshConditions() {
+    selectSlot(null);
+    setRefresh((value) => value + 1);
+  }
+
   async function confirm() {
     if (!preview || confirmed !== preview.previewFingerprint || busy.current) return;
     busy.current = true;
@@ -72,6 +111,7 @@ function Checkout({ source }: { source: CheckoutSource }) {
       source: preview.source,
       previewFingerprint: preview.previewFingerprint,
       termsConfirmed: true,
+      ...(preview.bookingSlot ? { startsAt: preview.bookingSlot.startsAt } : {}),
     };
     try {
       const result = await apiJson<{ order: MarketplaceOrder; replay: boolean }>(path, {
@@ -100,14 +140,14 @@ function Checkout({ source }: { source: CheckoutSource }) {
         Confira a contratação do serviço
       </h1>
       <ServiceSimulationNotice />
-      {!preview ? (
+      {!conditions ? (
         <>
           <RequestState
-            error={error}
-            retry={() => setRefresh((value) => value + 1)}
+            error={readError}
+            retry={refreshConditions}
             label="as condições de contratação"
           />
-          {error && (
+          {readError && /gravação/u.test(readError) && (
             <Link className="button button-secondary" to="/app/recordings">
               Preparar uma gravação
             </Link>
@@ -116,9 +156,9 @@ function Checkout({ source }: { source: CheckoutSource }) {
       ) : (
         <>
           <p>
-            Mentor: <strong>{preview.mentorLabel}</strong>.
+            Mentor: <strong>{conditions.mentorLabel}</strong>.
           </p>
-          {preview.document.serviceType === 'human_review' && (
+          {conditions.document.serviceType === 'human_review' && (
             <section className="request-notice">
               <h2>Prepare a fala que deseja avaliar</h2>
               <p>
@@ -129,13 +169,25 @@ function Checkout({ source }: { source: CheckoutSource }) {
               <Link to="/app/recordings">Preparar uma gravação</Link>
             </section>
           )}
-          <OfferDocument document={preview.document} availabilityNote="terms" />
-          <ServiceMoney finance={preview.finance} />
+          <OfferDocument document={(preview ?? conditions).document} availabilityNote="terms" />
+          <ServiceMoney finance={(preview ?? conditions).finance} />
+          {needsSlot && (
+            <>
+              <ServiceSlotPicker load={loadSlots} selected={slot} onSelect={selectSlot} disabled={pending} />
+              <MentorError error={slotError} />
+              {slot && !preview && !slotError && <p role="status">Conferindo o horário selecionado…</p>}
+              {preview?.bookingSlot && (
+                <p className="request-notice">Horário a confirmar <BookingTime slot={preview.bookingSlot} />.</p>
+              )}
+            </>
+          )}
           <p className="request-notice">
-            {preview.checkoutExpiresAt
-              ? `Esta escolha pode ser confirmada até ${mentorDate(preview.checkoutExpiresAt)} (horário de São Paulo).`
+            {conditions.checkoutExpiresAt
+              ? `Esta escolha pode ser confirmada até ${mentorDate(conditions.checkoutExpiresAt)} (horário de São Paulo).`
               : 'Ao criar o pedido, você terá até 15 minutos para concluir o pagamento simulado.'}{' '}
-            O prazo não reserva agenda nem libera materiais.
+            {needsSlot
+              ? 'O pedido criado mantém o horário temporariamente. O pagamento simulado confirma o encontro.'
+              : 'O prazo não reserva agenda nem libera materiais.'}
           </p>
           <form
             className="service-confirmation"
@@ -147,9 +199,9 @@ function Checkout({ source }: { source: CheckoutSource }) {
             <label>
               <input
                 type="checkbox"
-                checked={confirmed === preview.previewFingerprint}
-                disabled={pending || conflict}
-                onChange={(event) => setConfirmed(event.target.checked ? preview.previewFingerprint : null)}
+                checked={!!preview && confirmed === preview.previewFingerprint}
+                disabled={!preview || pending || conflict}
+                onChange={(event) => setConfirmed(event.target.checked ? preview?.previewFingerprint ?? null : null)}
               />{' '}
               Conferi o mentor, o escopo, o valor e as condições desta versão
             </label>
@@ -163,7 +215,7 @@ function Checkout({ source }: { source: CheckoutSource }) {
             <div className="avulso-actions">
               <button
                 className="button button-primary"
-                disabled={pending || conflict || confirmed !== preview.previewFingerprint}
+                disabled={!preview || pending || conflict || confirmed !== preview.previewFingerprint}
               >
                 Criar pedido simulado
               </button>
@@ -171,7 +223,7 @@ function Checkout({ source }: { source: CheckoutSource }) {
                 className="button button-secondary"
                 type="button"
                 disabled={pending}
-                onClick={() => setRefresh((value) => value + 1)}
+                onClick={refreshConditions}
               >
                 Atualizar condições e conferir novamente
               </button>

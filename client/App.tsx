@@ -50,6 +50,7 @@ const PracticeRoutinePage = lazy(() => import('./practice-routine').then(page =>
 const PracticeModelsPage = lazy(() => import('./practice-routine').then(page => ({ default: page.PracticeModelsPage })));
 const WeeklyReviewPage = lazy(() => import('./practice-routine').then(page => ({ default: page.WeeklyReviewPage })));
 const MentorHomePage = lazy(() => import('./mentor-workspace').then(page => ({ default: page.MentorHomePage })));
+const MentorCalendarPage = lazy(() => import('./mentor-calendar').then(page => ({ default: page.MentorCalendarPage })));
 const MentorProfilePage = lazy(() => import('./mentor-workspace').then(page => ({ default: page.MentorProfilePage })));
 const MentorAccountPage = lazy(() => import('./mentor-workspace').then(page => ({ default: page.MentorAccountPage })));
 const EnableProfilePage = lazy(() => import('./mentor-workspace').then(page => ({ default: page.EnableProfilePage })));
@@ -342,6 +343,7 @@ function AppShell() {
       '/account': 'Minha conta — Matraca',
       '/account/profiles': 'Perfis da conta — Matraca',
       '/mentor': 'Área do mentor — Matraca',
+      '/mentor/calendar': 'Disponibilidade do mentor — Matraca',
       '/app/service-checkout': 'Revisar contratação — Matraca',
       '/app/services': 'Meus serviços — Matraca',
       '/mentor/services': 'Meus atendimentos — Matraca',
@@ -421,6 +423,7 @@ function AppShell() {
             <Route path="/account" element={<ClientAccountPage />} />
             <Route path="/account/profiles" element={<EnableProfilePage />} />
             <Route path="/mentor" element={<MentorHomePage />} />
+            <Route path="/mentor/calendar" element={<MentorCalendarPage />} />
             <Route path="/app/service-checkout" element={<ServiceCheckoutPage />} />
             <Route path="/app/services" element={<ServiceOrdersPage />} />
             <Route path="/app/services/:id" element={<ServiceOrderPage />} />
