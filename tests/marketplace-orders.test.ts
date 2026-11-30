@@ -94,11 +94,18 @@ describe('AV09 order source and immutable checkout',()=>{
    expect(source.offer_id).toBe(offer.id);expect(source.gross_cents).toBe(10000);
  });
 });
-it('normal app construction keeps all contracting gates closed',async()=>{
+it('normal app construction opens human review with media and keeps later services closed',async()=>{
  const f=await createMarketplaceOrderFixture(false);
  try {
    const {customer,mentor}=await f.setup(),offer=await f.offer(mentor);
-   expect((await f.call(customer,`${ownOrders}/preview`,'POST',{source:{kind:'offer',offerId:offer.id,offerVersion:1}})).statusCode).toBe(403);
+   const preview=(offerId:string)=>f.call(customer,`${ownOrders}/preview`,'POST',{source:{kind:'offer',offerId,offerVersion:1}});
+   expect((await preview(offer.id)).statusCode).toBe(409);
+   await f.recording(customer);
+   expect((await preview(offer.id)).statusCode).toBe(200);
+   for (const service of ['private_lesson','development_mentoring'] as const) {
+     const closed=await f.offer(mentor,service);
+     expect((await preview(closed.id)).statusCode).toBe(403);
+   }
    expect((await f.db.query('SELECT 1 FROM marketplace_orders')).rowCount).toBe(0);
  }finally{await f.close();}
 });

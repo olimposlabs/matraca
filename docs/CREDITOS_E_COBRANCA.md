@@ -64,6 +64,8 @@ As ofertas de aula particular, avaliação humana e mentoria com plano apresenta
 
 A AV09 congela bruto, comissão, líquido do mentor e versão da política no pedido. A comissão de demonstração é de 1.000 pontos-base. O servidor calcula o resultado inteiro, arredondando meio centavo para cima, e calcula o líquido subtraindo a comissão do bruto. Em um pedido simulado de R$ 100,00, a comissão é R$ 10,00 e o líquido é R$ 90,00. Estorno integral grava os mesmos valores com sinal oposto e referência à captura. A disponibilidade de contratação acompanha a entrega de cada serviço. [Checkout simulado](technical/MARKETPLACE.md#av09--pedidos-e-checkout-simulado)
 
+A avaliação humana usa pagamento simulado separado da carteira de IA. Em trabalho iniciado, o cancelamento solicitado pelo cliente ou pela operação encaminha o pedido para decisão operacional e conserva os movimentos. O cancelamento voluntário pelo mentor e o cancelamento anterior ao início usam estorno integral simulado. [Avaliação humana](technical/MARKETPLACE.md#av11--avaliação-humana-avulsa)
+
 ## Créditos extras no white label
 
 O administrador da organização poderá conceder ou adquirir créditos adicionais para alunos específicos. A organização definirá se cada escola também poderá realizar essas operações de forma independente ou se a atribuição ficará centralizada no administrador.

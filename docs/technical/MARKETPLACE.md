@@ -36,13 +36,13 @@ Resposta:
 }
 ```
 
-`client` deriva do papel `student` corrente; `mentor` deriva do papel `mentor` corrente. `mentorApproved` exige papel e candidatura aprovada. Sem papel, uma candidatura antiga não aparece nem concede capacidade. A aprovação permite a publicação do perfil profissional. Na AV07, `publishOffers` exige o perfil profissional aprovado e válido, com tipo de serviço declarado. O rascunho profissional em edição não concede essa capacidade. Na AV08, `submitProposals` usa a mesma fronteira de elegibilidade profissional. Cada comando revalida também o pedido, a contraparte e o bloqueio. Contratação e acesso a materiais de clientes seguem fechados.
+`client` deriva do papel `student` corrente; `mentor` deriva do papel `mentor` corrente. `mentorApproved` exige papel e candidatura aprovada. Sem papel, uma candidatura antiga não aparece nem concede capacidade. A aprovação permite a publicação do perfil profissional. Na AV07, `publishOffers` exige o perfil profissional aprovado e válido, com tipo de serviço declarado. O rascunho profissional em edição não concede essa capacidade. Na AV08, `submitProposals` usa a mesma fronteira de elegibilidade profissional. Cada comando revalida também o pedido, a contraparte e o bloqueio. `contractServices` indica se o cliente tem algum serviço disponível para contratar. A leitura de materiais é decidida por pedido e concessão.
 
 ### Disponibilidade dos serviços
 
 `MARKETPLACE_SERVICES` é imutável e definido no servidor. Não lê flags de `org.settings`, perfil, query ou corpo de requisição. `assertMarketplaceServiceAvailable(service)` rejeita tipos desconhecidos e qualquer serviço desligado com `403`. Comandos futuros devem usar esse guard além de sessão, papel, contrato e consentimento.
 
-A avaliação humana só será habilitada com AV11; aula, com AV12; mentoria com plano, com AV13. A aprovação comercial de uma oferta não pode antecipar esse gate técnico. Cada habilitação deve modificar o contrato, acrescentar seus testes e registrar evidências da fase correspondente.
+A AV11 habilita avaliação humana. Os gates de aula e mentoria com plano pertencem a AV12 e AV13. Cada habilitação atualiza o contrato, os testes e o registro de execução. A aprovação comercial de uma oferta respeita a disponibilidade do serviço no servidor.
 
 ## AV06 — perfil profissional e aprovação
 
@@ -88,7 +88,7 @@ Uma publicação guarda o documento comercial em `mentor_offer_versions` e move 
 
 O catálogo filtra por serviço, termo, especialidade, idioma, formato, mentor, faixa de preço, data declarada ou prazo de avaliação humana. A busca textual é literal e as páginas têm tamanho limitado, ordenadas por publicação recente ou preço com desempate por ID. A data declarada não cria horário ou reserva. Respostas públicas entregam o documento comercial e a identidade profissional projetada, sem rascunhos, outra versão ou dados privados.
 
-Publicação de oferta e envio de proposta têm autorizações próprias. O catálogo informa `canContract` conforme a disponibilidade do serviço no servidor. A aplicação normal retorna `false` para os três serviços na AV09. A remoção explícita da conta apaga ofertas e versões nesta etapa, após desvincular os documentos de pedido. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local).
+Publicação de oferta e envio de proposta têm autorizações próprias. O catálogo informa `canContract` conforme a disponibilidade do serviço no servidor. A remoção explícita da conta apaga ofertas e versões após desvincular os documentos de pedido. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local)
 
 ## AV08 — pedidos, propostas e conversa
 
@@ -130,7 +130,7 @@ Pagamento aprovado durante a vigência passa o pedido a **aguardando insumos**. 
 
 As condições e valores são imutáveis. O documento comercial tem horizonte máximo de 365 dias a partir da criação do pedido de serviço, limitado pelo horizonte do pedido de ajuda de origem. A exclusão explícita encerra e compensa o que ainda estiver em aberto na AV09, apaga as condições copiadas e conserva valores e eventos financeiros mínimos. A expiração não permite recuperar uma cópia pela fonte ainda existente. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local)
 
-O fluxo positivo desta fase usa `AppOptions.marketplaceCheckoutFixture` fornecida por testes isolados. A disponibilidade normal de compra continua dependente dos gates de AV11, AV12 e AV13. A leitura de materiais exige uma concessão específica.
+As regressões da AV09 usam `AppOptions.marketplaceCheckoutFixture` fornecida por testes isolados. A contratação normal de avaliação humana aplica os pré-requisitos da AV11. A leitura de materiais exige uma concessão específica.
 
 ## AV10 — consentimento e leitura de insumos
 
@@ -145,7 +145,7 @@ O cliente de um pedido pago escolhe uma gravação própria e confirma destinat�
 | `GET /api/marketplace/orders/:id/materials/:grantId/report` e `/export` | Projeção pedagógica do relatório e exportação privada |
 | `GET /api/backoffice/marketplace/orders/:id/materials` | Situação operacional no escopo do operador |
 
-As URLs privadas revalidam a concessão, os participantes e o pedido. Uma leitura aberta tem lease curta, limitada pelo prazo da concessão, do recurso e da conexão. A revogação encerra novos acessos e invalida leitores existentes. O estado operacional indica insumo disponível, ausente ou bloqueado. O serviço permanece aguardando insumos até a fase de entrega correspondente. O relatório consentido contém a projeção pedagógica, separada das informações da conta e do uso do provedor.
+As URLs privadas revalidam a concessão, os participantes e o pedido. Uma leitura aberta tem lease curta, limitada pelo prazo da concessão, do recurso e da conexão. A revogação encerra novos acessos e invalida leitores existentes. O estado operacional indica insumo disponível, ausente ou bloqueado. O relatório consentido contém a projeção pedagógica, separada das informações da conta e do uso do provedor.
 
 O expurgo de qualquer parte apaga concessões e trilhas selecionadas. A exclusão do mentor preserva o arquivo próprio do cliente. No expurgo da gravação, o servidor marca a mídia indisponível e termina leitores temporários antes de remover os bytes. Comprovantes e fatos financeiros seguem a política da AV09. [Gravações](RECORDINGS.md) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local)
 
@@ -156,6 +156,14 @@ Prévia, confirmação e pagamento de avaliação humana verificam a disponibili
 O prazo parte da autorização válida da gravação. O mentor contratado inicia o trabalho com a gravação concedida, registra critérios e trechos no rascunho privado e publica uma devolutiva com prioridades de prática. Critérios visuais em áudio ficam sem nota. A devolutiva admite um pedido de esclarecimento em 48 horas e uma resposta em até 48 horas. O ajuste gera uma versão nova. O cliente pode consultar as versões e fazer outra prática vinculada à gravação de origem. A avaliação humana não gera avaliação de IA nem consumo de carteira.
 
 O cancelamento anterior ao início e o cancelamento voluntário pelo mentor mantêm a reversão integral simulada. Após início, cancelamento solicitado pelo cliente ou pela operação, revogação de mídia usada em trabalho em andamento ou perda do insumo interrompem esse trabalho e registram a situação para tratamento operacional. Entregas anteriores permanecem consultáveis dentro do escopo e prazo autorizados. O backoffice vê a situação operacional pelo pedido e conserva o comprovante mínimo. O conteúdo da avaliação permanece com os participantes.
+
+| Endpoint sob `/api/marketplace/orders/:id/human-review` | Operação |
+| --- | --- |
+| `GET` no caminho base, `GET /versions/:version` | Estado e versões entregues para os participantes elegíveis |
+| `POST /start`, `PUT /draft`, `POST /submit` | Início com concessão explícita, edição do mentor e entrega versionada |
+| `POST /clarification`, `POST /accept` | Solicitação de ajuste ou aceite pelo cliente do pedido |
+
+Os comandos exigem revisão esperada e chave idempotente. A outbox local registra entrega, esclarecimento e aceite. O transporte externo de notificações e o tratamento financeiro de casos parciais ficam para as fases de operação.
 
 ## Invariantes aprovadas para as fases seguintes
 

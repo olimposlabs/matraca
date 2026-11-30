@@ -12,7 +12,7 @@ export type MarketplaceServiceAvailability = Readonly<Record<MarketplaceService,
 // Neither organization settings, user profiles nor request parameters override it.
 export const MARKETPLACE_SERVICES = Object.freeze({
   private_lesson: false,
-  human_review: false,
+  human_review: true,
   development_mentoring: false,
 } as const);
 
