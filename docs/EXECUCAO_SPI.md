@@ -14,7 +14,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | --- | --- | --- |
 | AV01 | Concluída tecnicamente | PR #38, merge `8e243cc`; fechamento PR #39, merge `6075d1d`; CI e revisões verdes, 412 testes e 65 regressões pós-merge |
 | AV02 | Concluída tecnicamente | PR #40, merge `48cd5ac`; fechamento PR #41, merge `7e274f1`; CI/revisões verdes e 84 regressões pós-merge |
-| AV03 | Validação técnica | Base `7e274f1`; telas, migração e corte completo do magic link |
+| AV03 | Concluída tecnicamente | PR #42, merge `62a1e74`; 477 testes e onze roteiros Chromium no Linux, revisão e smoke pós-merge |
 | AV04–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -60,6 +60,10 @@ Branch `codex/av03-password-cutover`, base `7e274f19f3a2710a5fc3c501b00c2e0d0b5a
 Aceite: entrada normal somente por senha, código não autentica, link só redefine senha, rotas antigas não concedem acesso, contas/compra/mídia/saldo preservados. Validação prevista: suíte HTTP/banco e Chromium de autenticação, dez roteiros existentes, tipos/lint/build e CI com fluxo de negócio. Riscos: acesso antigo residual, sessão pré-corte ainda ativa, URL de reset vazando segredo e perda de acesso administrativo. Rollback mantém senha ou restringe entrada; não reabilita magic links. Homologação manual fica posterior; sem deploy.
 
 Em Node 24, passaram 477 testes em 35 arquivos, os dez roteiros preexistentes e o novo roteiro de autenticação em Chromium. O roteiro novo confirmou cadastro de cliente e mentor, reentrada após revogação, troca, recuperação, convite, isolamento de três portais e conta dupla. Passaram também lint, tipos, build, CSP, migração 001–022, runtime restrito, restauração e rotação de credenciais em banco descartável. A suíte agregada passa a incluir o roteiro novo. O job `business-e2e` prepara a resolução dos portais sintéticos no runner Linux.
+
+A [PR #42](https://github.com/olimposlabs/matraca/pull/42) foi integrada em `62a1e746badb80bd4144d19ba512effa200fa0c4`. A árvore do merge é igual à do head `2ca89be561dd6b96c8196d39ef94ffe31fd2566c`, aprovado pela [CI `46437206631`](https://github.com/olimposlabs/matraca/actions/runs/46437206631) com 477 testes e onze roteiros Chromium. A [revisão Codex](https://github.com/olimposlabs/matraca/pull/42#issuecomment-7281127475) respondeu antes de cinco minutos e encerrou sem achados no mesmo head. A revisão independente confirmou a correção da integração do roteiro no comando agregado e a configuração dos portais no Linux. A CI da main foi iniciada como [run `46438537126`](https://github.com/olimposlabs/matraca/actions/runs/46438537126). O repositório dispara somente CI. Produção, entrega real de e-mail e homologação manual seguem sem validação nesta fase.
+
+Após o merge, passaram 87 testes em sete arquivos de identidade, cadastro, recuperação, concorrência, upgrade, expurgo e inbox. `npm exec -- tsx scripts/check-password-auth-ui.ts` confirmou novamente as jornadas de senha nos três portais em Chromium. A homologação manual permanece posterior e o avanço depende do fechamento técnico deste registro.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
