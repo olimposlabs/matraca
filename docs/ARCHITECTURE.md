@@ -2,7 +2,7 @@
 
 ## Decisão vigente
 
-O [plano de jornada avulsa e marketplace](PLANO_AVULSO_MARKETPLACE.md) foi aprovado em 30/11/2026 para execução local de AV01–AV17. AV01 acrescenta a fundação de capacidades; AV02 prepara credenciais por senha no backend inativo. O corte da interface, perfis, contratação e acesso humano continuam nas fases seguintes. Estado dos gates e evidências estão no [registro SPI](EXECUCAO_SPI.md).
+O [plano de jornada avulsa e marketplace](PLANO_AVULSO_MARKETPLACE.md) foi aprovado em 30/11/2026 para execução local de AV01–AV17. AV01 acrescenta a fundação de capacidades; AV02 acrescenta credenciais por senha e AV03 fixa esse fluxo nos três realms, com telas e migração de acesso. Perfis profissionais, contratação e acesso humano continuam nas fases seguintes. Estado dos gates e evidências estão no [registro SPI](EXECUCAO_SPI.md).
 
 O fundador aprovou o plano em 10 de novembro de 2026 e definiu AWS como destino posterior. O desenvolvimento atual é local, sem deploy. A proposta anterior de Cloudflare foi substituída por uma base independente de seu runtime.
 
@@ -21,7 +21,7 @@ A mudança evita acoplar o piloto a uma nuvem diferente da escolhida pelo fundad
 
 ## Fronteiras
 
-Na AV02, `passwords.ts` concentra política, Argon2id e admissão limitada de computação; comandos de identidade por senha separam computação cara de transações de autorização. A migração 021 acrescenta credenciais versionadas e desafios com finalidade, host, expiração e uso único. O transporte continua sendo mailbox privada local. A construção da API seleciona um único modo de entrada; o modo legado permanece padrão até AV03. Retenção inclui credenciais e cadastros pendentes, com seleção de conta que alcança mentor sem aluno. [Contrato de identidade](technical/IDENTITY.md#backend-por-senha--av02).
+Na AV02, `passwords.ts` concentra política, Argon2id e admissão limitada de computação; comandos de identidade por senha separam computação cara de transações de autorização. A migração 021 acrescenta credenciais versionadas e desafios com finalidade, host, expiração e uso único. O transporte continua sendo mailbox privada local. AV03 remove a opção de modo legado: a API sempre registra senha; a migração 022 encerra os acessos anteriores sem alterar identidades. Retenção inclui credenciais e cadastros pendentes, com seleção de conta que alcança mentor sem aluno. [Contrato de identidade](technical/IDENTITY.md#senha-cadastro-e-recuperação).
 
 Na AV01, `server/marketplace-access.ts` expõe a consulta transacional das próprias capacidades em `/api/marketplace/capabilities`. O papel `mentor` existe somente na organização Matraca e é independente de `teacher` e `student`. A migração 020 conserva os usuários e acrescenta somente a candidatura mínima (`mentor_applications`), com status, revisão e referências compostas. Mentor sem papel de aluno não recebe carteira, crédito inicial ou acesso escolar. Conta dupla usa a mesma identidade; permissões continuam baseadas nos papéis correntes.
 

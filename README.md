@@ -22,13 +22,13 @@ Para avaliar com a **OpenAI real**, prepare o banco e o executor conforme o cont
 | Gestão do parceiro | [Login parceiro](http://parceiro.matraca.localhost:5173/login) | `admin@parceiro.test`, `escola@parceiro.test`, `professor1@parceiro.test` a `professor3@parceiro.test` |
 | Backoffice | [Login do backoffice](http://backoffice.matraca.localhost:5173/login) | `operador@matraca.test` |
 
-Solicite um link na tela e consulte a caixa de e-mail local. Use o host da tela de login, especialmente quando o e-mail existir nos dois portais.
+Entre com e-mail e senha. Para uma persona existente ainda sem senha, use “Esqueci minha senha” e consulte a caixa local abaixo. Não existe senha padrão no seed. Use o host correto, especialmente quando o mesmo e-mail existir nos dois portais.
 
 ```sh
 npm run inbox -- --email ana@exemplo.test --host matraca.localhost
 ```
 
-Abra o link retornado no mesmo navegador em que solicitou acesso e confirme a entrada. Cada link é de uso único. Para testar compra e pagamento pela primeira vez com um aluno sem matrícula, crie um cadastro sintético no portal Matraca.
+O link de recuperação permite definir a senha e depois exige login normal. Para novas contas, escolha cadastro de cliente ou mentor, defina sua senha e digite o código recebido na caixa local; confirmar o código não inicia sessão. Convites escolares também usam código de ativação. Para testar a primeira compra sem matrícula anterior, crie um cliente sintético no portal Matraca.
 
 ## Exemplos e ambiente de teste
 

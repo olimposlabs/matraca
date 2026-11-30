@@ -13,8 +13,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | Fase | Estado atual | Gate/evidência |
 | --- | --- | --- |
 | AV01 | Concluída tecnicamente | PR #38, merge `8e243cc`; fechamento PR #39, merge `6075d1d`; CI e revisões verdes, 412 testes e 65 regressões pós-merge |
-| AV02 | Código integrado e pós-merge validado; fechamento documental | PR #40, head `70436d6`, merge `48cd5ac`; CI verde e 84 regressões no commit integrado |
-| AV03–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV02 | Concluída tecnicamente | PR #40, merge `48cd5ac`; fechamento PR #41, merge `7e274f1`; CI/revisões verdes e 84 regressões pós-merge |
+| AV03 | Validação técnica | Base `7e274f1`; telas, migração e corte completo do magic link |
+| AV04–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -49,6 +50,16 @@ A [PR #40](https://github.com/olimposlabs/matraca/pull/40) teve CI `46427121692`
 O head corrigido `70436d6867212ae490fa5d05b8fa99fb6fecea35` passou na [CI `46427894096`](https://github.com/olimposlabs/matraca/actions/runs/46427894096), com 475 testes em 34 arquivos. A revisão independente confirmou esse SHA e o [segundo ciclo Codex encerrou sem achados](https://github.com/olimposlabs/matraca/pull/40#issuecomment-7279665339). A PR foi integrada em `48cd5ac19941923ee7ac7f57a2f9f60e2a25804b`; não houve diferença de árvore entre head revisado e merge. No commit integrado, passaram 84 testes de identidade, cadastro, recuperação, concorrência e privacidade. O workflow efetivo dispara somente CI; nenhum deploy foi realizado.
 
 O fechamento técnico/documental da AV02 consolida essas evidências. AV03 depende somente desse fechamento; a homologação manual posterior não bloqueia o avanço.
+
+O fechamento [PR #41](https://github.com/olimposlabs/matraca/pull/41) foi integrado em `7e274f19f3a2710a5fc3c501b00c2e0d0b5a4990`, após CI `46428671554`, Codex e revisão independente aprovados no head `4b25b8b3b75b25b85418a54f071d6f14184c76b9`. A CI da main no merge funcional `46428457093` passou. Sem deploy.
+
+#### AV03 — baseline e fronteiras
+
+Branch `codex/av03-password-cutover`, base `7e274f19f3a2710a5fc3c501b00c2e0d0b5a4990`. Escopo: telas de login, cadastro cliente/mentor, verificação, convite, recuperação/troca e sessão expirada; corte definitivo de emissão/consumo de magic link nos três realms, migração de acessos anteriores, inbox e roteiros atualizados. Nenhuma senha padrão é atribuída e nenhuma credencial é sobrescrita pelo seed. Conta dupla existente conserva IDs/carteira; criação do segundo perfil pertence à AV06.
+
+Aceite: entrada normal somente por senha, código não autentica, link só redefine senha, rotas antigas não concedem acesso, contas/compra/mídia/saldo preservados. Validação prevista: suíte HTTP/banco e Chromium de autenticação, dez roteiros existentes, tipos/lint/build e CI com fluxo de negócio. Riscos: acesso antigo residual, sessão pré-corte ainda ativa, URL de reset vazando segredo e perda de acesso administrativo. Rollback mantém senha ou restringe entrada; não reabilita magic links. Homologação manual fica posterior; sem deploy.
+
+Em Node 24, passaram 477 testes em 35 arquivos, os dez roteiros preexistentes e o novo roteiro de autenticação em Chromium. O roteiro novo confirmou cadastro de cliente e mentor, reentrada após revogação, troca, recuperação, convite, isolamento de três portais e conta dupla. Passaram também lint, tipos, build, CSP, migração 001–022, runtime restrito, restauração e rotação de credenciais em banco descartável. A suíte agregada passa a incluir o roteiro novo. O job `business-e2e` prepara a resolução dos portais sintéticos no runner Linux.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

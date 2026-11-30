@@ -2,7 +2,7 @@
 
 ## Acesso
 
-Solicite um link na tela de login do ambiente que deseja testar. No terminal, consulte `npm run inbox -- --email EMAIL --host HOST` e abra o link retornado. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md)
+Entre com e-mail e senha. Contas antigas sem senha usam “Esqueci minha senha”; no terminal, consulte `npm run inbox -- --email EMAIL --host HOST`, abra a recuperação e defina a senha, depois entre. Novos clientes e mentores confirmam cadastro por código, e convites escolares têm ativação por código. Nenhum código ou link de recuperação entra automaticamente na conta. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md)
 
 ## Aluno avulso
 
