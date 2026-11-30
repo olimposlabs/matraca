@@ -12,8 +12,8 @@ export function completeOffer(service:OfferService='human_review'):OfferDraft {
     objectives:['Explicar uma ideia'],included:['Entrega descrita no escopo'],requiredInputs:['Objetivo do encontro ou da gravação'],
     language:'Português',priceCents:10000,capacity:2};
 }
-export async function createMentorOfferFixture() {
-  const f=await createMentorProfileFixture(),operator=await f.actor('backoffice',['operator']);
+export async function createMentorOfferFixture(options?: Parameters<typeof createMentorProfileFixture>[0]) {
+  const f=await createMentorProfileFixture(options),operator=await f.actor('backoffice',['operator']);
   async function approved(roles=['mentor']) {
     const user=await f.mentor(roles);await f.save(user,0,offerProfessional);await f.submit(user);
     const response=await f.decide(operator,user,'approve');if(response.statusCode!==200) throw new Error('Synthetic approval failed');

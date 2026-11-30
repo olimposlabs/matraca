@@ -4,8 +4,8 @@ import type { JourneyActor } from './client-journey-fixture.js';
 import { buildPublishedOfferDocument,OFFER_POLICY_VERSION } from '../server/mentor-offer-policy.js';
 import { newRequestDraft,publicRequestSummary } from '../server/marketplace-request-schema.js';
 
-export async function createConversationFixture() {
-  const f=await createMentorOfferFixture(),mentor=await f.approved();
+export async function createConversationFixture(options?: Parameters<typeof createMentorOfferFixture>[0]) {
+  const f=await createMentorOfferFixture(options),mentor=await f.approved();
   async function participant(roles=['student']):Promise<JourneyActor> {
     const user=await f.seedUser({org:mentor,roles});
     return {...user,cookie:await f.seedSession(user)};

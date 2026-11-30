@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { createApp } from '../server/app.js';
+import { createApp, type AppOptions } from '../server/app.js';
 import { createDatabase } from '../server/db.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { createPasswordProvider, type PasswordProvider } from '../server/passwords.js';
@@ -49,6 +49,7 @@ export function passwordResetToken(mail: PasswordMail) {
 /** Only synthetic identities, a dedicated PostgreSQL schema and private temporary mail. */
 export async function createPasswordFixture(options: {
   passwordProvider?: PasswordProvider; host?: string;
+  marketplaceCheckoutFixture?: AppOptions['marketplaceCheckoutFixture'];
 } = {}) {
   const schema = `password_test_${randomUUID().replaceAll('-', '')}`;
   const base = testDatabaseUrl(), control = createDatabase(base), url = new URL(base);
@@ -81,7 +82,7 @@ export async function createPasswordFixture(options: {
     }
     const org = await tenant('matraca', options.host);
     app = await createApp({ databaseUrl: url.href, storageRoot: join(root, 'objects'),
-      passwordProvider: options.passwordProvider });
+      passwordProvider: options.passwordProvider, marketplaceCheckoutFixture: options.marketplaceCheckoutFixture });
 
     async function seedUser(input: {
       org?: PasswordTenant; email?: string; name?: string; roles?: string[];
