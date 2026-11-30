@@ -41,6 +41,13 @@ const scenarios: Record<Scenario, { title: string; description: string; prompt: 
 };
 const clock = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`;
 const durationLabel = (seconds: number) => seconds < 60 ? `${Math.ceil(seconds)} segundos` : `${Math.floor(seconds / 60)} min${seconds % 60 >= 1 ? ` ${Math.ceil(seconds % 60)} s` : ''}`;
+const kibibyte = 1024;
+const mebibyte = kibibyte ** 2;
+const sizeLabel = (bytes: number) => {
+  if (bytes % mebibyte === 0) return `${bytes / mebibyte} MiB`;
+  if (bytes % kibibyte === 0) return `${bytes / kibibyte} KiB`;
+  return `${bytes.toLocaleString('pt-BR')} bytes`;
+};
 const message = (error: unknown) => error instanceof Error ? error.message : 'Não foi possível concluir esta ação. Tente novamente.';
 
 function deviceError(error: unknown): string {
@@ -143,6 +150,7 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
   const allowed = options?.constraints.acceptedMedia ?? ['audio', 'video'];
   const captureSupported = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
   const tooLong = previewSeconds !== null && options !== null && previewSeconds > options.constraints.maximumSeconds;
+  const fileTooLarge = file !== null && options !== null && file.size > options.constraints.maximumBytes;
   const previewAudio = file?.type.startsWith('audio/') || /\.(wav|mp3|m4a)$/i.test(file?.name ?? '');
 
   const releaseDevices = useCallback(() => {
@@ -266,8 +274,18 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
     setError(null); setNotice(null); setFile(null); setPreviewSeconds(null); setElapsed(0);
     try {
       const recorder = new MediaRecorder(streamRef.current, { mimeType, audioBitsPerSecond: 96_000, ...(mode === 'video' ? { videoBitsPerSecond: 1_500_000 } : {}) });
+      const maximumBytes = options.constraints.maximumBytes;
+      const finalChunkAllowance = Math.min(mebibyte, Math.floor(maximumBytes / 10));
       const chunks: Blob[] = []; let bytes = 0, failed = false; recorderRef.current = recorder;
-      recorder.ondataavailable = event => { if (event.data.size) { chunks.push(event.data); bytes += event.data.size; } if (bytes > options.constraints.maximumBytes - 1024 * 1024 && recorder.state === 'recording') { setNotice('A gravação chegou ao limite de tamanho. Confira a prévia antes de enviar.'); stop(); } };
+      recorder.ondataavailable = event => {
+        if (event.data.size === 0) return;
+        chunks.push(event.data);
+        bytes += event.data.size;
+        if (bytes >= maximumBytes - finalChunkAllowance && recorder.state === 'recording') {
+          setNotice('A gravação foi encerrada ao se aproximar do limite de tamanho.');
+          stop();
+        }
+      };
       recorder.onerror = () => { failed = true; setError('A gravação foi interrompida pelo dispositivo. Tente novamente ou selecione um arquivo.'); if (recorder.state !== 'inactive') recorder.stop(); };
       recorder.onstop = () => {
         if (!alive.current) return;
@@ -284,12 +302,12 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
     if (!value || !options) return;
     reset();
     if (!value.size) { setError('O arquivo selecionado está vazio.'); return; }
-    if (value.size > options.constraints.maximumBytes) { setError('Selecione um arquivo de até 200 MB.'); return; }
+    if (value.size > options.constraints.maximumBytes) { setError(`Selecione um arquivo de até ${sizeLabel(options.constraints.maximumBytes)}.`); return; }
     if (!/\.(mp4|m4a|webm|wav|mp3)$/i.test(value.name) && !/^(audio|video)\/(mp4|webm|wav|x-wav|mpeg)$/.test(value.type)) { setError('Selecione uma gravação MP4, WebM, WAV ou MP3.'); return; }
     setFile(value); setSource('upload'); setPhase('preview');
   }
   async function upload() {
-    if (!file || !options || busy || requestRef.current || tooLong || purpose === 'free' && !objective.trim()) return;
+    if (!file || !options || busy || requestRef.current || tooLong || fileTooLarge || purpose === 'free' && !objective.trim()) return;
     setPhase('uploading'); setError(null); setNotice(null); setUploadProgress(0);
     const body = new FormData();
     body.append('metadata', JSON.stringify({
@@ -347,7 +365,7 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
         {options.practice?.previousRecordingId && <p className="studio-private">Esta gravação será uma nova tentativa ligada à anterior.</p>}
         <label className="studio-field" htmlFor="recording-objective">Objetivo {purpose !== 'free' && <small>(opcional)</small>}<textarea id="recording-objective" aria-label="Objetivo" value={objective} maxLength={2000} disabled={busy} onChange={event => setObjective(event.target.value)} placeholder={purpose === 'free' ? 'Ex.: apresentar uma proposta de forma clara e objetiva.' : 'Você pode acrescentar um objetivo pessoal para esta prática.'} rows={4} required={purpose === 'free'} /></label>
         <fieldset className="studio-scenario-picker" disabled={busy || purpose === 'course'}><legend>Imagine seu público</legend>{(Object.keys(scenarios) as Scenario[]).map(value => <label key={value} className={selectedScenario === value ? 'selected' : ''}><input type="radio" name="scenario" value={value} checked={selectedScenario === value} onChange={() => setScenario(value)} /><span><strong>{scenarios[value].title}</strong><small>{scenarios[value].description}</small></span><Check size={15} aria-hidden="true" /></label>)}</fieldset>
-        <div className="studio-limits"><Clock3 size={18} aria-hidden="true" /><div><strong>Até {durationLabel(options.constraints.maximumSeconds)}</strong><p>Áudio ou vídeo conforme a atividade.<br />Arquivo de até 200 MB.</p></div></div>
+        <div className="studio-limits"><Clock3 size={18} aria-hidden="true" /><div><strong>Até {durationLabel(options.constraints.maximumSeconds)}</strong><p>Áudio ou vídeo conforme a atividade.<br />Arquivo de até {sizeLabel(options.constraints.maximumBytes)}.</p></div></div>
         <p className="studio-private"><ShieldCheck size={16} aria-hidden="true" />Sua gravação pertence ao seu espaço e ao acompanhamento autorizado.</p>
       </aside>
       <div className="studio-main">
@@ -362,8 +380,9 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
         {!file && <div className="studio-device-row"><label>Microfone<select value={audioId} disabled={busy} onChange={event => { setAudioId(event.target.value); if (phase === 'ready') void activateDevices(event.target.value, videoId); }}><option value="">Padrão do dispositivo</option>{devices.filter(device => device.kind === 'audioinput').map((device, index) => <option key={device.deviceId || index} value={device.deviceId}>{device.label || `Microfone ${index + 1}`}</option>)}</select></label>{mode === 'video' && <label>Câmera<select value={videoId} disabled={busy} onChange={event => { setVideoId(event.target.value); if (phase === 'ready') void activateDevices(audioId, event.target.value); }}><option value="">Padrão do dispositivo</option>{devices.filter(device => device.kind === 'videoinput').map((device, index) => <option key={device.deviceId || index} value={device.deviceId}>{device.label || `Câmera ${index + 1}`}</option>)}</select></label>}</div>}
         {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="studio-notice" role="status"><Check size={16} aria-hidden="true" />{notice}</p>}
         {tooLong && <p className="form-error" role="alert">A prévia indica uma duração acima do limite de {durationLabel(options.constraints.maximumSeconds)}. Escolha um trecho menor ou grave novamente.</p>}
+        {fileTooLarge && <p className="form-error" role="alert">A gravação ficou acima do limite de {sizeLabel(options.constraints.maximumBytes)}. Escolha um arquivo menor ou grave novamente.</p>}
         {phase === 'uploading' ? <div className="studio-upload-progress" role="status"><div><strong>{uploadProgress < 100 ? `Enviando sua gravação · ${uploadProgress}%` : 'Conferindo o arquivo e a duração…'}</strong><button type="button" className="button button-text" disabled={uploadProgress >= 100} onClick={() => requestRef.current?.abort()}><X size={15} aria-hidden="true" />Cancelar envio</button></div><progress max={100} value={uploadProgress} /></div>
-          : file ? <><div className="studio-file-summary"><span><Check size={16} aria-hidden="true" />Prévia pronta</span><strong>{file.name}</strong><small>{previewSeconds === null ? 'Duração confirmada após o envio' : `${durationLabel(previewSeconds)} · estimativa de ${Math.ceil(previewSeconds / 60)} ${Math.ceil(previewSeconds / 60) === 1 ? singular : plural}`}</small></div><div className="studio-actions"><button type="button" className="button button-secondary" onClick={reset}><Trash2 size={16} aria-hidden="true" />Descartar e regravar</button><button type="button" className="button button-primary" disabled={tooLong || purpose === 'free' && !objective.trim()} onClick={() => void upload()}><Upload size={16} aria-hidden="true" />Salvar gravação</button></div><p className="studio-footnote">Salvar a gravação não usa {plural}. O consumo ocorre no pedido de avaliação.</p></>
+          : file ? <><div className="studio-file-summary"><span><Check size={16} aria-hidden="true" />Prévia pronta</span><strong>{file.name}</strong><small>{previewSeconds === null ? 'Duração confirmada após o envio' : `${durationLabel(previewSeconds)} · estimativa de ${Math.ceil(previewSeconds / 60)} ${Math.ceil(previewSeconds / 60) === 1 ? singular : plural}`}</small></div><div className="studio-actions"><button type="button" className="button button-secondary" onClick={reset}><Trash2 size={16} aria-hidden="true" />Descartar e regravar</button><button type="button" className="button button-primary" disabled={tooLong || fileTooLarge || purpose === 'free' && !objective.trim()} onClick={() => void upload()}><Upload size={16} aria-hidden="true" />Salvar gravação</button></div><p className="studio-footnote">Salvar a gravação não usa {plural}. O consumo ocorre no pedido de avaliação.</p></>
           : <><div className="studio-actions">{phase === 'recording' ? <button type="button" className="button studio-stop" onClick={stop}><Square size={15} fill="currentColor" aria-hidden="true" />Encerrar gravação</button> : phase === 'stopping' ? <span role="status">Preparando sua prévia…</span> : phase === 'requesting' ? <button type="button" className="button button-secondary" onClick={reset}>Cancelar ativação</button> : phase === 'ready' ? <><button type="button" className="button button-secondary" onClick={reset}>Desligar dispositivos</button><button type="button" className="button button-primary" onClick={start}><span className="studio-record-dot" />Começar gravação</button></> : <button type="button" className="button button-primary" disabled={!captureSupported} onClick={() => void activateDevices()}>{mode === 'video' ? <Camera size={17} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}Ativar {mode === 'video' ? 'câmera e microfone' : 'microfone'}</button>}{!busy && <button type="button" className="button button-secondary" onClick={() => fileRef.current?.click()}><Upload size={16} aria-hidden="true" />Selecionar arquivo</button>}</div>{!captureSupported && <p className="form-notice">Este navegador não oferece captura. Você pode enviar um arquivo já gravado.</p>}<p className="studio-footnote">Você poderá assistir ou ouvir antes de enviar. Use um local iluminado e confira o som.</p></>}
         <input ref={fileRef} type="file" className="studio-file-input" accept=".mp4,.m4a,.webm,.wav,.mp3,audio/mp4,audio/webm,audio/wav,audio/mpeg,video/mp4,video/webm" aria-label="Selecionar gravação" onChange={event => pickFile(event.target.files?.[0])} disabled={busy} />
       </div>

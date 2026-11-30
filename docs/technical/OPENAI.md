@@ -35,6 +35,8 @@ A autorização é verificada antes da preparação da mídia, antes de cada des
 
 A preparação local é encerrada pelo executor em até 55 segundos e tem um limite adicional no processo da API. Timeout ou indisponibilidade temporária pode ser reprocessado. O prazo por tentativa real é de 240 segundos, com lease de 255 segundos; o mock conserva 8/30 segundos. Rate limit, indisponibilidade e timeout permitem até três tentativas. Credenciais inválidas, cota esgotada, mídia não decodificável ou relatório inválido encerram sem debitar créditos. O lease com token continua impedindo commits tardios e débito duplicado.
 
+Respostas HTTP 401 e 403 encerram como falha de credencial mesmo quando o corpo é ilegível. Respostas 429 e 5xx continuam temporárias na ausência do código de cota esgotada. JSON inválido numa resposta de sucesso gera falha de relatório inválido. A telemetria mantém o status recebido e deixa nulas as contagens de tokens indisponíveis.
+
 ## Uso, custo e limitações
 
 `evaluation_provider_calls` registra etapa, modelo, status HTTP, request ID e tokens retornados por chamada, inclusive quando o relatório final falha ou é cancelado. Campos ausentes ficam nulos, não são presumidos como zero. O backoffice agrega chamadas e tokens por modelo, organização, aluno, escola e período. O relatório conserva as chamadas da tentativa concluída; a tabela conserva também tentativas anteriores. Nenhum prompt, transcrição, corpo de erro ou chave é escrito nessa telemetria.
