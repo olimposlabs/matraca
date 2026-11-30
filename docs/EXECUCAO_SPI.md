@@ -15,7 +15,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV01 | Concluída tecnicamente | PR #38, merge `8e243cc`; fechamento PR #39, merge `6075d1d`; CI e revisões verdes, 412 testes e 65 regressões pós-merge |
 | AV02 | Concluída tecnicamente | PR #40, merge `48cd5ac`; fechamento PR #41, merge `7e274f1`; CI/revisões verdes e 84 regressões pós-merge |
 | AV03 | Concluída tecnicamente | PR #42, merge `62a1e74`; fechamento PR #43, merge `003da73`; CI/revisões e smoke pós-merge |
-| AV04 | Validação técnica | Base `003da73`; landing direta, onboarding, Hoje e objetivo na prática |
+| AV04 | Concluída tecnicamente | PR #45, merge `7bb3893`; 506 testes, doze roteiros no Linux, revisão e smoke pós-merge |
 | AV05–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -81,6 +81,12 @@ Em Node 24, passaram 506 testes em 37 arquivos. Os 29 casos novos cobrem objetiv
 O roteiro novo `scripts/check-avulso-journey-ui.ts` passou com as três entradas, rascunho retomado, edição e conflito entre abas, gravação vinculada sem saldo ou curso, relatório removido, portal parceiro, largura móvel e teclado. Build, tipos, lint e CSP também passaram. O comando agregado tem doze roteiros. Business E2E conserva essa suíte e deixa de repeti-la quando a alteração se limita ao registro SPI e à matriz AM. A validação principal segue em toda PR e na main.
 
 Na primeira execução remota `46444246224`, o roteiro do sandbox não encontrou o seletor de organização parceira do faturamento dentro do prazo. O controle ganhou um rótulo acessível explícito. O roteiro passou a confirmar a rota, a montagem do painel e a opção do parceiro antes de selecionar. O ensaio de persistência continua comparando o mesmo pedido, fatura, extrato e mídia antes e depois de reiniciar.
+
+A [PR #45](https://github.com/olimposlabs/matraca/pull/45) foi integrada em `7bb3893e6abbbe219481016b688dd927255fd1c0`, com head `97539de437dc358561ba10f6c0c1e48d74c350d4`. Passaram [CI `46447349845`](https://github.com/olimposlabs/matraca/actions/runs/46447349845), com 506 testes, e [Business E2E `46447349849`](https://github.com/olimposlabs/matraca/actions/runs/46447349849), com os doze roteiros. A revisão independente e o [segundo ciclo Codex](https://github.com/olimposlabs/matraca/pull/45#issuecomment-7282132876) confirmaram o head sem achados pendentes. O merge preservou a contribuição concorrente da [PR #44](https://github.com/olimposlabs/matraca/pull/44). O único arquivo adicional na árvore integrada é `docs/PLANO_SPI_REVISAO_BASE.md`.
+
+A [CI `46449027761`](https://github.com/olimposlabs/matraca/actions/runs/46449027761) e o [Business E2E `46449027744`](https://github.com/olimposlabs/matraca/actions/runs/46449027744) passaram na main. Os workflows efetivos não têm deploy. A homologação manual segue posterior.
+
+No primeiro smoke local pós-merge, um teste de upgrade e a etapa de abrir a avaliação no Chromium excederam o prazo. A repetição local em sequência passou nas 58 regressões de objetivos, gravação, privacidade e upgrade, no build e no roteiro Chromium AV04. A repetição não alterou a aplicação nem os roteiros.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
