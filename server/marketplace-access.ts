@@ -2,9 +2,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { IdentityError, requireIdentity } from './auth.js';
 import { publicMentorFromSnapshot } from './mentor-profiles.js';
+import type { MarketplaceCheckoutFixture } from './marketplace-order-contract.js';
 
 export type MentorApplicationStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'suspended';
 export type MarketplaceService = 'private_lesson' | 'human_review' | 'development_mentoring';
+export type MarketplaceServiceAvailability = Readonly<Record<MarketplaceService, boolean>>;
 
 // Server-owned availability. Each service is enabled only with its complete flow.
 // Neither organization settings, user profiles nor request parameters override it.
@@ -21,16 +23,26 @@ export interface MarketplaceCapabilities {
     mentorApproved: boolean;
     publishOffers: boolean;
     submitProposals: boolean;
-    contractServices: false;
+    contractServices: boolean;
     accessClientMaterials: false;
   };
   mentorApplication: { status: MentorApplicationStatus; revision: number } | null;
-  services: typeof MARKETPLACE_SERVICES;
+  services: MarketplaceServiceAvailability;
 }
 
-/** This guard must also protect service commands when they are introduced. */
-export function assertMarketplaceServiceAvailable(service: MarketplaceService): void {
-  if (!Object.hasOwn(MARKETPLACE_SERVICES, service) || !MARKETPLACE_SERVICES[service]) {
+export function marketplaceCheckoutServices(fixture?: MarketplaceCheckoutFixture): MarketplaceServiceAvailability {
+  if (!fixture) return MARKETPLACE_SERVICES;
+  return Object.freeze({
+    private_lesson: MARKETPLACE_SERVICES.private_lesson || fixture.services.includes('private_lesson'),
+    human_review: MARKETPLACE_SERVICES.human_review || fixture.services.includes('human_review'),
+    development_mentoring: MARKETPLACE_SERVICES.development_mentoring || fixture.services.includes('development_mentoring'),
+  });
+}
+
+export function assertMarketplaceServiceAvailable(
+  service: MarketplaceService, services: MarketplaceServiceAvailability = MARKETPLACE_SERVICES,
+): void {
+  if (!Object.hasOwn(services, service) || services[service] !== true) {
     throw new IdentityError(403, 'Este serviço ainda não está disponível para contratação.');
   }
 }
@@ -39,6 +51,7 @@ export function assertMarketplaceServiceAvailable(service: MarketplaceService): 
 export async function readMarketplaceCapabilities(
   request: FastifyRequest,
   client: PoolClient,
+  services: MarketplaceServiceAvailability = MARKETPLACE_SERVICES,
 ): Promise<MarketplaceCapabilities> {
   const actor = await requireIdentity(request, undefined, client);
   if (actor.org.kind !== 'matraca') {
@@ -64,22 +77,23 @@ export async function readMarketplaceCapabilities(
     SELECT published FROM mentor_profiles WHERE org_id=$1 AND user_id=$2`,
   [actor.org.id, actor.user.id])).rows[0]?.published : null;
   const profile = publicMentorFromSnapshot(actor.user.id, snapshot, false);
+  const customer = actor.user.roles.includes('student');
   return {
     capabilities: {
-      client: actor.user.roles.includes('student'),
+      client: customer,
       mentor,
       mentorApproved: approved,
       publishOffers: !!profile?.serviceCapabilities.length,
       submitProposals: !!profile?.serviceCapabilities.length,
-      contractServices: false,
+      contractServices: customer && Object.values(services).some(value => value),
       accessClientMaterials: false,
     },
     mentorApplication: application,
-    services: MARKETPLACE_SERVICES,
+    services,
   };
 }
 
-export async function registerMarketplaceAccess(app: FastifyInstance): Promise<void> {
+export async function registerMarketplaceAccess(app: FastifyInstance, services: MarketplaceServiceAvailability = MARKETPLACE_SERVICES): Promise<void> {
   app.get('/api/marketplace/capabilities', async request =>
-    app.db.transaction(client => readMarketplaceCapabilities(request, client)));
+    app.db.transaction(client => readMarketplaceCapabilities(request, client, services)));
 }

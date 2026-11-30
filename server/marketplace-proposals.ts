@@ -13,7 +13,7 @@ import {
 } from './mentor-offer-schema.js';
 import { publicMentorFromSnapshot } from './mentor-profiles.js';
 
-export type ProposalStatus = 'submitted' | 'withdrawn' | 'expired' | 'outdated' | 'selected';
+export type ProposalStatus = 'submitted' | 'withdrawn' | 'expired' | 'outdated' | 'selected' | 'accepted' | 'not_selected';
 export type ProposalViewer = 'client' | 'mentor';
 export interface MarketplaceProposal {
   id: string;
@@ -179,6 +179,9 @@ export async function reviseMarketplaceProposal(client: PoolClient, scope: Marke
 
 export async function withdrawMarketplaceProposal(client: PoolClient, scope: MarketplacePairScope, expectedRevision: number) {
   const proposal = expectProposal(scope, expectedRevision);
+  if (scope.request.status === 'contracted') {
+    throw new MarketplaceProposalError(409, 'O pedido já originou uma contratação.');
+  }
   await reconcileRequestSelection(client, scope.orgId, scope.requestId);
   const selection = await readRequestSelection(client, scope.orgId, scope.requestId);
   if (selection?.status === 'reserved' && selection.proposalId === proposal.id) {
@@ -235,15 +238,20 @@ function proposalView(row: ProposalReadRow, viewer: ProposalViewer, selection: M
   const mentor = row.mentor_eligible ? publicMentorFromSnapshot(row.mentor_id, row.professional, row.avatar_available) : null;
   const held = selection?.status === 'reserved';
   const selected = held && selection.proposalId === row.id && selection.proposalVersion === row.version;
+  const contracted = row.request_status === 'contracted';
+  const accepted = contracted && selection?.status === 'converted'
+    && selection.proposalId === row.id && selection.proposalVersion === row.version;
   const expired = !row.request_expires_at || row.request_expires_at <= row.server_now || row.valid_until <= row.server_now;
   const outdated = row.request_version !== row.request_version_now;
-  const status: ProposalStatus = row.status === 'withdrawn' ? 'withdrawn' : selected ? 'selected' :
-    expired ? 'expired' : outdated ? 'outdated' : 'submitted';
+  const status: ProposalStatus = accepted ? 'accepted' : row.status === 'withdrawn' ? 'withdrawn' :
+    contracted ? 'not_selected' : selected ? 'selected' : expired ? 'expired' : outdated ? 'outdated' : 'submitted';
   const open = row.request_status === 'open' || row.request_status === 'selection_reserved' && !held;
   const available = !!mentor && row.client_active && !row.blocked;
   const compatible = !!mentor && offerProfileCompatibilityIssues(source.data, mentor).length === 0;
   const eligible = status === 'submitted' && open && available && compatible && !held;
-  const reason = status === 'outdated' ? 'A proposta responde a uma versão anterior do pedido.' :
+  const reason = accepted ? 'A proposta deu origem a um pedido de serviço.' :
+    status === 'not_selected' ? 'O pedido recebeu outra proposta.' :
+    status === 'outdated' ? 'A proposta responde a uma versão anterior do pedido.' :
     status === 'expired' ? 'O prazo da proposta ou do pedido terminou.' :
     status === 'withdrawn' ? 'A proposta foi retirada.' :
     selected ? 'Esta versão está reservada.' : held ? 'O pedido tem uma seleção temporária.' :
@@ -255,7 +263,7 @@ function proposalView(row: ProposalReadRow, viewer: ProposalViewer, selection: M
     mentor: { mentorId: row.mentor_id, displayName: mentor?.displayName ?? 'Mentor indisponível', avatarUrl: mentor?.avatarUrl ?? null },
     status, selection: selection?.proposalId === row.id ? selection : null,
     canRevise: viewer === 'mentor' && available && open && !held && !!row.request_expires_at && row.request_expires_at > row.server_now,
-    canWithdraw: viewer === 'mentor' && !!mentor && row.status === 'submitted' && !selected,
+    canWithdraw: viewer === 'mentor' && !!mentor && row.status === 'submitted' && !selected && !contracted,
     eligibleForSelection: viewer === 'client' && eligible, unavailableReason: reason, viewer,
     serverNow: row.server_now.toISOString(),
   };

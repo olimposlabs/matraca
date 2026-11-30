@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SelectionCheckoutLink } from './service-shared';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import type { MarketplaceProposal, ProposalPage, ProposalPreview } from '../server/marketplace-proposals';
 import type { BoardRequest, OwnRequest } from '../server/marketplace-requests';
@@ -21,6 +22,8 @@ const statusLabels = {
   expired: 'Expirada',
   outdated: 'Precisa de revisão',
   selected: 'Selecionada temporariamente',
+  accepted: 'Contratada',
+  not_selected: 'Outra proposta foi contratada',
 };
 const unavailableLabels: Record<string, string> = {
   request_changed: 'O resumo do pedido mudou. O mentor precisa revisar a proposta.',
@@ -310,7 +313,7 @@ function ProposalComposer({
           <h2 ref={heading} tabIndex={-1}>
             Confira a proposta antes de enviar
           </h2>
-          <OfferDocument document={preview.document} />
+          <OfferDocument document={preview.document} availabilityNote="terms" />
           <p>
             A validade solicitada é de {preview.validForHours} horas após o envio, limitada pelo prazo do
             pedido. O horário final será confirmado pelo servidor.
@@ -449,7 +452,7 @@ function ProposalDetail() {
             {proposal.requestVersion}
           </p>
           <p>Válida até {mentorDate(proposal.validUntil)} (horário de São Paulo).</p>
-          <OfferDocument document={proposal.document} />
+          <OfferDocument document={proposal.document} availabilityNote="terms" />
           {proposal.unavailableReason && (
             <p className="request-notice">{unavailable(proposal.unavailableReason)}</p>
           )}
@@ -556,8 +559,24 @@ function ClientSelection({ proposal, refresh }: { proposal: MarketplaceProposal;
       ) : (
         <>
           <SelectionNotice selection={request.data.selection} />
-          {request.data.selection?.status === 'reserved' ? (
-            <Link to={`/app/requests/${proposal.requestId}`}>Gerenciar seleção</Link>
+          {request.data.selection?.status === 'converted' ? null : request.data.selection?.status ===
+            'reserved' ? (
+            <div className="avulso-actions">
+              <Link to={`/app/requests/${proposal.requestId}`}>Gerenciar seleção</Link>
+              {request.data.selection.proposalId === proposal.id && (
+                <SelectionCheckoutLink
+                  serviceType={proposal.document.serviceType}
+                  source={{
+                    kind: 'selection',
+                    requestId: proposal.requestId,
+                    requestRevision: request.data.revision,
+                    selectionId: request.data.selection.id,
+                    proposalId: request.data.selection.proposalId,
+                    proposalVersion: request.data.selection.proposalVersion,
+                  }}
+                />
+              )}
+            </div>
           ) : proposal.eligibleForSelection ? (
             <>
               <p>

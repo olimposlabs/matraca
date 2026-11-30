@@ -4,8 +4,8 @@ import type { HTTPMethods } from 'fastify';
 import { createPasswordFixture, passwordHeaders, type PasswordUser } from './password-identity-fixture.js';
 
 export type JourneyActor=PasswordUser&{cookie:string};
-export async function createClientJourneyFixture() {
-  const fixture=await createPasswordFixture();
+export async function createClientJourneyFixture(options?: Parameters<typeof createPasswordFixture>[0]) {
+  const fixture=await createPasswordFixture(options);
   async function actor(kind:'matraca'|'partner'|'backoffice'='matraca',roles=['student']):Promise<JourneyActor> {
     const org=await fixture.tenant(kind),user=await fixture.seedUser({org,roles});
     return {...user,cookie:await fixture.seedSession(user)};

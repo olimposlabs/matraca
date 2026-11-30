@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import type { OfferCatalogPage as CatalogResponse, PublicOffer } from '../server/mentor-offer-catalog';
 import { OFFER_LIMITS } from '../server/mentor-offer-schema';
 import { useAuth } from './auth';
+import { checkoutPath } from './service-shared';
 import { RequestState, useJourneyRead } from './avulso-journey';
 import { MentorError, mentorFormats, mentorServices } from './mentor-shared';
 import {
@@ -355,6 +356,7 @@ export function PublicOfferPage() {
 }
 function OfferDetail() {
   const { id } = useParams();
+  const { user } = useAuth();
   const request = useJourneyRead<{ offer: PublicOffer }>(
     `/api/marketplace/offers/${encodeURIComponent(id ?? '')}`,
   );
@@ -368,8 +370,35 @@ function OfferDetail() {
       ) : (
         <>
           <OfferMentor offer={request.data.offer} />
-          <OfferDocument document={request.data.offer.document} heading="h1" />
+          <OfferDocument
+            document={request.data.offer.document}
+            heading="h1"
+            availabilityNote={request.data.offer.canContract ? 'terms' : 'closed'}
+          />
           <p className="avulso-muted">Versão publicada {request.data.offer.version}.</p>
+          {request.data.offer.canContract &&
+            (user?.roles.includes('student') ? (
+              <Link
+                className="button button-primary"
+                to={checkoutPath({
+                  kind: 'offer',
+                  offerId: request.data.offer.id,
+                  offerVersion: request.data.offer.version,
+                })}
+              >
+                Revisar contratação
+              </Link>
+            ) : user?.roles.includes('mentor') ? (
+              <Link className="button button-primary" to="/account/profiles?enable=client">
+                Ativar meu perfil de cliente
+              </Link>
+            ) : !user ? (
+              <Link className="button button-primary" to="/login?intent=find_mentor">
+                Entrar como cliente para continuar
+              </Link>
+            ) : (
+              <p>Este serviço pode ser contratado por uma conta com perfil de cliente.</p>
+            ))}
         </>
       )}
     </section>

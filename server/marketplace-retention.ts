@@ -1,8 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import type { MarketplaceOrderRow } from './marketplace-order-scope.js';
+import { cancelMarketplaceOrderTx } from './marketplace-order-transitions.js';
 
 type ParticipantScope = [orgId: string | null, userId: string | null];
 type RevisionRow = { id: string; revision: number };
 type LimitRow = { org_id: string; actor_id: string; action: string; scope_key: string; window_started_at: Date; quantity: number };
+type RetainedOrder = RevisionRow & { request_id: string | null; selection_id: string | null; payment_revision: number | null };
 
 export async function marketplaceRetentionSnapshot(client: PoolClient, scope: ParticipantScope) {
   const requests = (await client.query<RevisionRow>(`
@@ -11,6 +15,15 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
       OR (org_id=$1 AND ($2::uuid IS NULL OR client_id=$2))
     ORDER BY id`, scope)).rows;
   const requestIds = requests.map(row => row.id);
+  const orders = (await client.query<RetainedOrder>(`
+    SELECT o.id,o.revision,o.request_id,o.selection_id,p.revision AS payment_revision
+    FROM marketplace_orders o
+    LEFT JOIN marketplace_payments p ON (p.org_id,p.order_id)=(o.org_id,o.id)
+    LEFT JOIN marketplace_order_documents d ON (d.org_id,d.order_id)=(o.org_id,o.id)
+    WHERE (o.source_removed_at IS NULL OR d.document IS NOT NULL)
+      AND (($1::uuid IS NULL AND (o.content_expires_at<=now() OR o.request_id=ANY($3::uuid[])))
+        OR (o.org_id=$1 AND ($2::uuid IS NULL OR o.client_id=$2 OR o.mentor_id=$2)))
+    ORDER BY o.id`, [...scope, requestIds])).rows;
   const proposals = (await client.query<RevisionRow>(`
     SELECT id,revision FROM marketplace_proposals WHERE request_id=ANY($3::uuid[])
       OR (org_id=$1 AND ($2::uuid IS NULL OR client_id=$2 OR mentor_id=$2))
@@ -41,21 +54,43 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
       OR ($1::uuid IS NULL AND window_started_at+make_interval(secs=>window_seconds)<=now())
     ORDER BY org_id,actor_id,action,scope_key`, [...scope, proposalIds])).rows;
   return {
-    requests, proposals, reports, access, counts, blocks, limits,
+    requests, orders, proposals, reports, access, counts, blocks, limits,
     preview: { requests: requests.length, proposals: proposals.length, reports: reports.length,
-      accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, ...counts },
+      orderDocuments: orders.length, accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, ...counts },
   };
 }
 
 type MarketplaceRetention = Awaited<ReturnType<typeof marketplaceRetentionSnapshot>>;
+
+async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) {
+  if (!orders.length) return;
+  const selectionIds = orders.flatMap(order => order.selection_id ? [order.selection_id] : []);
+  if (selectionIds.length) {
+    await client.query('SELECT id FROM marketplace_selections WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [selectionIds]);
+  }
+  const rows = (await client.query<MarketplaceOrderRow>(
+    'SELECT * FROM marketplace_orders WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [orders.map(order => order.id)])).rows;
+  for (const row of rows) {
+    if (row.status !== 'cancelled') await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
+    await client.query(`UPDATE marketplace_order_documents SET document=NULL,content_removed_at=clock_timestamp()
+      WHERE org_id=$1 AND order_id=$2 AND document IS NOT NULL`, [row.org_id, row.id]);
+    await client.query(`UPDATE marketplace_orders SET
+      offer_id=NULL,offer_version=NULL,request_id=NULL,request_version=NULL,proposal_id=NULL,proposal_version=NULL,selection_id=NULL,
+      source_removed_at=clock_timestamp() WHERE org_id=$1 AND id=$2 AND source_removed_at IS NULL`, [row.org_id, row.id]);
+  }
+}
 
 /** The caller has entered privacy maintenance as schema owner. All physical removal here is transactional. */
 export async function eraseMarketplaceRetention(client: PoolClient, manifest: MarketplaceRetention, scope: ParticipantScope) {
   const requestIds = manifest.requests.map(row => row.id);
   const proposalIds = manifest.proposals.map(row => row.id);
   const reportIds = manifest.reports.map(row => row.id);
+  const orderRequestIds = manifest.orders.flatMap(order => order.request_id ? [order.request_id] : []);
+  const lockRequestIds = [...new Set([...requestIds, ...orderRequestIds])];
+  if (lockRequestIds.length) {
+    await client.query('SELECT id FROM marketplace_requests WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [lockRequestIds]);
+  }
   if (!scope[0] && requestIds.length) {
-    await client.query('SELECT id FROM marketplace_requests WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [requestIds]);
     const changed = await client.query(`SELECT 1 FROM marketplace_proposals
       WHERE request_id=ANY($1::uuid[]) AND NOT (id=ANY($2::uuid[])) LIMIT 1`, [requestIds, proposalIds]);
     if (changed.rowCount) throw new Error('A seleção de pedidos mudou. Emita nova simulação antes de aplicar.');
@@ -66,6 +101,9 @@ export async function eraseMarketplaceRetention(client: PoolClient, manifest: Ma
   if (latestReports.length !== reportIds.length || latestReports.some((row, index) => row.id !== reportIds[index])) {
     throw new Error('A seleção de denúncias mudou. Emita nova simulação antes de aplicar.');
   }
+
+  // Keep receipts and finance, unlink source versions, and clear copied terms before source retention.
+  await eraseOrderDocuments(client, manifest.orders);
 
   // When only one mentor is removed, reopen the surviving customer's request if the lease belonged to that mentor.
   if (scope[0]) await client.query(`
