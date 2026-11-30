@@ -183,7 +183,7 @@ try {
   const capabilities = (await call(client, '/api/marketplace/capabilities')).json();
   assert.deepEqual(capabilities.services, {
     human_review: true,
-    private_lesson: false,
+    private_lesson: true,
     development_mentoring: false,
   });
   const offerPath = `/api/marketplace/offers/${offer.id}`;

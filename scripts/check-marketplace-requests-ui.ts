@@ -437,7 +437,7 @@ try {
   const capabilities = (await call(mentors[0], '/api/marketplace/capabilities')).json();
   assert.equal(capabilities.capabilities.contractServices, false);
   assert.equal(capabilities.capabilities.accessClientMaterials, false);
-  assert.deepEqual(capabilities.services, { private_lesson: false, human_review: true, development_mentoring: false });
+  assert.deepEqual(capabilities.services, { private_lesson: true, human_review: true, development_mentoring: false });
   assert.equal(
     (
       await db.query('SELECT count(*)::int AS n FROM wallets WHERE user_id=ANY($1::uuid[])', [

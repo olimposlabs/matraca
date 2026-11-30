@@ -369,7 +369,7 @@ try {
   const caps = await page.request.get(`${base}/api/marketplace/capabilities`);
   const capability = await caps.json();
   assert.equal(capability.capabilities.publishOffers, false);
-  assert.deepEqual(capability.services, { private_lesson: false, human_review: true, development_mentoring: false });
+  assert.deepEqual(capability.services, { private_lesson: true, human_review: true, development_mentoring: false });
   assert.deepEqual(pageErrors, []);
   await writeFile(
     artifact,

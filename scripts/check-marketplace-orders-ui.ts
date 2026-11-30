@@ -118,7 +118,7 @@ try {
     action: 'approve',
     reason: 'Aprovação sintética AV09.',
   });
-  function complete(service: 'human_review' | 'private_lesson' = 'human_review'): OfferDraft {
+  function complete(service: 'human_review' | 'development_mentoring' = 'human_review'): OfferDraft {
     return {
       ...newOfferDraft(service),
       title: `Serviço sintético ${service}`,
@@ -131,7 +131,7 @@ try {
       capacity: 3,
     };
   }
-  async function publishOffer(service: 'human_review' | 'private_lesson') {
+  async function publishOffer(service: 'human_review' | 'development_mentoring') {
     const offer = (
       await call(
         mentor,
@@ -152,7 +152,7 @@ try {
     ).json<{ offer: OwnOffer }>().offer;
   }
   let offer = await publishOffer('human_review');
-  const closedOffer = await publishOffer('private_lesson');
+  const closedOffer = await publishOffer('development_mentoring');
   let source: CheckoutSource = { kind: 'offer', offerId: offer.id, offerVersion: offer.published!.version };
   browser = await chromium.launch({
     channel: 'chromium',
@@ -220,7 +220,7 @@ try {
   ).rows[0];
   const capabilities = (await call(client, '/api/marketplace/capabilities')).json();
   assert.deepEqual(capabilities.services, {
-    private_lesson: false,
+    private_lesson: true,
     human_review: true,
     development_mentoring: false,
   });
