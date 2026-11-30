@@ -1,6 +1,6 @@
 # Mentorias, revisão humana e plano individual — F10
 
-Estado: backend, interface e rotas escolares integrados. A fase 10 foi concluída com revisão independente, CI e validação de interface, conforme o [registro SPI](../EXECUCAO_SPI.md#fase-10). Os 21 testes citados abaixo são evidência histórica do módulo, não uma nova execução. A ampliação para mentores avulsos pertence ao [plano proposto AV01–AV17](../PLANO_AVULSO_MARKETPLACE.md); os contratos deste documento continuam sendo os da mentoria escolar.
+O módulo escolar foi integrado na fase 10 com revisão independente, CI e validação de interface. Os 21 testes citados abaixo registram a evidência histórica daquela fase. A mentoria avulsa fica vinculada ao pedido pago, com agenda do marketplace, versões assinadas e escopo próprio entre cliente e mentor. [Registro SPI](../EXECUCAO_SPI.md#fase-10) · [Mentoria avulsa](MARKETPLACE.md#av13--mentoria-e-plano-de-desenvolvimento)
 
 ## Permissões e integridade
 

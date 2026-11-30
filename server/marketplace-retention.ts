@@ -2,16 +2,18 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { cancelMarketplaceOrderTx, requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
-import { marketplacePrivateLessonRefundHours } from './marketplace-payment-policy.js';
+import { marketplacePrivateLessonRefundHours, marketplaceProgramRefundHours } from './marketplace-payment-policy.js';
 import {
   hasMarketplacePrivateLessonOccurredTx, openMarketplacePrivateLessonCaseTx, readMarketplacePrivateLessonCaseTx,
 } from './marketplace-private-lessons.js';
+import { openMarketplaceProgramCaseTx, readMarketplaceProgramFinanceStateTx } from './marketplace-programs.js';
 
 type ParticipantScope = [orgId: string | null, userId: string | null];
 type RevisionRow = { id: string; revision: number };
 type LimitRow = { org_id: string; actor_id: string; action: string; scope_key: string; window_started_at: Date; quantity: number };
 type RetainedOrder = RevisionRow & { request_id: string | null; selection_id: string | null; payment_revision: number | null;
-  review_revision: number | null; review_status: string | null; lesson_revision: number | null; booking_revisions: string[] };
+  review_revision: number | null; review_status: string | null; lesson_revision: number | null; program_revision: number | null;
+  booking_revisions: string[]; program_meeting_revisions: string[] };
 
 export async function marketplaceRetentionSnapshot(client: PoolClient, scope: ParticipantScope) {
   const requests = (await client.query<RevisionRow>(`
@@ -22,14 +24,17 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
   const requestIds = requests.map(row => row.id);
   const orders = (await client.query<RetainedOrder>(`
     SELECT o.id,o.revision,o.request_id,o.selection_id,p.revision AS payment_revision,
-      hr.revision AS review_revision,hr.status AS review_status,l.revision AS lesson_revision,
+      hr.revision AS review_revision,hr.status AS review_status,l.revision AS lesson_revision,program.revision AS program_revision,
       ARRAY(SELECT b.id::text||':'||b.revision FROM marketplace_bookings b
-        WHERE (b.org_id,b.order_id)=(o.org_id,o.id) ORDER BY b.id) AS booking_revisions
+        WHERE (b.org_id,b.order_id)=(o.org_id,o.id) ORDER BY b.id) AS booking_revisions,
+      ARRAY(SELECT meeting.meeting_number::text||':'||meeting.revision FROM marketplace_program_meetings meeting
+        WHERE (meeting.org_id,meeting.order_id)=(o.org_id,o.id) ORDER BY meeting.meeting_number) AS program_meeting_revisions
     FROM marketplace_orders o
     LEFT JOIN marketplace_payments p ON (p.org_id,p.order_id)=(o.org_id,o.id)
     LEFT JOIN marketplace_order_documents d ON (d.org_id,d.order_id)=(o.org_id,o.id)
     LEFT JOIN marketplace_human_reviews hr ON (hr.org_id,hr.order_id)=(o.org_id,o.id)
     LEFT JOIN marketplace_private_lessons l ON (l.org_id,l.order_id)=(o.org_id,o.id)
+    LEFT JOIN marketplace_development_programs program ON (program.org_id,program.order_id)=(o.org_id,o.id)
     WHERE (o.source_removed_at IS NULL OR d.document IS NOT NULL)
       AND (($1::uuid IS NULL AND (o.content_expires_at<=now() OR o.request_id=ANY($3::uuid[])))
         OR (o.org_id=$1 AND ($2::uuid IS NULL OR o.client_id=$2 OR o.mentor_id=$2)))
@@ -48,7 +53,8 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
   const counts = (await client.query<{
     requestVersions: number; proposalVersions: number; selections: number; messages: number; decisions: number;
     humanReviewDeliveries: number; humanReviewNotifications: number;
-    lessonNotifications: number;
+    lessonNotifications: number; programMeetings: number; programPlanVersions: number; programProgress: number;
+    programCheckIns: number; programFinalDeliveries: number;
   }>(`SELECT
     (SELECT count(*)::int FROM marketplace_request_versions WHERE request_id=ANY($1::uuid[])) AS "requestVersions",
     (SELECT count(*)::int FROM marketplace_proposal_versions WHERE proposal_id=ANY($2::uuid[])) AS "proposalVersions",
@@ -57,7 +63,12 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
     (SELECT count(*)::int FROM marketplace_report_decisions WHERE report_id=ANY($3::uuid[])) AS decisions,
     (SELECT count(*)::int FROM marketplace_human_review_deliveries WHERE order_id=ANY($4::uuid[])) AS "humanReviewDeliveries",
     (SELECT count(*)::int FROM marketplace_human_review_outbox WHERE order_id=ANY($4::uuid[])) AS "humanReviewNotifications",
-    (SELECT count(*)::int FROM marketplace_private_lesson_outbox WHERE order_id=ANY($4::uuid[])) AS "lessonNotifications"`,
+    (SELECT count(*)::int FROM marketplace_private_lesson_outbox WHERE order_id=ANY($4::uuid[])) AS "lessonNotifications",
+    (SELECT count(*)::int FROM marketplace_program_meetings WHERE order_id=ANY($4::uuid[])) AS "programMeetings",
+    (SELECT count(*)::int FROM marketplace_program_plan_versions WHERE order_id=ANY($4::uuid[])) AS "programPlanVersions",
+    (SELECT count(*)::int FROM marketplace_program_progress WHERE order_id=ANY($4::uuid[])) AS "programProgress",
+    (SELECT count(*)::int FROM marketplace_program_check_ins WHERE order_id=ANY($4::uuid[])) AS "programCheckIns",
+    (SELECT count(*)::int FROM marketplace_program_final_deliveries WHERE order_id=ANY($4::uuid[])) AS "programFinalDeliveries"`,
   [requestIds, proposalIds, reportIds, orders.map(row => row.id)])).rows[0];
   const blocks = scope[0] ? (await client.query<{ blocker_id: string; blocked_id: string; revision: number }>(`
     SELECT blocker_id,blocked_id,revision FROM marketplace_blocks
@@ -76,6 +87,7 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
     preview: { requests: requests.length, proposals: proposals.length, reports: reports.length,
       orderDocuments: orders.length, humanReviews: orders.filter(row => row.review_revision !== null).length,
       privateLessons: orders.filter(row => row.lesson_revision !== null).length,
+      developmentPrograms: orders.filter(row => row.program_revision !== null).length,
       bookings: orders.reduce((total, row) => total + row.booking_revisions.length, 0), mentorCalendars: calendars.length,
       accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, ...counts },
   };
@@ -98,6 +110,15 @@ export async function flagMarketplaceReviewsWithExpiredMedia(client: PoolClient,
   }
 }
 
+async function mayRefundBeforeFirstMeeting(client: PoolClient, order: MarketplaceOrderRow, refundHours: number | null) {
+  if (refundHours === null) return false;
+  const { rows: [booking] } = await client.query<{ refundable: boolean }>(`
+    SELECT starts_at>=date_trunc('milliseconds',clock_timestamp())+make_interval(hours=>$3) AS refundable
+    FROM marketplace_bookings WHERE org_id=$1 AND order_id=$2 AND meeting_number=1 AND status='confirmed'`,
+  [order.org_id, order.id, refundHours]);
+  return booking?.refundable === true;
+}
+
 async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) {
   if (!orders.length) return;
   const selectionIds = orders.flatMap(order => order.selection_id ? [order.selection_id] : []);
@@ -112,16 +133,23 @@ async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) 
         const review = (await client.query<{ status: string }>(`SELECT status FROM marketplace_human_reviews
           WHERE org_id=$1 AND order_id=$2`, [row.org_id, row.id])).rows[0];
         if (review?.status !== 'completed') await requestMarketplaceReviewCancellation(client, row, null, 'privacy_removed');
-      } else if (row.service_type !== 'private_lesson' || row.status !== 'awaiting_inputs') {
+      } else if (row.service_type === 'human_review' || row.status !== 'awaiting_inputs') {
         await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
-      } else if (!await readMarketplacePrivateLessonCaseTx(client, row.org_id, row.id)
-        && !await hasMarketplacePrivateLessonOccurredTx(client, row.org_id, row.id)) {
-        const refundHours = marketplacePrivateLessonRefundHours(row.policy_version);
-        const booking = (await client.query<{ refundable: boolean }>(`SELECT starts_at>=clock_timestamp()+make_interval(hours=>$3) AS refundable
-          FROM marketplace_bookings WHERE org_id=$1 AND order_id=$2 AND meeting_number=1 AND status='confirmed' AND $3::integer IS NOT NULL`,
-        [row.org_id, row.id, refundHours])).rows[0];
-        if (booking?.refundable) await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
-        else await openMarketplacePrivateLessonCaseTx(client, row, { reason: 'privacy_removed', actor: 'system' });
+      } else if (row.service_type === 'private_lesson') {
+        if (!await readMarketplacePrivateLessonCaseTx(client, row.org_id, row.id)
+          && !await hasMarketplacePrivateLessonOccurredTx(client, row.org_id, row.id)) {
+          if (await mayRefundBeforeFirstMeeting(client, row, marketplacePrivateLessonRefundHours(row.policy_version))) {
+            await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
+          } else await openMarketplacePrivateLessonCaseTx(client, row, { reason: 'privacy_removed', actor: 'system' });
+        }
+      } else {
+        const program = await readMarketplaceProgramFinanceStateTx(client, row);
+        if (!program.case && !program.accepted) {
+          if (program.initialized && !program.activityStarted && !program.finalDelivered
+            && await mayRefundBeforeFirstMeeting(client, row, marketplaceProgramRefundHours(row.policy_version))) {
+            await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
+          } else await openMarketplaceProgramCaseTx(client, row, { reason: 'privacy_removed', actor: 'system' });
+        }
       }
     }
     await client.query(`UPDATE marketplace_order_documents SET document=NULL,content_removed_at=clock_timestamp()
@@ -138,6 +166,13 @@ async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) 
   await client.query('DELETE FROM marketplace_private_lesson_outbox WHERE order_id=ANY($1::uuid[])', [orderIds]);
   await client.query('DELETE FROM marketplace_private_lesson_commands WHERE order_id=ANY($1::uuid[])', [orderIds]);
   await client.query('DELETE FROM marketplace_private_lessons WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_program_commands WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_program_progress WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_program_check_ins WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_program_final_deliveries WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_program_plan_versions WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_program_meetings WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_development_programs WHERE order_id=ANY($1::uuid[])', [orderIds]);
   await client.query('DELETE FROM marketplace_booking_commands WHERE order_id=ANY($1::uuid[])', [orderIds]);
   await client.query('DELETE FROM marketplace_bookings WHERE order_id=ANY($1::uuid[])', [orderIds]);
 }

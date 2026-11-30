@@ -3,6 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { MARKETPLACE_SERVICES,type MarketplaceServiceAvailability } from './marketplace-access.js';
 import type { MarketplaceParticipantsScope } from './marketplace-access-scope.js';
+import type { MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
 import { withMarketplaceOrder,type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
 import { materialOrderEligibility,loadMarketplaceMaterialResource,recordMarketplaceMaterialAccess } from './marketplace-material-access.js';
@@ -48,8 +49,9 @@ function resourceOf(grant:GrantRow):MaterialResource {
  return grant.resource_type==='recording'?{kind:'recording',recordingId:grant.recording_id}:
    {kind:'evaluation_report',evaluationId:grant.evaluation_id!,parentGrantId:grant.parent_grant_id!};
 }
-async function currentView(db:PoolClient,scope:MarketplaceParticipantsScope,order:MarketplaceOrderRow,services:MarketplaceServiceAvailability):Promise<MarketplaceMaterialsView> {
- const revision=await materialRevision(db,order),grants=await lockGrants(db,order),eligibility=await materialOrderEligibility(db,scope,order,services);
+async function currentView(db:PoolClient,scope:MarketplaceParticipantsScope,order:MarketplaceOrderRow,
+ services:MarketplaceServiceAvailability,clock:MarketplaceCalendarClock):Promise<MarketplaceMaterialsView> {
+ const revision=await materialRevision(db,order),grants=await lockGrants(db,order),eligibility=await materialOrderEligibility(db,scope,order,services,undefined,clock);
  const actorRole=scope.actorSide==='client'?scope.clientActive:scope.actorSide==='mentor'?scope.mentorActive:false;
  const canRevoke=clientCanChange(scope)&&grants.some(g=>!g.revoked_at);
  if(!actorRole&&scope.actorSide!=='operator') return {viewer:scope.actorSide,materialsRevision:revision,state:'blocked',reason:eligibility.reason??'order_unavailable',
@@ -60,7 +62,7 @@ async function currentView(db:PoolClient,scope:MarketplaceParticipantsScope,orde
    let resource:MaterialGrantView['resource']=null;
    if(!reason) {
      const parent=grant.parent_grant_id?grants.find(p=>p.id===grant.parent_grant_id):null;
-     const history=await materialOrderEligibility(db,scope,order,services,parent?.granted_at??grant.granted_at);reason=history.reason;
+     const history=await materialOrderEligibility(db,scope,order,services,parent?.granted_at??grant.granted_at,clock);reason=history.reason;
      if(!reason&&grant.parent_grant_id&&(!parent||parent.revoked_at||parent.expires_at<=history.serverNow)) reason='parent_unavailable';
      if(!reason) {
        const loaded=await loadMarketplaceMaterialResource(db,scope,order,resourceOf(grant));reason=loaded.reason;
@@ -80,12 +82,14 @@ async function currentView(db:PoolClient,scope:MarketplaceParticipantsScope,orde
    grants:scope.actorSide==='operator'?[]:views,canGrant:clientCanChange(scope)&&eligibility.canIssueGrant,canRevoke,serverNow:eligibility.serverNow.toISOString()};
 }
 export async function listMarketplaceMaterials(request:FastifyRequest,id:string,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES,options:{allowOperator?:boolean}={}) {
- return withMarketplaceOrder(request,id,{write:false,...options},(db,scope,order)=>currentView(db,scope,order,services));
+ return withMarketplaceOrder(request,id,{write:false,...options},
+   (db,scope,order)=>currentView(db,scope,order,services,request.server.marketplaceCalendarClock));
 }
-async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:MarketplaceOrderRow,input:MaterialPreviewInput,services:MarketplaceServiceAvailability,lockResource=true):Promise<MaterialPreview> {
+async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:MarketplaceOrderRow,input:MaterialPreviewInput,
+ services:MarketplaceServiceAvailability,clock:MarketplaceCalendarClock,lockResource=true):Promise<MaterialPreview> {
  if(!clientCanChange(scope)) throw forbidden();
  const revision=await materialRevision(db,order);if(revision!==input.expectedMaterialsRevision) throw conflict();
- const grants=await lockGrants(db,order),eligibility=await materialOrderEligibility(db,scope,order,services);
+ const grants=await lockGrants(db,order),eligibility=await materialOrderEligibility(db,scope,order,services,undefined,clock);
  let reason=eligibility.canIssueGrant?null:eligibility.reason??'order_unavailable',expiresAt:Date|null=null,coverageUntil:Date|null=null;
  let parent:GrantRow|undefined;
  if(input.resource.kind==='recording'&&!reason&&await usesRecordingGrant(db,order)) reason='order_unavailable';
@@ -93,15 +97,15 @@ async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:
    const parentId=input.resource.parentGrantId;
    parent=grants.find(g=>g.id===parentId&&g.resource_type==='recording'&&!g.revoked_at);
    if(!parent||parent.expires_at<=eligibility.serverNow) reason??='parent_unavailable';
-   if(parent&&!reason) reason=(await materialOrderEligibility(db,scope,order,services,parent.granted_at)).reason;
+   if(parent&&!reason) reason=(await materialOrderEligibility(db,scope,order,services,parent.granted_at,clock)).reason;
  }
  if(!reason) {
    const loaded=await loadMarketplaceMaterialResource(db,scope,order,input.resource,{lock:lockResource});
    reason=loaded.reason;
    if(parent&&loaded.recordingId!==parent.recording_id) reason='parent_unavailable';
    if(!reason&&eligibility.document) reason=materialResourceCompatibility(eligibility.document,loaded.recording);
-   expiresAt=new Date(Math.min(loaded.resourceExpiresAt.getTime(),order.content_expires_at.getTime(),parent?.expires_at.getTime()??Infinity));
-   const now=(await db.query<{now:Date}>('SELECT clock_timestamp() AS now')).rows[0].now;
+   expiresAt=new Date(Math.min(loaded.resourceExpiresAt.getTime(),eligibility.grantDeadline.getTime(),parent?.expires_at.getTime()??Infinity));
+   const now=order.service_type==='development_mentoring'?await clock(db):(await db.query<{now:Date}>('SELECT clock_timestamp() AS now')).rows[0].now;
    if(eligibility.document) coverageUntil=materialCoverageUntil(eligibility.document,now);
    if(!reason&&expiresAt<=now) reason='expired';
    if(!reason&&coverageUntil&&expiresAt<coverageUntil) reason='insufficient_retention';
@@ -112,17 +116,19 @@ async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:
    coverageUntil:coverageUntil?.toISOString()??null,serverNow:eligibility.serverNow.toISOString(),available:!reason,reason,previewFingerprint:fingerprint};
 }
 export async function previewMarketplaceMaterial(request:FastifyRequest,id:string,input:MaterialPreviewInput,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES) {
- return withMarketplaceOrder(request,id,{write:false},(db,scope,order)=>previewTx(db,scope,order,input,services));
+ return withMarketplaceOrder(request,id,{write:false},
+   (db,scope,order)=>previewTx(db,scope,order,input,services,request.server.marketplaceCalendarClock));
 }
 async function advanceRevision(db:PoolClient,order:MarketplaceOrderRow,revision:number) {
  if(revision) await db.query('UPDATE marketplace_order_materials SET revision=revision+1,updated_at=clock_timestamp() WHERE org_id=$1 AND order_id=$2',[order.org_id,order.id]);
  else await db.query('INSERT INTO marketplace_order_materials(org_id,order_id,client_id,mentor_id,revision) VALUES($1,$2,$3,$4,1)',[order.org_id,order.id,order.client_id,order.mentor_id]);
 }
-async function replay(db:PoolClient,scope:MarketplaceParticipantsScope,order:MarketplaceOrderRow,key:string,fingerprint:string,services:MarketplaceServiceAvailability) {
+async function replay(db:PoolClient,scope:MarketplaceParticipantsScope,order:MarketplaceOrderRow,key:string,fingerprint:string,
+ services:MarketplaceServiceAvailability,clock:MarketplaceCalendarClock) {
  const previous=(await db.query<{fingerprint:string}>('SELECT fingerprint FROM marketplace_material_commands WHERE org_id=$1 AND order_id=$2 AND actor_id=$3 AND client_key=$4',
    [order.org_id,order.id,scope.actor.user.id,key])).rows[0];
  if(!previous) return null;if(previous.fingerprint!==fingerprint) throw conflict();
- return {materials:await currentView(db,scope,order,services),replay:true};
+ return {materials:await currentView(db,scope,order,services,clock),replay:true};
 }
 async function revokeRows(db:PoolClient,grants:GrantRow[],roots:string[],reason:'replaced'|'client_revoked') {
  const ids=grants.filter(g=>!g.revoked_at&&(roots.includes(g.id)||(g.parent_grant_id&&roots.includes(g.parent_grant_id)))).map(g=>g.id);
@@ -132,19 +138,20 @@ async function revokeRows(db:PoolClient,grants:GrantRow[],roots:string[],reason:
  }return ids;
 }
 export async function grantMarketplaceMaterial(request:FastifyRequest,id:string,input:MaterialGrantInput,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES):Promise<CommandResult> {
+ const clock=request.server.marketplaceCalendarClock;
  return withMarketplaceOrder(request,id,{write:true},async(db,scope,order)=>{
    if(!clientCanChange(scope)) throw forbidden();
    const fingerprint=digest({action:'grant',resource:input.resource,expectedMaterialsRevision:input.expectedMaterialsRevision,previewFingerprint:input.previewFingerprint,noticeVersion:input.noticeVersion,consentConfirmed:input.consentConfirmed});
-   const prior=await replay(db,scope,order,input.clientKey,fingerprint,services);if(prior) return prior;
+   const prior=await replay(db,scope,order,input.clientKey,fingerprint,services,clock);if(prior) return prior;
    const revision=await materialRevision(db,order,true);if(revision!==input.expectedMaterialsRevision) throw conflict();
-   const grants=await lockGrants(db,order,true),preview=await previewTx(db,scope,order,input,services);
+   const grants=await lockGrants(db,order,true),preview=await previewTx(db,scope,order,input,services,clock);
    if(!preview.available||!preview.previewFingerprint||preview.previewFingerprint!==input.previewFingerprint||!preview.expiresAt) throw conflict();
    const loaded=await loadMarketplaceMaterialResource(db,scope,order,input.resource);
    if(loaded.reason) throw conflict();
    const replaced=grants.filter(g=>g.resource_type===input.resource.kind&&!g.revoked_at).map(g=>g.id);
    const invalidatedGrantIds=await revokeRows(db,grants,replaced,'replaced');
    // Cancelling a reader may have waited. Recheck the moving SLA horizon before writing consent.
-   const finalPreview=await previewTx(db,scope,order,input,services);
+   const finalPreview=await previewTx(db,scope,order,input,services,clock);
    if(!finalPreview.available||finalPreview.previewFingerprint!==input.previewFingerprint) throw conflict();
    await advanceRevision(db,order,revision);
    const grantId=randomUUID();
@@ -153,14 +160,15 @@ export async function grantMarketplaceMaterial(request:FastifyRequest,id:string,
      loaded.recordingId,loaded.evaluationId,input.resource.kind==='evaluation_report'?input.resource.parentGrantId:null,order.service_type,input.noticeVersion,revision+1,loaded.resourceExpiresAt,preview.expiresAt]);
    await db.query(`INSERT INTO marketplace_material_commands(org_id,order_id,actor_id,client_key,fingerprint,kind,materials_revision,grant_id) VALUES($1,$2,$3,$4,$5,'grant',$6,$7)`,
      [order.org_id,order.id,scope.actor.user.id,input.clientKey,fingerprint,revision+1,grantId]);
-   return {materials:await currentView(db,scope,order,services),replay:false,invalidatedGrantIds};
+   return {materials:await currentView(db,scope,order,services,clock),replay:false,invalidatedGrantIds};
  });
 }
 export async function revokeMarketplaceMaterial(request:FastifyRequest,id:string,grantId:string,input:MaterialRevokeInput,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES):Promise<CommandResult> {
+ const clock=request.server.marketplaceCalendarClock;
  return withMarketplaceOrder(request,id,{write:true},async(db,scope,order)=>{
    if(!clientCanChange(scope)) throw forbidden();
    const fingerprint=digest({action:'revoke',grantId,expectedMaterialsRevision:input.expectedMaterialsRevision});
-   const prior=await replay(db,scope,order,input.clientKey,fingerprint,services);if(prior) return prior;
+   const prior=await replay(db,scope,order,input.clientKey,fingerprint,services,clock);if(prior) return prior;
    const revision=await materialRevision(db,order,true);if(revision!==input.expectedMaterialsRevision) throw conflict();
    const grants=await lockGrants(db,order,true),target=grants.find(g=>g.id===grantId);if(!target) throw missing();
    const invalidatedGrantIds=await revokeRows(db,grants,[grantId],'client_revoked');
@@ -171,7 +179,7 @@ export async function revokeMarketplaceMaterial(request:FastifyRequest,id:string
    await advanceRevision(db,order,revision);
    await db.query(`INSERT INTO marketplace_material_commands(org_id,order_id,actor_id,client_key,fingerprint,kind,materials_revision,grant_id) VALUES($1,$2,$3,$4,$5,'revoke',$6,$7)`,
      [order.org_id,order.id,scope.actor.user.id,input.clientKey,fingerprint,revision+1,grantId]);
-   return {materials:await currentView(db,scope,order,services),replay:false,invalidatedGrantIds};
+   return {materials:await currentView(db,scope,order,services,clock),replay:false,invalidatedGrantIds};
  });
 }
 export async function listMarketplaceMaterialCandidates(request:FastifyRequest,id:string,input:MaterialCandidatesInput,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES):Promise<MaterialCandidatesPage> {
@@ -188,7 +196,7 @@ export async function listMarketplaceMaterialCandidates(request:FastifyRequest,i
      const resource:MaterialResource=input.kind==='recording'?{kind:'recording',recordingId:row.id}:{kind:'evaluation_report',evaluationId:row.id,parentGrantId:parent!.id};
      // Candidate pages are advisory metadata. Do not accumulate row locks in display-date order:
      // retention processes recordings by UUID. Exact preview/confirmation lock and revalidate later.
-     const preview=await previewTx(db,scope,order,{resource,expectedMaterialsRevision:revision},services,false);
+     const preview=await previewTx(db,scope,order,{resource,expectedMaterialsRevision:revision},services,request.server.marketplaceCalendarClock,false);
      const loaded=await loadMarketplaceMaterialResource(db,scope,order,resource,{lock:false});
      candidates.push({resource,label:row.label,mediaKind:loaded.recording.has_video?'video':'audio',
        durationSeconds:Number(loaded.recording.duration_us)/1_000_000,createdAt:row.created_at.toISOString(),expiresAt:loaded.resourceExpiresAt.toISOString(),available:preview.available,reason:preview.reason});

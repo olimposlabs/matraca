@@ -68,6 +68,8 @@ A avaliação humana usa pagamento simulado separado da carteira de IA. Em traba
 
 A aula particular confirma o horário com a captura simulada e congela a política de cancelamento no comprovante. O cancelamento do cliente com 24 horas ou mais de antecedência reverte integralmente a captura. Abaixo de 24 horas e em caso de ausência ou contestação, a operação recebe o caso com os lançamentos preservados. [Agenda e aula particular](technical/MARKETPLACE.md#av12--agenda-e-aula-particular)
 
+A mentoria com plano congela sua política financeira junto do primeiro horário. Antes de qualquer atividade e com pelo menos 24 horas para o primeiro encontro, o cliente pode cancelar com estorno integral simulado. A desistência do mentor antes de atividade permite estorno integral. Casos após o início do trabalho, próximos ao primeiro encontro ou contestados mantêm a captura até decisão operacional. [Mentoria com plano](technical/MARKETPLACE.md#av13--mentoria-e-plano-de-desenvolvimento)
+
 ## Créditos extras no white label
 
 O administrador da organização poderá conceder ou adquirir créditos adicionais para alunos específicos. A organização definirá se cada escola também poderá realizar essas operações de forma independente ou se a atribuição ficará centralizada no administrador.

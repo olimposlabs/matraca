@@ -2,7 +2,7 @@ import { createHash,randomUUID } from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { requireIdentity } from './auth.js';
-import type { MarketplaceServiceAvailability } from './marketplace-access.js';
+import type { MarketplaceService, MarketplaceServiceAvailability } from './marketplace-access.js';
 import type { MarketplaceParticipantsScope } from './marketplace-access-scope.js';
 import type { MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
 import type { MarketplaceBooking } from './marketplace-calendar-contract.js';
@@ -11,8 +11,10 @@ import {
 } from './marketplace-bookings.js';
 import { listMarketplaceSlotsTx, lockMarketplaceCalendarTx, quoteMarketplaceSlotTx, type MarketplaceCalendarTarget } from './marketplace-calendars.js';
 import { hasMarketplacePrivateLessonOccurredTx, readMarketplacePrivateLessonCaseTx } from './marketplace-private-lessons.js';
+import { readMarketplaceProgramFinanceStateTx } from './marketplace-programs.js';
+import { readMarketplaceProgramWindowTx } from './marketplace-program-window.js';
 import { publishedOfferDocumentSchema } from './mentor-offer-schema.js';
-import { marketplaceMoneySnapshot, marketplacePrivateLessonRefundHours } from './marketplace-payment-policy.js';
+import { marketplaceMoneySnapshot, marketplacePrivateLessonRefundHours, marketplaceProgramRefundHours } from './marketplace-payment-policy.js';
 import { hasMarketplaceReviewRecording, missingMarketplaceReviewRecording } from './marketplace-review-checkout.js';
 import { cancelMarketplaceOrderTx } from './marketplace-order-transitions.js';
 import { withMarketplaceCheckout,withMarketplaceOrder,readMarketplaceCheckoutSource,marketplaceOrderAdmission,orderMoney,orderMissing,orderConflict,
@@ -25,6 +27,12 @@ export interface MarketplaceOrderRuntime {
   clock: MarketplaceCalendarClock;
   requireReviewMedia: boolean;
   requireLessonBooking: boolean;
+  requireProgramBooking: boolean;
+}
+
+export function requiresMarketplaceOrderBooking(service: MarketplaceService, runtime: MarketplaceOrderRuntime): boolean {
+  return service === 'private_lesson' ? runtime.requireLessonBooking
+    : service === 'development_mentoring' && runtime.requireProgramBooking;
 }
 
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -32,34 +40,44 @@ const intention=(input:CheckoutConfirm)=>hash({source:input.source,previewFinger
   ...(input.startsAt ? { startsAt: input.startsAt } : {})});
 type SlotQuote = NonNullable<Awaited<ReturnType<typeof quoteMarketplaceSlotTx>>>;
 
-function lessonCalendar(scope: MarketplaceParticipantsScope, source: MarketplaceCheckoutSource): MarketplaceCalendarTarget {
+function checkoutCalendar(scope: MarketplaceParticipantsScope, source: MarketplaceCheckoutSource): MarketplaceCalendarTarget {
   const { document } = source;
-  if (document.serviceType !== 'private_lesson') {
-    throw new MarketplaceOrderError(400, 'Somente a contratação de aula particular usa um horário nesta etapa.');
+  if (document.serviceType === 'human_review') {
+    throw new MarketplaceOrderError(400, 'A avaliação humana é assíncrona e dispensa a escolha de horário.');
   }
-  return { orgId: scope.orgId, mentorId: scope.mentorId, durationMinutes: document.details.durationMinutes,
-    availableFrom: document.availableFrom, latestEndsAt: source.contentExpiresAt };
+  const target = { orgId: scope.orgId, mentorId: scope.mentorId, availableFrom: document.availableFrom,
+    latestEndsAt: source.contentExpiresAt };
+  return document.serviceType === 'private_lesson'
+    ? { ...target, durationMinutes: document.details.durationMinutes }
+    : { ...target, durationMinutes: document.details.meetingMinutes, programWindow: document.details };
 }
 
 async function checkoutSlotQuote(client: PoolClient, scope: MarketplaceParticipantsScope,
   source: MarketplaceCheckoutSource, startsAt: string, now: Date) {
-  const quote = await quoteMarketplaceSlotTx(client, lessonCalendar(scope, source), startsAt, now);
+  const quote = await quoteMarketplaceSlotTx(client, checkoutCalendar(scope, source), startsAt, now);
   if (!quote) throw new MarketplaceOrderError(409, 'O horário não está disponível. Consulte a agenda e escolha outro horário.');
   return quote;
 }
 
-function previewView(source: MarketplaceCheckoutSource, quote?: SlotQuote, now = source.serverNow): CheckoutPreview {
+async function previewView(client: PoolClient, source: MarketplaceCheckoutSource, quote?: SlotQuote,
+  now = source.serverNow): Promise<CheckoutPreview> {
   const finance = marketplaceMoneySnapshot(source.document.priceCents, source.document.serviceType);
-  const previewFingerprint = hash({ source: source.source, document: source.document, finance, ...(quote ? { booking: quote } : {}) });
+  const programWindow = quote && source.document.serviceType === 'development_mentoring'
+    ? await readMarketplaceProgramWindowTx(client, quote.slot, source.document.details) : null;
+  if (programWindow && Date.parse(programWindow.responseClosesAt) >= source.contentExpiresAt.getTime()) {
+    throw new MarketplaceOrderError(409, 'O período da mentoria precisa terminar antes do prazo do pedido. Escolha um horário anterior.');
+  }
+  const previewFingerprint = hash({ source: source.source, document: source.document, finance,
+    ...(quote ? { booking: quote } : {}), ...(programWindow ? { programWindow } : {}) });
   return { source: source.source, previewFingerprint, mentorLabel: source.mentorLabel, document: source.document, finance,
     checkoutExpiresAt: source.checkoutExpiresAt?.toISOString() ?? null,
-    bookingSlot: quote?.slot ?? null, serverNow: now.toISOString(), simulated: true };
+    bookingSlot: quote?.slot ?? null, programWindow, serverNow: now.toISOString(), simulated: true };
 }
 
 export async function searchMarketplaceOrderSlots(request: FastifyRequest, input: CheckoutSlotSearch, runtime: MarketplaceOrderRuntime) {
   return withMarketplaceCheckout(request, input.source, false, async (client, scope) => {
     const source = await readMarketplaceCheckoutSource(client, scope, input.source, runtime.services);
-    return listMarketplaceSlotsTx(client, lessonCalendar(scope, source), { from: input.from, days: input.days }, await runtime.clock(client));
+    return listMarketplaceSlotsTx(client, checkoutCalendar(scope, source), { from: input.from, days: input.days }, await runtime.clock(client));
   });
 }
 export async function previewMarketplaceOrder(request:FastifyRequest,input:CheckoutPreviewInput,runtime:MarketplaceOrderRuntime) {
@@ -68,24 +86,28 @@ export async function previewMarketplaceOrder(request:FastifyRequest,input:Check
    if(runtime.requireReviewMedia&&!await hasMarketplaceReviewRecording(client,request.server.storage,scope,source.document,source.contentExpiresAt)) {
      throw missingMarketplaceReviewRecording();
    }
-   if (!input.startsAt) return previewView(source);
+   if (!input.startsAt) return previewView(client, source);
    const now = await runtime.clock(client);
-   return previewView(source, await checkoutSlotQuote(client, scope, source, input.startsAt, now), now);
+   return previewView(client, source, await checkoutSlotQuote(client, scope, source, input.startsAt, now), now);
  });
 }
+type ProgramFinanceState = Awaited<ReturnType<typeof readMarketplaceProgramFinanceStateTx>>;
+
 async function cancellationMode(client: PoolClient, scope: MarketplaceParticipantsScope, row: MarketplaceOrderRow,
-  booking: MarketplaceBooking | null, lessonCase: boolean, now: Date, requireLessonBooking: boolean): Promise<MarketplaceCancellationMode | null> {
-  if (row.status === 'cancelled' || row.source_removed_at || row.human_review_cancellation_pending_at || lessonCase) return null;
+  booking: MarketplaceBooking | null, lessonCase: boolean, program: ProgramFinanceState | null, now: Date,
+  runtime: MarketplaceOrderRuntime): Promise<MarketplaceCancellationMode | null> {
+  if (row.status === 'cancelled' || row.source_removed_at || row.human_review_cancellation_pending_at || lessonCase || program?.case) return null;
   if (row.status === 'awaiting_payment') return 'void';
   if (row.human_review_work_started_at && scope.actorSide !== 'mentor') return 'operational';
-  if (row.service_type === 'private_lesson' && (booking || requireLessonBooking)) {
-    if (await hasMarketplacePrivateLessonOccurredTx(client, row.org_id, row.id)) return null;
-    const refundHours = marketplacePrivateLessonRefundHours(row.policy_version);
-    if (booking?.status !== 'confirmed' || refundHours === null) return 'operational';
-    const refundDeadline = Date.parse(booking.startsAt) - refundHours * 3_600_000;
-    if (scope.actorSide !== 'mentor' && now.getTime() > refundDeadline) return 'operational';
-  }
-  return 'full_refund';
+  if (!booking && !requiresMarketplaceOrderBooking(row.service_type, runtime)) return 'full_refund';
+  if (row.service_type === 'private_lesson' && await hasMarketplacePrivateLessonOccurredTx(client, row.org_id, row.id)) return null;
+  if (program?.accepted) return null;
+  if (program && (!program.initialized || program.activityStarted || program.finalDelivered)) return 'operational';
+  const refundHours = row.service_type === 'private_lesson' ? marketplacePrivateLessonRefundHours(row.policy_version)
+    : marketplaceProgramRefundHours(row.policy_version);
+  if (booking?.status !== 'confirmed' || refundHours === null) return 'operational';
+  const refundDeadline = Date.parse(booking.startsAt) - refundHours * 3_600_000;
+  return scope.actorSide !== 'mentor' && now.getTime() > refundDeadline ? 'operational' : 'full_refund';
 }
 
 export async function readMarketplaceOrderTx(client:PoolClient,scope:MarketplaceParticipantsScope,id:string,
@@ -106,20 +128,24 @@ export async function readMarketplaceOrderTx(client:PoolClient,scope:Marketplace
  const events=(await client.query<{kind:MarketplaceOrder['events'][number]['kind'];status:OrderStatus;created_at:Date}>(
    'SELECT kind,status,created_at FROM marketplace_order_events WHERE org_id=$1 AND order_id=$2 ORDER BY order_revision LIMIT 10',[scope.orgId,id])).rows;
  const isLesson=row.service_type==='private_lesson';
+ const isScheduled=row.service_type!=='human_review';
  const orderAccess=role||scope.actorSide==='operator';
- const now=isLesson?await runtime.clock(client):row.server_now;
- const storedBooking=isLesson&&!row.source_removed_at?await readMarketplaceOrderBookingTx(client,row.org_id,row.id,now):null;
+ const now=isScheduled?await runtime.clock(client):row.server_now;
+ const storedBooking=isScheduled&&!row.source_removed_at?await readMarketplaceOrderBookingTx(client,row.org_id,row.id,now):null;
  const booking=orderAccess&&scope.partiesAvailable&&row.content_expires_at>now?storedBooking:null;
  const lessonCase=isLesson?await readMarketplacePrivateLessonCaseTx(client,row.org_id,row.id):null;
- const cancel=orderAccess?await cancellationMode(client,scope,row,storedBooking,!!lessonCase,now,runtime.requireLessonBooking):null;
+ const program=row.service_type==='development_mentoring'?await readMarketplaceProgramFinanceStateTx(client,row):null;
+ const programCase=program?.case??null;
+ const cancel=orderAccess?await cancellationMode(client,scope,row,storedBooking,!!lessonCase,program,now,runtime):null;
  return {id:row.id,viewer:scope.actorSide,serviceType:row.service_type,status:row.status,paymentStatus:row.payment_status,revision:row.revision,
    source,document,documentState:document?'available':'removed',finance:orderMoney(row),cancellationReason:row.cancellation_reason,
-   cancellationPending:!!row.human_review_cancellation_pending_at||lessonCase?.reason==='late_cancellation'||lessonCase?.reason==='privacy_removed',
-   cancellationMode:cancel,booking,lessonCase:orderAccess?lessonCase:null,
+   cancellationPending:!!row.human_review_cancellation_pending_at||lessonCase?.reason==='late_cancellation'||lessonCase?.reason==='privacy_removed'
+     ||programCase?.reason==='cancellation_requested'||programCase?.reason==='privacy_removed',
+   cancellationMode:cancel,booking,lessonCase:orderAccess?lessonCase:null,programCase:orderAccess?programCase:null,
    checkoutExpiresAt:row.checkout_expires_at.toISOString(),serverNow:now.toISOString(),createdAt:row.created_at.toISOString(),
    contractedAt:row.contracted_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null,
    canSimulate:scope.actorSide==='client'&&row.status==='awaiting_payment'&&row.payment_status==='pending'
-     &&(!isLesson||(!runtime.requireLessonBooking&&!storedBooking)||booking?.status==='held')
+     &&((!requiresMarketplaceOrderBooking(row.service_type,runtime)&&!storedBooking)||booking?.status==='held')
      &&(await marketplaceOrderAdmission(client,scope,row,runtime.services))===null,
    canCancel:cancel!==null,
    events:events.map(event=>({kind:event.kind,status:event.status,createdAt:event.created_at.toISOString()})),simulated:true};
@@ -142,10 +168,10 @@ export async function createMarketplaceOrder(request:FastifyRequest,input:Checko
  return withMarketplaceCheckout(request,input.source,true,async(client,scope)=>{
    const replay=await replayOrder(client,scope,input,runtime);if(replay) return replay;
    let source=await readMarketplaceCheckoutSource(client,scope,input.source,runtime.services);
-   if(source.document.serviceType==='private_lesson'&&runtime.requireLessonBooking&&!input.startsAt) {
-     throw new MarketplaceOrderError(409,'Escolha um horário antes de confirmar a contratação da aula.');
+   if(requiresMarketplaceOrderBooking(source.document.serviceType,runtime)&&!input.startsAt) {
+     throw new MarketplaceOrderError(409,'Escolha um horário antes de confirmar a contratação.');
    }
-   if(!input.startsAt&&previewView(source).previewFingerprint!==input.previewFingerprint) throw orderConflict();
+   if(!input.startsAt&&(await previewView(client,source)).previewFingerprint!==input.previewFingerprint) throw orderConflict();
    if(input.source.kind==='selection') {
      const previous=(await client.query<MarketplaceOrderRow>(`SELECT * FROM marketplace_orders WHERE org_id=$1 AND request_id=$2
        AND status IN('awaiting_payment','awaiting_inputs') ORDER BY id FOR UPDATE`,[scope.orgId,input.source.requestId])).rows;
@@ -159,12 +185,12 @@ export async function createMarketplaceOrder(request:FastifyRequest,input:Checko
    source=await readMarketplaceCheckoutSource(client,scope,input.source,runtime.services);
    let quoted:SlotQuote|undefined, now=source.serverNow;
    if(input.startsAt) {
-     const target=lessonCalendar(scope,source);
+     const target=checkoutCalendar(scope,source);
      await lockMarketplaceCalendarTx(client,target.orgId,target.mentorId);
      now=await runtime.clock(client);
      quoted=await checkoutSlotQuote(client,scope,source,input.startsAt,now);
    }
-   const preview=previewView(source,quoted,now);if(preview.previewFingerprint!==input.previewFingerprint) throw orderConflict();
+   const preview=await previewView(client,source,quoted,now);if(preview.previewFingerprint!==input.previewFingerprint) throw orderConflict();
    if(runtime.requireReviewMedia&&!await hasMarketplaceReviewRecording(client,request.server.storage,scope,source.document,source.contentExpiresAt)) {
      throw missingMarketplaceReviewRecording();
    }

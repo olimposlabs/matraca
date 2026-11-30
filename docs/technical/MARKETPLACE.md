@@ -183,6 +183,25 @@ A aula online aceita link HTTPS informado pelo mentor. A presencial usa endereç
 
 O cliente pode cancelar com estorno integral simulado até o limite de 24 horas antes do início, inclusive. A versão `marketplace-payment-private-lesson-v1` vincula a regra ao snapshot financeiro aceito. Depois desse limite, a operação recebe o motivo e o horário de abertura do caso com os movimentos preservados. O cancelamento voluntário do mentor pode reverter integralmente um encontro ainda sem realização. O comando exige o modo de cancelamento consultado e a reserva quando ela está visível. A interface reconfirma quando esses dados mudam. As decisões operacionais e a liquidação permanecem no escopo da AV15.
 
+## AV13 — mentoria e plano de desenvolvimento
+
+A oferta ou proposta congela quantidade e duração dos encontros, semanas de atividades, limite semanal de check-ins e prazo de resposta. A prévia mostra o período calculado a partir do primeiro horário no fuso IANA da agenda. O período de atividades tem sete dias corridos por semana. A janela de fechamento preserva os prazos dos check-ins já recebidos. Os dias úteis do piloto contam de segunda a sexta no fuso contratado. A busca só oferece horários que permitem concluir toda a janela dentro da retenção.
+
+O pagamento simulado confirma a primeira reserva e cria o programa e seus encontros na mesma transação. Outros horários podem ser reservados dentro do período, respeitando a ordem dos encontros e a ocupação comum de aulas e mentorias. A remarcação conserva o encontro anterior até o aceite da outra parte e retira o destino anterior. Ambos os participantes registram presença após o horário. Ausência ou contestação preserva a captura e encaminha o caso.
+
+| Caminho relativo a `/api/marketplace/orders/:id/program` | Operação |
+| --- | --- |
+| `GET /`, `POST /plan` e `POST /progress` | Programa, diagnóstico e plano assinados pelo mentor, com versões e progresso escrito pelo cliente |
+| `GET /plan/history` | Página anterior de versões assinadas, com cursor por versão |
+| `POST /check-ins` e `POST /check-ins/:checkInId/reply` | Check-in semanal, prazo, evidência opcional e resposta assinada |
+| `GET /meetings/:meetingNumber/booking`, `GET /meetings/:meetingNumber/slots` e `POST /meetings/:meetingNumber/booking` | Horários e agenda de cada encontro |
+| `/meetings/:meetingNumber/reschedule`, `/venue` e `/attendance` | Remarcação bilateral, destino privado e presença |
+| `POST /final` e `POST /accept` | Revisão final assinada e aceite da versão pelo cliente |
+
+Os comandos registram revisão esperada e chave de reenvio. A revisão final exige a realização dos encontros, a conclusão dos itens obrigatórios e a resposta aos check-ins existentes. O mentor entrega na janela de fechamento, e o cliente pode aceitar a versão publicada dentro da retenção do pedido. A continuidade exige nova contratação.
+
+Uma gravação ou um relatório compartilhado pode acompanhar um check-in do próprio pedido. A validade da concessão respeita a primeira data entre o fim das atividades, o prazo do pedido, o prazo do recurso e a expiração da concessão principal, se aplicável. Revogação, aceite ou encaminhamento operacional retiram o acesso. O texto já entregue conserva autoria e histórico. Na retenção, saem os conteúdos, comandos, encontros e referências à mídia. O comprovante e o encaminhamento operacional mínimo permanecem.
+
 ## Invariantes aprovadas para as fases seguintes
 
 - Identidade por organização e sessão por host continuam independentes de candidatura. Mentor avulso não usa o predicado escolar `assertStudentScope` para obter acesso contratado.

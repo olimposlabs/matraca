@@ -12,6 +12,8 @@ import { marketplaceCheckoutServices, registerMarketplaceAccess } from './market
 import { createMarketplaceCalendarClock, type MarketplaceClockFixture } from './marketplace-calendar-clock.js';
 import { registerMarketplaceCalendar } from './marketplace-calendar-routes.js';
 import { registerMarketplacePrivateLessonRoutes } from './marketplace-private-lesson-routes.js';
+import { registerMarketplaceProgramRoutes } from './marketplace-program-routes.js';
+import { registerMarketplaceProgramMeetings } from './marketplace-program-meetings-routes.js';
 import { mayRescheduleMarketplacePrivateLessonTx, syncMarketplacePrivateLessonBookingTx } from './marketplace-private-lessons.js';
 import type { MarketplaceCheckoutFixture } from './marketplace-order-contract.js';
 import { registerMentorAssets } from './mentor-assets.js';
@@ -113,6 +115,7 @@ export async function createApp(options: AppOptions = {}) {
   await registerPasswordIdentity(app, options.passwordProvider);
   const checkoutServices = marketplaceCheckoutServices(options.marketplaceCheckoutFixture);
   const calendarClock = createMarketplaceCalendarClock(options.marketplaceClockFixture);
+  app.decorate('marketplaceCalendarClock', calendarClock);
   await registerMarketplaceAccess(app, checkoutServices);
   await registerOrganizations(app);
   await registerMentorAssets(app);
@@ -130,6 +133,8 @@ export async function createApp(options: AppOptions = {}) {
       syncMarketplacePrivateLessonBookingTx(client, order, booking, await calendarClock(client)),
   });
   await registerMarketplacePrivateLessonRoutes(app, calendarClock);
+  await registerMarketplaceProgramRoutes(app, calendarClock, checkoutServices);
+  await registerMarketplaceProgramMeetings(app, { clock: calendarClock, services: checkoutServices });
   await registerMarketplaceMaterialCommands(app, checkoutServices);
   await registerMarketplaceMaterialReads(app, checkoutServices);
   await registerMarketplaceHumanReviewRoutes(app, checkoutServices);

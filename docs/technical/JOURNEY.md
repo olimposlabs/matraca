@@ -30,7 +30,7 @@ O objetivo escolhido passa a integrar o contexto da gravação, sujeito ao contr
 
 Em Hoje, `wallet.available` é `balance - reserved`. Salvar ou reproduzir uma prática não exige contratar avaliação. Saldo geral ou compra simulada não comprova autorização nem crédito elegível para OpenAI. A escolha do provedor permanece no servidor e no pedido persistido; a avaliação real exige liberação, consentimento e orçamento próprios. [Avaliação real](OPENAI.md) · [Créditos e cobrança](../CREDITOS_E_COBRANCA.md).
 
-O resumo de Hoje informa `courses.state` como `available`, `none` ou `disabled`; a ausência de cursos não bloqueia a prática. A última avaliação informa provedor, estado e `reportState` (`none`, `available` ou `removed`), sem ler o corpo do relatório. Um relatório removido continua distinto de um resultado disponível: não se recompõem notas ou prioridades a partir de dados apagados. `find_mentor` registra a intenção; contratação e acesso humano seguem indisponíveis até as fases do marketplace.
+O resumo de Hoje informa `courses.state` como `available`, `none` ou `disabled`. A prática está disponível em todos esses estados. A última avaliação informa provedor, estado e `reportState` (`none`, `available` ou `removed`) sem ler o corpo do relatório. Após a remoção, o histórico conserva o estado indisponível. A intenção `find_mentor` conduz ao catálogo ou ao pedido de ajuda. Os materiais são autorizados separadamente no pedido pago. [Contratos do marketplace](MARKETPLACE.md)
 
 ## Retenção
 
@@ -59,6 +59,8 @@ A evolução avulsa separa avaliações pela meta e revisão, modalidade, proved
 Em Evolução, “Comparar atividades de curso” leva a `/app/evolution/courses`, que conserva a visualização educacional e os grupos anteriores. Começar a prática de uma tarefa usa a meta própria quando ela está pronta. Se a meta ainda estiver em rascunho, o estúdio abre com a orientação da tarefa.
 
 A migração 024 conserva gravações antigas sem vínculos novos e acrescenta referências compostas de tarefa e tentativa anterior. Rotinas, tarefas e seus eventos entram no manifesto de remoção explícita. Antes de excluir as tarefas, o expurgo desassocia as gravações do escopo. As referências não ampliam prazos de mídia ou relatório. Pausas, reaberturas e repetições preservam os eventos existentes.
+
+O plano de um programa de mentoria fica no pedido de serviço. O mentor assina a orientação e o cliente relata seu progresso. Para compartilhar a gravação de uma nova prática, o cliente confirma a autorização daquele pedido e pode incluí-la em um check-in. A prática e as tarefas próprias continuam disponíveis na jornada pessoal. [Mentoria com plano](MARKETPLACE.md#av13--mentoria-e-plano-de-desenvolvimento)
 
 ## Jornada escolar e progresso
 

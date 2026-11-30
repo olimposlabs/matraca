@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { MarketplaceService } from './marketplace-access.js';
 import { marketplaceBookingStartsAtSchema, marketplaceSlotSearchSchema, type MarketplaceBooking, type MarketplaceSlot } from './marketplace-calendar-contract.js';
 import type { PrivateLessonCase } from './marketplace-private-lesson-contract.js';
+import type { MarketplaceProgramCase } from './marketplace-program-contract.js';
+import type { MarketplaceProgramWindow } from './marketplace-program-window.js';
 import type { PublishedOfferDocument } from './mentor-offer-schema.js';
 
 const version = z.number().int().min(1).max(2_147_483_647);
@@ -65,6 +67,7 @@ export interface CheckoutPreview {
   finance: MoneySnapshot;
   checkoutExpiresAt: string | null;
   bookingSlot: MarketplaceSlot | null;
+  programWindow: MarketplaceProgramWindow | null;
   serverNow: string;
   simulated: true;
 }
@@ -96,6 +99,7 @@ export interface MarketplaceOrder {
   cancellationMode: MarketplaceCancellationMode | null;
   booking: MarketplaceBooking | null;
   lessonCase: PrivateLessonCase | null;
+  programCase: MarketplaceProgramCase | null;
   checkoutExpiresAt: string;
   serverNow: string;
   createdAt: string;
@@ -127,6 +131,8 @@ export interface MarketplaceCheckoutFixture {
   requireHumanReviewMedia?: true;
   /** Exercise the standard slot prerequisite even if the fixture enables checkout. */
   requirePrivateLessonBooking?: true;
+  /** Exercise the standard first-meeting prerequisite even if the fixture enables checkout. */
+  requireDevelopmentMentoringBooking?: true;
   paymentOutcome?: (input: Readonly<MarketplacePaymentInput>) => MarketplacePaymentOutcome | Promise<MarketplacePaymentOutcome>;
 }
 
