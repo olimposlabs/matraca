@@ -38,6 +38,7 @@ let fixture: Awaited<ReturnType<typeof createPasswordFixture>> | undefined, brow
 let step = 'preparação';
 const errors: string[] = [],
   checks: string[] = [];
+const responses: { actor: string; path: string; status: number }[] = [];
 const redact = (value: string) =>
   value.replaceAll(testPassword, '[REDACTED]').replace(/[A-Za-z0-9_-]{43}/gu, '[REDACTED]');
 try {
@@ -128,11 +129,17 @@ try {
     headless: true,
     args: ['--host-resolver-rules=MAP *.localhost 127.0.0.1'],
   });
-  async function newPage() {
+  async function newPage(actor: 'cliente' | 'mentor') {
     const page = await (
       await browser!.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
     ).newPage();
     page.on('pageerror', (cause) => errors.push(redact(cause.message)));
+    page.on('response', (response) => {
+      const path = new URL(response.url()).pathname;
+      if (!response.request().isNavigationRequest() && !/^\/api\/(context|auth\/session|marketplace\/offers(?:\/|$))/u.test(path)) return;
+      responses.push({ actor, path: path.replace(/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/gu, ':id'), status: response.status() });
+      if (responses.length > 25) responses.shift();
+    });
     return page;
   }
   async function action(page: Page, path: string, method: string, label: string, status = 200) {
@@ -152,9 +159,12 @@ try {
     await page.getByLabel('Sua senha', { exact: true }).fill(testPassword);
     await action(page, '/api/auth/login', 'POST', 'Entrar');
     await expect(page).toHaveURL(`${origin}${destination}`);
+    const authenticated = await page.request.get(`${origin}/api/auth/session`);
+    assert.equal(authenticated.status(), 200, 'O contexto do navegador precisa conservar a sessão após o login.');
+    assert.equal((await authenticated.json()).user.id, user.userId);
   }
-  const page = await newPage(),
-    mentorPage = await newPage();
+  const page = await newPage('cliente'),
+    mentorPage = await newPage('mentor');
   await login(page, client, '/app/today');
   await login(mentorPage, mentor, '/mentor');
   const wallet = await getWallet(db, { orgId: org.orgId, userId: client.userId });
@@ -176,7 +186,14 @@ try {
     private_lesson: false,
     development_mentoring: false,
   });
-  await page.goto(`${base}/offers/${offer.id}`);
+  const offerPath = `/api/marketplace/offers/${offer.id}`;
+  const loadedOffer = page.waitForResponse((response) => new URL(response.url()).pathname === offerPath);
+  const documentResponse = await page.goto(`${base}/offers/${offer.id}`);
+  assert.equal(documentResponse?.status(), 200, 'O navegador precisa carregar a página pública da oferta.');
+  const loaded = await loadedOffer;
+  assert.equal(loaded.status(), 200, 'A oferta publicada precisa estar disponível no navegador.');
+  assert.equal((await loaded.json()).offer.canContract, true);
+  await expect(page.getByRole('heading', { name: draft.title, exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Revisar contratação', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Preparar uma gravação', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Criar pedido simulado', exact: true })).toHaveCount(0);
@@ -609,6 +626,7 @@ try {
         step,
         syntheticOnly: true,
         pageErrors: errors,
+        responses,
         error: redact(error instanceof Error ? (error.stack ?? error.message) : String(error)),
       },
       null,
