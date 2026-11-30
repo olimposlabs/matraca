@@ -51,7 +51,7 @@ Rotas integradas: `/app/mentoring` com `view='student'`, `/teacher/mentoring` co
 
 A tela de aluno abre seu próprio plano. Professor/gestor busca alunos autorizados e abre quatro seções paginadas: plano, mentorias, revisões humanas e avaliações. As permissões retornadas pelo backend determinam as ações. Formulários usam diálogo nativo com foco e bloqueio de fechamento durante envio. Conflito de revisão preserva os campos locais e oferece recarga explícita; respostas digitadas são mantidas na recarga.
 
-Mentoria pode ser registrada a partir de uma avaliação para vinculá-la como evidência. Correção abre novo registro com referência ao anterior. A tela de revisão mantém player privado e relatório original de IA identificado como simulado, separado da apreciação humana. Permite múltiplas observações, critério, nível opcional e trechos; o instante atual pode preencher o início e trechos registrados podem reposicionar o player. O histórico do plano mostra fotografia, autor e resposta em cada revisão.
+Mentoria pode ser registrada a partir de uma avaliação para vinculá-la como evidência. Correção abre novo registro com referência ao anterior. A tela de revisão identifica a origem do relatório como OpenAI ou simulação e exibe a apreciação humana em uma seção própria. A retirada da mídia oculta o player e os atalhos de reprodução. O professor pode escrever uma revisão enquanto a rubrica e o relatório estiverem disponíveis. A retirada de qualquer um deles mantém a leitura autorizada da apreciação existente e encerra a criação de novas revisões. Com dados disponíveis, a tela permite várias observações, nível opcional e trechos. O histórico do plano mostra fotografia, autor e resposta em cada revisão.
 
 ## Persistência e evidência
 

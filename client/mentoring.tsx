@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Clock3, MessageSquare, Plus, RefreshCw, Search, Target, X } from 'lucide-react';
+import type { EvaluationCriterion, EvaluationReport } from '../server/evaluation/provider';
 import { ApiError, apiJson } from './api';
 import { AuthenticatedArea, LogoutButton, useAuth } from './auth';
 import './mentoring.css';
@@ -11,8 +12,8 @@ type Plan = { id: string; studentId: string; kind: 'task' | 'goal'; title: strin
 type Session = { id: string; teacherId: string; teacherName?: string; occurredAt: string; evaluationId: string | null; difficulties: string[]; guidance: string; actions: string[]; followUpOn: string | null; supersedesId: string | null };
 type Observation = { criterionId: string; note: string; level?: number | null; startUs?: number; endUs?: number };
 type Review = { id: string; teacherId: string; teacherName?: string; evaluationId: string; summary: string; observations: Observation[]; supersedesId: string | null; createdAt: string };
-type Evaluation = { simulated: boolean; id: string; recordingId: string; status: string; objective: string; createdAt: string; hasAudio: boolean; hasVideo: boolean; durationMicroseconds: number; overallLevel: number | null;
-  criteria: { id: string; title: string; modality: string; descriptors: string[] }[]; report?: { summary: string; rubricVersion: string; observations: { criterionId: string; rationale: string; level: number | null }[] } };
+type Evaluation = { simulated: boolean; id: string; recordingId: string; status: string; objective: string; createdAt: string; hasAudio: boolean; hasVideo: boolean; mediaAvailable: boolean; durationMicroseconds: number; overallLevel: number | null };
+type EvaluationDetail = Evaluation & { criteria: EvaluationCriterion[] | null; report: EvaluationReport | null };
 type History = { revision: number; snapshot: Plan; response: string; actorName: string; actorRoles: string[]; createdAt: string };
 type Tab = 'plan' | 'sessions' | 'reviews' | 'evaluations';
 type Action = { kind: 'session'; initial?: Session; evaluationId?: string } | { kind: 'plan'; initial?: Plan } | { kind: 'review'; evaluationId: string; initial?: Review; readOnly?: boolean } | { kind: 'history'; item: Plan };
@@ -131,17 +132,115 @@ function PlanHistory({ item, onClose }: { item: Plan; onClose: () => void }) {
 }
 
 function ReviewForm({ evaluationId, initial, readOnly = false, onClose, saved }: { evaluationId: string; initial?: Review; readOnly?: boolean; onClose: () => void; saved: () => void }) {
-  const [evaluation, setEvaluation] = useState<Evaluation | null>(null), [error, setError] = useState<string | null>(null), [attempt, setAttempt] = useState(0), [pending, setPending] = useState(false);
-  const [clientKey] = useState(() => crypto.randomUUID()), [summary, setSummary] = useState(initial?.summary ?? ''), [observations, setObservations] = useState<Observation[]>(initial?.observations ?? []);
+  const [evaluation, setEvaluation] = useState<EvaluationDetail | null>(null);
+  const [error, setError] = useState<string | null>(null), [attempt, setAttempt] = useState(0), [pending, setPending] = useState(false);
+  const [clientKey] = useState(() => crypto.randomUUID());
+  const [summary, setSummary] = useState(initial?.summary ?? ''), [observations, setObservations] = useState<Observation[]>(initial?.observations ?? []);
   const player = useRef<HTMLMediaElement | null>(null);
-  useEffect(() => { const controller = new AbortController(); setError(null); void apiJson<{ evaluation: Evaluation }>(`/api/evaluations/${evaluationId}`, { signal: controller.signal }).then(result => { setEvaluation(result.evaluation); if (!initial) setObservations([{ criterionId: result.evaluation.criteria[0]?.id ?? '', note: '' }]); }).catch(problem => { if (!controller.signal.aborted) setError(errorMessage(problem)); }); return () => controller.abort(); }, [evaluationId, initial, attempt]);
-  const change = (index: number, patch: Partial<Observation>) => setObservations(current => current.map((item, position) => position === index ? { ...item, ...patch } : item));
-  const seek = (microseconds: number) => { if (player.current) { player.current.currentTime = microseconds / 1_000_000; player.current.focus(); } };
-  async function submit(event: FormEvent) {
-    event.preventDefault(); if (pending) return; setPending(true); setError(null);
-    try { await apiJson(`/api/mentoring/evaluations/${evaluationId}/reviews`, { method: 'POST', body: { clientKey, summary, observations, ...(initial ? { supersedesId: initial.id } : {}) } }); saved(); } catch (problem) { setError(errorMessage(problem)); setPending(false); }
+  const criteria = evaluation?.criteria ?? [];
+  const report = evaluation?.report;
+  const hasMedia = evaluation?.mediaAvailable && (evaluation.hasVideo || evaluation.hasAudio);
+  const canReview = !readOnly && evaluation?.status === 'completed' && !!report && criteria.length > 0;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setError(null);
+    void apiJson<{ evaluation: EvaluationDetail }>(`/api/evaluations/${evaluationId}`, { signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted) return;
+        setEvaluation(result.evaluation);
+        const firstCriterion = result.evaluation.criteria?.[0];
+        if (!initial && firstCriterion) setObservations([{ criterionId: firstCriterion.id, note: '' }]);
+      })
+      .catch(problem => { if (!controller.signal.aborted) setError(errorMessage(problem)); });
+    return () => controller.abort();
+  }, [evaluationId, initial, attempt]);
+
+  const criterionTitle = (id: string) => criteria.find(criterion => criterion.id === id)?.title ?? id;
+  const change = (index: number, patch: Partial<Observation>) =>
+    setObservations(current => current.map((item, position) => position === index ? { ...item, ...patch } : item));
+  function seek(microseconds: number) {
+    if (!player.current) return;
+    player.current.currentTime = microseconds / 1_000_000;
+    player.current.focus();
   }
-  return <Modal title={readOnly ? 'Gravação e apreciação' : initial ? 'Adicionar correção de revisão' : 'Revisar gravação'} onClose={onClose} pending={pending}>{!evaluation ? <State error={error} retry={() => setAttempt(value => value + 1)} /> : <><div className="mentoring-media"><h3>{evaluation.objective}</h3>{evaluation.hasVideo ? <video controls preload="metadata" ref={node => { player.current = node; }} src={`/api/recordings/${evaluation.recordingId}/media`} /> : <audio controls preload="metadata" ref={node => { player.current = node; }} src={`/api/recordings/${evaluation.recordingId}/media`} />}<small>Duração verificada: {(evaluation.durationMicroseconds / 1_000_000).toFixed(3)} segundos</small></div><details className="mentoring-ai"><summary>Relatório original da IA · simulação</summary><p>{evaluation.report?.summary}</p><small>Rubrica: {evaluation.report?.rubricVersion}</small>{evaluation.report?.observations.map((item, index) => <p key={index}><strong>{evaluation.criteria.find(criterion => criterion.id === item.criterionId)?.title ?? item.criterionId}: </strong>{item.rationale}</p>)}</details>
-      {readOnly ? initial && <div className="mentoring-form"><h3>Apreciação humana · {initial.teacherName ?? 'Professor responsável'}</h3><p className="mentoring-prose">{initial.summary}</p>{initial.observations.map((item, index) => <article className="mentoring-observation" key={index}><strong>{evaluation.criteria.find(criterion => criterion.id === item.criterionId)?.title ?? item.criterionId}{item.level != null ? ` · Nível ${item.level}` : ''}</strong><p>{item.note}</p>{item.startUs !== undefined && <button type="button" className="button button-secondary" onClick={() => seek(item.startUs!)}>Ir para {(item.startUs / 1_000_000).toFixed(3)}s – {(item.endUs! / 1_000_000).toFixed(3)}s</button>}</article>)}</div> : <form className="mentoring-form" onSubmit={submit}><p>A revisão é assinada por você e preserva o relatório original da IA.</p><label>Apreciação geral<textarea required maxLength={10000} rows={3} value={summary} onChange={event => setSummary(event.target.value)} disabled={pending} /></label>{observations.map((item, index) => <fieldset className="mentoring-observation" key={index}><legend>Observação {index + 1}</legend><div className="mentoring-form-columns"><label>Critério<select value={item.criterionId} onChange={event => change(index, { criterionId: event.target.value, level: undefined })} disabled={pending}>{evaluation.criteria.map(criterion => <option key={criterion.id} value={criterion.id}>{criterion.title}</option>)}</select></label><label>Nível observado<select value={item.level ?? ''} onChange={event => change(index, { level: event.target.value ? Number(event.target.value) : null })} disabled={pending}><option value="">Sem atribuir nível</option>{[1, 2, 3, 4].map(level => <option value={level} key={level}>{level} · {evaluation.criteria.find(criterion => criterion.id === item.criterionId)?.descriptors[level - 1]}</option>)}</select></label></div><label>Observação<textarea required maxLength={5000} rows={3} value={item.note} onChange={event => change(index, { note: event.target.value })} disabled={pending} /></label><div className="mentoring-form-columns"><label>Início do trecho (segundos)<input type="number" min="0" max={evaluation.durationMicroseconds / 1_000_000} step="0.001" value={item.startUs === undefined ? '' : item.startUs / 1_000_000} onChange={event => change(index, { startUs: event.target.value === '' ? undefined : Math.round(Number(event.target.value) * 1_000_000) })} disabled={pending} /></label><label>Fim do trecho (segundos)<input type="number" min="0.001" max={evaluation.durationMicroseconds / 1_000_000} step="0.001" value={item.endUs === undefined ? '' : item.endUs / 1_000_000} onChange={event => change(index, { endUs: event.target.value === '' ? undefined : Math.round(Number(event.target.value) * 1_000_000) })} disabled={pending} /></label></div><div className="mentoring-actions"><button type="button" className="button button-text" disabled={pending} onClick={() => change(index, { startUs: Math.round((player.current?.currentTime ?? 0) * 1000) * 1000 })}>Usar instante atual como início</button><button type="button" className="button button-text" disabled={pending} onClick={() => change(index, { startUs: undefined, endUs: undefined })}>Sem trecho específico</button>{observations.length > 1 && <button type="button" className="button button-text" disabled={pending} onClick={() => setObservations(current => current.filter((_, position) => position !== index))}>Remover observação</button>}</div></fieldset>)}<button type="button" className="button button-secondary" disabled={pending || observations.length >= 80} onClick={() => setObservations(current => [...current, { criterionId: evaluation.criteria[0].id, note: '' }])}><Plus size={16} />Adicionar observação</button>{error && <p className="form-error" role="alert">{error}</p>}<button className="button button-primary" type="submit" disabled={pending}>{pending ? 'Registrando…' : 'Registrar revisão humana'}</button></form>}
-    </>}</Modal>;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (pending || !canReview) return;
+    setPending(true);
+    setError(null);
+    try {
+      await apiJson(`/api/mentoring/evaluations/${evaluationId}/reviews`, { method: 'POST', body: { clientKey, summary, observations, ...(initial ? { supersedesId: initial.id } : {}) } });
+      saved();
+    } catch (problem) {
+      setError(errorMessage(problem));
+      setPending(false);
+    }
+  }
+
+  const title = readOnly ? 'Gravação e apreciação' : initial ? 'Adicionar correção de revisão' : 'Revisar gravação';
+  const mediaSource = evaluation ? `/api/recordings/${evaluation.recordingId}/media` : undefined;
+  return <Modal title={title} onClose={onClose} pending={pending}>
+    {!evaluation ? <State error={error} retry={() => setAttempt(value => value + 1)} /> : <>
+      <div className="mentoring-media">
+        <h3>{evaluation.objective}</h3>
+        {hasMedia ? <>
+          {evaluation.hasVideo
+            ? <video controls preload="metadata" ref={node => { player.current = node; }} src={mediaSource} />
+            : <audio controls preload="metadata" ref={node => { player.current = node; }} src={mediaSource} />}
+          <small>Duração verificada: {(evaluation.durationMicroseconds / 1_000_000).toFixed(3)} segundos</small>
+        </> : <p>Gravação indisponível.</p>}
+        {!report && <p>Relatório original indisponível.</p>}
+        {!readOnly && !canReview && <p>Uma nova revisão exige o relatório e os critérios originais.</p>}
+      </div>
+      {report && <details className="mentoring-ai">
+        <summary>Relatório original da IA · {report.simulated ? 'simulação' : 'OpenAI'}</summary>
+        <p>{report.summary}</p>
+        <small>Rubrica: {report.rubricVersion}</small>
+        {report.observations.map((item, index) => <p key={index}><strong>{criterionTitle(item.criterionId)}: </strong>{item.rationale}</p>)}
+      </details>}
+      {initial && !canReview && <div className="mentoring-form">
+        <h3>Apreciação humana · {initial.teacherName ?? 'Professor responsável'}</h3>
+        <p className="mentoring-prose">{initial.summary}</p>
+        {initial.observations.map((item, index) => <article className="mentoring-observation" key={index}>
+          <strong>{criterionTitle(item.criterionId)}{item.level != null ? ` · Nível ${item.level}` : ''}</strong>
+          <p>{item.note}</p>
+          {item.startUs !== undefined && item.endUs !== undefined && (
+            hasMedia ? <button type="button" className="button button-secondary" onClick={() => seek(item.startUs!)}>Ir para {(item.startUs / 1_000_000).toFixed(3)}s – {(item.endUs / 1_000_000).toFixed(3)}s</button>
+              : <small>Trecho registrado: {(item.startUs / 1_000_000).toFixed(3)}s – {(item.endUs / 1_000_000).toFixed(3)}s</small>
+          )}
+        </article>)}
+      </div>}
+      {canReview && <form className="mentoring-form" onSubmit={submit}>
+        <p>A revisão é assinada por você e preserva o relatório original da IA.</p>
+        <label>Apreciação geral<textarea required maxLength={10000} rows={3} value={summary} onChange={event => setSummary(event.target.value)} disabled={pending} /></label>
+        {observations.map((item, index) => <fieldset className="mentoring-observation" key={index}>
+          <legend>Observação {index + 1}</legend>
+          <div className="mentoring-form-columns">
+            <label>Critério<select value={item.criterionId} onChange={event => change(index, { criterionId: event.target.value, level: undefined })} disabled={pending}>
+              {criteria.map(criterion => <option key={criterion.id} value={criterion.id}>{criterion.title}</option>)}
+            </select></label>
+            <label>Nível observado<select value={item.level ?? ''} onChange={event => change(index, { level: event.target.value ? Number(event.target.value) : null })} disabled={pending}>
+              <option value="">Sem atribuir nível</option>
+              {[1, 2, 3, 4].map(level => <option value={level} key={level}>{level} · {criteria.find(criterion => criterion.id === item.criterionId)?.descriptors[level - 1]}</option>)}
+            </select></label>
+          </div>
+          <label>Observação<textarea required maxLength={5000} rows={3} value={item.note} onChange={event => change(index, { note: event.target.value })} disabled={pending} /></label>
+          {hasMedia ? <div className="mentoring-form-columns">
+            <label>Início do trecho (segundos)<input type="number" min="0" max={evaluation.durationMicroseconds / 1_000_000} step="0.001" value={item.startUs === undefined ? '' : item.startUs / 1_000_000} onChange={event => change(index, { startUs: event.target.value === '' ? undefined : Math.round(Number(event.target.value) * 1_000_000) })} disabled={pending} /></label>
+            <label>Fim do trecho (segundos)<input type="number" min="0.001" max={evaluation.durationMicroseconds / 1_000_000} step="0.001" value={item.endUs === undefined ? '' : item.endUs / 1_000_000} onChange={event => change(index, { endUs: event.target.value === '' ? undefined : Math.round(Number(event.target.value) * 1_000_000) })} disabled={pending} /></label>
+          </div> : item.startUs !== undefined && item.endUs !== undefined && <small>Trecho registrado: {(item.startUs / 1_000_000).toFixed(3)}s – {(item.endUs / 1_000_000).toFixed(3)}s</small>}
+          <div className="mentoring-actions">
+            {hasMedia && <button type="button" className="button button-text" disabled={pending} onClick={() => change(index, { startUs: Math.round((player.current?.currentTime ?? 0) * 1000) * 1000 })}>Usar instante atual como início</button>}
+            {(hasMedia || item.startUs !== undefined) && <button type="button" className="button button-text" disabled={pending} onClick={() => change(index, { startUs: undefined, endUs: undefined })}>Sem trecho específico</button>}
+            {observations.length > 1 && <button type="button" className="button button-text" disabled={pending} onClick={() => setObservations(current => current.filter((_, position) => position !== index))}>Remover observação</button>}
+          </div>
+        </fieldset>)}
+        <button type="button" className="button button-secondary" disabled={pending || observations.length >= 80} onClick={() => setObservations(current => [...current, { criterionId: criteria[0].id, note: '' }])}><Plus size={16} />Adicionar observação</button>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="button button-primary" type="submit" disabled={pending}>{pending ? 'Registrando…' : 'Registrar revisão humana'}</button>
+      </form>}
+    </>}
+  </Modal>;
 }

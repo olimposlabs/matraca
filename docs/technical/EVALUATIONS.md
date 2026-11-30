@@ -1,6 +1,6 @@
 # Avaliações e fila
 
-O modo real OpenAI foi autorizado em 24/11/2026 e está descrito em [Integração OpenAI](OPENAI.md). O mock continua disponível e é o padrão dos testes. Provedor e indicação de simulação são persistidos por pedido. Cenários de falha artificiais são aceitos apenas no mock. `GET /api/evaluation-capabilities` informa o modo e a duração máxima; `expectedProvider` permite recusar um pedido de uma tela desatualizada.
+O modo real OpenAI foi autorizado em 24/11/2026 e está descrito em [Integração OpenAI](OPENAI.md). O mock continua disponível e é o padrão dos testes. Provedor e indicação de simulação são persistidos por pedido. Cenários de falha artificiais são aceitos apenas no mock. `GET /api/evaluation-capabilities` informa o modo e a duração máxima. Se a consulta falhar, o formulário permite repeti-la antes de habilitar o envio. As regras de duração, consentimento e saldo continuam válidas. `expectedProvider` permite recusar um pedido de uma tela desatualizada.
 
 A avaliação usa uma gravação privada validada pelo servidor. A API considera a duração em microssegundos, a modalidade observada, o objetivo e a versão matriculada. O simulador recebe rubrica, perfil educacional e até cinco resultados recentes do mesmo aluno e organização. Notas e trechos são ilustrações determinísticas. O custo atribuído ao provedor simulado é zero.
 

@@ -11,7 +11,7 @@
 5. Após obter o lock da organização, o servidor revalida sessão, expiração, host, revogação, papéis, status e configuração da atividade; só então insere o registro e a auditoria em uma transação.
 6. A resposta inclui duração verificada e estimativa de créditos. Não reserva nem consome créditos. Essa operação pertence ao pedido de avaliação daF08.
 
-O limite de arquivo é200 MiB. Os containers aceitos são MP4, WebM, WAV e MP3. Gravação livre aceita áudio ou vídeo de até300 segundos e exige objetivo. Diagnóstico aceita até30 segundos e respeita `diagnosticEnabled`; o objetivo padrão descreve a comunicação inicial. Atividades de curso derivam limite, tipos de mídia e cenário da unidade publicada, até1800 segundos conforme o editor. Nenhuma tolerância implícita amplia o limite de duração.
+O limite padrão de arquivo é 200 MiB. O estúdio exibe o limite de bytes retornado pela política vigente e usa uma margem proporcional para encerrar a captura antes do teto. O servidor aplica o limite efetivo também no upload. Os containers aceitos são MP4, WebM, WAV e MP3. Gravação livre aceita áudio ou vídeo de até 300 segundos e exige objetivo. Diagnóstico aceita até 30 segundos e respeita `diagnosticEnabled`, com objetivo padrão sobre a comunicação inicial. Atividades de curso derivam limite, tipos de mídia e cenário da unidade publicada, até 1800 segundos conforme o editor. A duração é verificada com o teto exato da atividade.
 
 Mídia com faixa de vídeo é classificada como vídeo, mesmo que também tenha áudio. Sem faixa de vídeo, é classificada como áudio. O parser pode aceitar vídeo sem som; `hasAudio` e `hasVideo` ficam explícitos para que a avaliação trate critérios não observáveis corretamente. O parser verifica estrutura e disponibilidade dos pacotes; não afirma decodificação completa ou qualidade pedagógica do conteúdo. Os detalhes do probe estão em `MEDIA_PROBE.md`.
 
@@ -58,7 +58,7 @@ A rotina local aplica 30 dias à mídia bruta e adia a remoção enquanto houver
 
 A listagem sem `studentId` usa o próprio aluno. Gestores e professores devem indicar o aluno autorizado. Os registros são ordenados por criação decrescente e identificador; os filtros são aplicados no banco.
 
-Falhas: campos/multipart inválidos ou mídia truncada400; sessão revogada401; papel, vínculo ou funcionalidade indisponível403; recurso fora do tenant ou atividade não encontrada404; arquivo maior que200 MiB413; formato ou modalidade não aceita415; limite de duração/complexidade422. Todas as mutações seguem o header `x-matraca-request:1` e a proteção de origem da aplicação.
+Campos ou multipart inválidos e mídia truncada retornam 400. Sessão revogada retorna 401. Papel, vínculo ou funcionalidade indisponível retorna 403. Recurso fora da organização ou atividade não encontrada retorna 404. Arquivo acima do limite de tamanho retorna 413, formato ou modalidade incompatível retorna 415 e limite de duração ou complexidade retorna 422. Todas as mutações seguem o header `x-matraca-request:1` e a proteção de origem da aplicação.
 
 ## Integração interna
 

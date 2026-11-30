@@ -90,6 +90,49 @@ describe('OpenAI sem rede nos testes', () => {
     expect(JSON.stringify(calls)).not.toContain('sensitive');
   });
 
+  it.each([
+    { status: 401, content: null, expected: 'credentials', retryable: false },
+    { status: 403, content: 'Resposta intermediária', expected: 'credentials', retryable: false },
+    { status: 400, content: 'Resposta intermediária', expected: 'permanent', retryable: false },
+    { status: 429, content: 'Resposta intermediária', expected: 'temporary', retryable: true },
+    { status: 503, content: 'Resposta intermediária', expected: 'temporary', retryable: true },
+    { status: 200, content: 'Resposta ilegível', expected: 'invalid', retryable: false },
+  ])('classifica HTTP $status sem JSON e conserva a telemetria', async ({ status, content, expected, retryable }) => {
+    const { provider, calls, transport } = setup(body, new Response(content, {
+      status, headers: { 'x-request-id': 'req-unreadable' },
+    }));
+    await expect(provider.evaluate(context, options)).rejects.toMatchObject({ code: expected, retryable, message: expected });
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      httpStatus: status, requestId: 'req-unreadable', inputTokens: null, outputTokens: null,
+    });
+  });
+
+  it.each([
+    { status: 200, code: 'timeout', retryable: true },
+    { status: 403, code: 'credentials', retryable: false },
+  ])('classifica HTTP $status quando a leitura é interrompida', async ({ status, code, retryable }) => {
+    const controller = new AbortController();
+    const { provider, calls, transport } = setup();
+    transport.mockReset().mockImplementationOnce(async () => {
+      const stream = new ReadableStream({
+        pull(bodyController) {
+          controller.abort();
+          bodyController.error(new DOMException('Leitura interrompida', 'AbortError'));
+        },
+      });
+      return new Response(stream, { status });
+    });
+
+    await expect(provider.evaluate(context, { ...options, signal: controller.signal })).rejects.toMatchObject({
+      code, retryable,
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ httpStatus: status, inputTokens: null, outputTokens: null });
+  });
+
   it('aborta sem nova chamada e registra falha de transporte sem presumir tokens zero', async () => {
     const { provider, transport, calls } = setup();
     transport.mockReset().mockRejectedValue(new Error('internal-sensitive-payload'));

@@ -94,22 +94,45 @@ try {
   await db.query(`INSERT INTO live_evaluation_policies(org_id,enabled,organization_limits,student_limits,revision,include_experience)
     VALUES($1,true,$2,$2,1,true)`, [orgId, limits]);
   await db.query('INSERT INTO live_evaluation_members(org_id,student_id) VALUES($1,$2)', [orgId, userId]);
-  await grantCredits(db, { orgId, userId, amount: 1, eventKey: 'evaluation-ui-consent', reason: 'Validação local',
-    source: 'manual', sourceRef: 'fixture', actorUserId: userId, liveEligible: true });
   // No real worker or transport is started. The browser exercises admission and cancellation.
   app = await createApp({ databaseUrl: url.toString(), storageRoot: join(temp, 'objects'), evaluationProvider: 'openai', liveLimits: limits });
   await app.listen({ host: '127.0.0.1', port: 3008 });
   await page.goto(`${base}/app/recordings`);
+  const capabilitiesUrl = '**/api/evaluation-capabilities';
+  let availabilityRequests = 0;
+  await page.route(capabilitiesUrl, route => {
+    availabilityRequests += 1;
+    return availabilityRequests === 1 ? route.fulfill({ status: 503, json: {} }) : route.continue();
+  });
   await page.getByRole('button', { name: new RegExp(objective.replace('.', '\\.')) }).click();
-  const confirm = page.getByRole('checkbox', { name: /Autorizo o envio/ });
-  const experience = page.getByRole('checkbox', { name: /Incluir também o nível/ });
+  const action = page.locator('.evaluation-action');
+  const refreshAvailability = action.getByRole('button', { name: 'Atualizar disponibilidade' });
+  const requestEvaluation = action.getByRole('button', { name: 'Solicitar avaliação' });
+  const confirm = action.getByRole('checkbox', { name: /Autorizo o envio/ });
+  const experience = action.getByRole('checkbox', { name: /Incluir também o nível/ });
+  await expect(action.getByRole('alert')).toContainText('O serviço não está disponível agora.');
+  await expect(requestEvaluation).toBeDisabled();
+  await refreshAvailability.click();
+  await expect(confirm).toBeVisible();
+  await expect(action.getByRole('status')).toHaveText('Saldo habilitado para avaliação real: 0.');
+  assert.equal(availabilityRequests, 2);
+  await page.unroute(capabilitiesUrl);
+
+  await confirm.check();
+  await expect(requestEvaluation).toBeDisabled();
+  await confirm.uncheck();
+  await grantCredits(db, { orgId, userId, amount: 1, eventKey: 'evaluation-ui-consent', reason: 'Validação local',
+    source: 'manual', sourceRef: 'fixture', actorUserId: userId, liveEligible: true });
+  await refreshAvailability.click();
+  await expect(action.getByRole('status')).toHaveText('Saldo habilitado para avaliação real: 1.');
   await expect(confirm).toBeVisible();
   await expect(experience).not.toBeChecked();
-  await expect(page.getByRole('button', { name: 'Solicitar avaliação' })).toBeDisabled();
+  await expect(requestEvaluation).toBeDisabled();
   await confirm.check();
   await experience.check();
   await db.query('UPDATE live_evaluation_policies SET include_experience=false WHERE org_id=$1', [orgId]);
-  await page.getByRole('button', { name: 'Solicitar avaliação' }).click();
+  await requestEvaluation.click();
+  await expect(confirm).toBeVisible();
   await expect(experience).not.toBeVisible();
   await expect(confirm).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Retomar solicitação' })).toBeDisabled();
@@ -120,7 +143,7 @@ try {
   await expect(page.getByText('A avaliação foi cancelada e a reserva foi liberada.')).toBeVisible();
   assert.deepEqual(await getWallet(db, { orgId, userId }), { balance: 4, reserved: 0, available: 4 });
   assert.deepEqual(errors, []);
-  process.stdout.write('F08 UI: upload, relatório simulado, mídia por faixa, saldo, retries e histórico passaram. S06: consentimento, mudança de política e cancelamento sem chamadas externas.\n');
+  process.stdout.write('F08 UI: upload, relatório simulado, mídia por faixa, saldo, retries e histórico passaram. S06/RB03: recuperação de disponibilidade, saldo, consentimento, mudança de política e cancelamento passaram sem chamadas externas.\n');
 } finally {
   await browser?.close();
   await stopWorker?.();
