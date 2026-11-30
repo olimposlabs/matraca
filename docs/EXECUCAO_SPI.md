@@ -14,8 +14,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | --- | --- | --- |
 | AV01 | Concluída tecnicamente | PR #38, merge `8e243cc`; fechamento PR #39, merge `6075d1d`; CI e revisões verdes, 412 testes e 65 regressões pós-merge |
 | AV02 | Concluída tecnicamente | PR #40, merge `48cd5ac`; fechamento PR #41, merge `7e274f1`; CI/revisões verdes e 84 regressões pós-merge |
-| AV03 | Concluída tecnicamente | PR #42, merge `62a1e74`; 477 testes e onze roteiros Chromium no Linux, revisão e smoke pós-merge |
-| AV04–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV03 | Concluída tecnicamente | PR #42, merge `62a1e74`; fechamento PR #43, merge `003da73`; CI/revisões e smoke pós-merge |
+| AV04 | Validação técnica | Base `003da73`; landing direta, onboarding, Hoje e objetivo na prática |
+| AV05–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -66,6 +67,18 @@ A [PR #42](https://github.com/olimposlabs/matraca/pull/42) foi integrada em `62a
 Após o merge, passaram 87 testes em sete arquivos de identidade, cadastro, recuperação, concorrência, upgrade, expurgo e inbox. `npm exec -- tsx scripts/check-password-auth-ui.ts` confirmou novamente as jornadas de senha nos três portais em Chromium. A homologação manual permanece posterior e o avanço depende do fechamento técnico deste registro.
 
 O job de negócio da main e a primeira CI do fechamento `46438747356` identificaram uma corrida no roteiro de gamificação: dois indicadores transitórios com papel `status` coincidiam antes da confirmação de encerramento. O roteiro passou a aguardar a mensagem esperada na região da campanha. As verificações da concessão única de prêmios no banco e de repetição do encerramento permanecem no teste. A correção altera somente o roteiro de teste.
+
+O fechamento [PR #43](https://github.com/olimposlabs/matraca/pull/43) foi integrado em `003da73d9c05248d3d7908a417b80b4f3772d142`. O head `e66e467eff6ad4de1882d453a50963e2bd912856` passou nos dois jobs da [CI `46439350252`](https://github.com/olimposlabs/matraca/actions/runs/46439350252), incluindo gamificação e senha no Linux, na [segunda revisão Codex](https://github.com/olimposlabs/matraca/pull/43#issuecomment-7281349175) e na revisão independente. A árvore do merge é igual à revisada. Os dois jobs da [CI terminal `46440826184`](https://github.com/olimposlabs/matraca/actions/runs/46440826184) passaram na main. Não houve deploy.
+
+#### AV04 — baseline e fronteiras
+
+Branch `codex/av04-client-journey`, base `003da73d9c05248d3d7908a417b80b4f3772d142`. Escopo: entrada avulsa por três intenções, página Hoje, objetivo e preferências retomáveis, e vínculo opcional da gravação livre ou diagnóstica com a revisão do objetivo. A jornada escolar conserva suas entradas, perfil, URLs e permissões. A prática direta continua disponível sem turma, curso, saldo, objetivo completo ou mentor.
+
+Aceite AM08, AM11, AM30 e AM32. Verificar papéis e isolamento de metas; recarga, edição e retomada; ausência de curso e saldo; relatório removido; primeira prática sem avaliação obrigatória; concorrência de versão, expurgo e regressão escolar. O saldo geral não libera OpenAI nem comprova cobertura de custos. Objetivos não entram em URL, trilha de auditoria ou contexto enviado ao provedor por padrão. Riscos: misturar contexto escolar, revelar objetivo de terceiro, reusar revisão alterada e sugerir avaliação indisponível. Rollback restaura a navegação anterior e preserva os objetivos e dados gravados. Homologação manual permanece posterior.
+
+Em Node 24, passaram 506 testes em 37 arquivos. Os 29 casos novos cobrem objetivos, Hoje, privilégios, expurgo, disputa de revisão, repetição segura e ligação à gravação real. O ensaio com banco descartável aplicou a migração 023 e exercitou o papel restrito antes e depois da restauração. Cadastro e compra, acesso por senha, curso completo e sandbox passaram em Chromium. A revisão independente encontrou uma corrida de abas na criação do primeiro objetivo e na reutilização da revisão de preferências. A criação agora valida a versão esperada antes de gravar, e editar o objetivo conserva a revisão de preferências apresentada àquela aba. O foco passa à próxima etapa ou ao erro após salvar.
+
+O roteiro novo `scripts/check-avulso-journey-ui.ts` passou com as três entradas, rascunho retomado, edição e conflito entre abas, gravação vinculada sem saldo ou curso, relatório removido, portal parceiro, largura móvel e teclado. Build, tipos, lint e CSP também passaram. O comando agregado tem doze roteiros. Business E2E conserva essa suíte e deixa de repeti-la quando a alteração se limita ao registro SPI e à matriz AM. A validação principal segue em toda PR e na main.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

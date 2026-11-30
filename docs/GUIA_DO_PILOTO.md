@@ -4,13 +4,18 @@
 
 Entre com e-mail e senha. Contas antigas sem senha usam “Esqueci minha senha”; no terminal, consulte `npm run inbox -- --email EMAIL --host HOST`, abra a recuperação e defina a senha, depois entre. Novos clientes e mentores confirmam cadastro por código, e convites escolares têm ativação por código. Nenhum código ou link de recuperação entra automaticamente na conta. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md)
 
-## Aluno avulso
+## Cliente avulso
 
-1. Entre em Matraca com `ana@exemplo.test` e complete o perfil. Comece pela trilha ou escolha o diagnóstico.
-2. Abra o curso em Minha jornada. Leia uma aula, complete o checklist e grave ou envie uma amostra de até 30 segundos para a atividade. A página mostra os créditos disponíveis e o limite da atividade.
-3. Solicite a avaliação simulada. Abra o relatório, selecione um trecho indicado e confira a posição do player. Consulte a carteira para ver o débito e Minha evolução para comparar tentativas.
-4. Faça uma revisão de módulo com até cinco minutos. O débito considera a duração verificada e arredonda a cobrança para o minuto seguinte quando há fração.
-5. Em um novo cadastro avulso, abra a Loja, revise uma oferta e simule o pagamento. Confirme a matrícula ou os créditos no portal. Com `aluno2@matraca.test`, consulte a compra já incluída pelo seed de exemplos.
+1. Na página inicial do Matraca, escolha “Preparar uma fala importante”, “Criar uma rotina de prática” ou “Encontrar ajuda de um mentor”. Cadastre uma conta de cliente, confirme o código e entre com senha. Quem já tem conta pode usar “Já tenho uma conta”. A preparação abre com a intenção escolhida. Você descreve seu objetivo dentro da conta.
+2. Se entrou pela página Hoje, abra “Preparar meu objetivo”. Descreva o objetivo da fala. Situação, público, mensagem principal, resultado desejado, data e preferências são opcionais. Você pode começar sem informar profissão, estar em turma ou comprar curso. Use “Salvar e continuar” ou “Salvar e sair” para retomar o rascunho depois. “Continuar depois sem salvar esta etapa” descarta os campos ainda não salvos.
+3. Em Hoje, use “Praticar este objetivo” para abrir o estúdio com o texto salvo. Confira ou ajuste o texto para esta tentativa, grave ou envie um arquivo e reproduza a prévia. A prática livre admite até cinco minutos; o primeiro diagnóstico, quando habilitado, até 30 segundos. Também é possível usar “Praticar” antes de concluir a preparação.
+4. Salve a gravação sem solicitar avaliação. Se o saldo disponível estiver zerado ou reservado, Hoje explica essa opção. Ausência de curso ou cursos desativados não impedem a prática. Para avaliar, confira o provedor, o consumo e as condições mostradas no pedido; créditos gerais ou uma compra simulada não liberam a OpenAI real.
+5. Depois da avaliação, abra o relatório, selecione um trecho indicado e confira a posição do player. Hoje permite retomar a última avaliação livre ou diagnóstica e distingue relatório removido de relatório disponível. Consulte Evolução para comparar tentativas e Conta → Minha carteira para ver o débito. A cobrança considera a duração verificada e arredonda para o minuto seguinte quando há fração.
+6. Edite o objetivo em Hoje e confira que uma nova prática usa a versão atual. Se outra aba tiver alterado o rascunho, a tela mantém sua edição e informa o conflito. “Recarregar e descartar esta edição” recupera o estado salvo. As gravações anteriores conservam o próprio texto.
+
+A opção de encontrar um mentor conserva a intenção e apresenta os três formatos previstos: aula particular, avaliação humana de gravação e mentoria com plano. As contratações ainda não estão abertas nesta fase. Quem se cadastra somente como mentor recebe a visão geral da conta; isso não concede área de aluno, acesso a materiais de clientes ou habilitação para vender serviços.
+
+Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avaliações, conquistas, carteira, loja e troca de senha. Para experimentar um curso, use Conta → Minha jornada ou Meus cursos, leia uma aula, complete o checklist e confira o limite da atividade antes de gravar. Para experimentar uma compra, use Conta → Loja e simule o pagamento; confirme a matrícula ou os créditos no portal. Com `aluno2@matraca.test`, há uma compra incluída pelo seed de exemplos. A entrada direta não substitui os vínculos escolares existentes.
 
 ## Escola, professores e aluno parceiro
 
@@ -27,4 +32,4 @@ Entre com e-mail e senha. Contas antigas sem senha usam “Esqueci minha senha�
 3. Em Operação, filtre por organização, escola e aluno. Compare minutos verificados, créditos, pedidos e faturas. Ajuste um cenário local, teste o resultado e restaure a configuração.
 4. Para um exercício de fechamento, use um sandbox sem fatura de exemplo. Cadastre um contrato, confirme uma avaliação, consulte a prévia e avance o relógio financeiro para depois do corte. Compare consumo da competência e licenças do mês seguinte. A liquidação é simulada.
 
-A mídia de demonstração é sintética. A qualidade do feedback de IA e o custo real por minuto serão medidos com um provedor conectado. [Operações e recuperação](OPERATIONS.md)
+A mídia de demonstração é sintética. O piloto oferece avaliação simulada; o uso da OpenAI exige liberação explícita, crédito elegível e consentimento no pedido. Salvar um objetivo ou uma gravação não concede essas autorizações. A homologação manual permanece para a rodada posterior prevista no [registro SPI](EXECUCAO_SPI.md). Consulte as [operações](OPERATIONS.md) para os ensaios autorizados com o provedor real.
