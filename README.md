@@ -2,6 +2,19 @@
 
 O Matraca ajuda a praticar oratória com uma trilha de estudo, gravações e avaliações por rubrica. O piloto atende alunos avulsos e organizações parceiras com identidade visual própria, escolas, professores e mentorias. Cada domínio tem contas e sessões independentes.
 
+## Estado do piloto para o pitch
+
+Versão de referência em 30/11/2026, `37349cb6`, com a revisão da base e a AV10 integradas. A validação automatizada da AV10 passou com 887 testes e 18 roteiros de negócio. A homologação manual e a validação pedagógica do feedback continuam pendentes. [Registro SPI](docs/EXECUCAO_SPI.md#av10--integração-e-smoke)
+
+| Frente | O que demonstrar no piloto local |
+| --- | --- |
+| Aluno avulso | Preparar uma fala ou rotina, gravar ou enviar áudio e vídeo, salvar a prática e seguir do feedback por rubrica para a próxima tentativa. O curso base tem 12 módulos, 36 aulas e 12 revisões. |
+| Escola e organização | Marca própria, domínios e sessões separados, escolas, turmas, professores, mentoria, cursos e rubricas configuráveis, créditos e rankings. |
+| Backoffice | Cadastro de organizações, catálogo, preços, acompanhamento de uso e apuração de faturas. Valores de demonstração são ilustrativos. |
+| Marketplace | Perfis aprovados, catálogo de ofertas, pedidos de ajuda, propostas privadas e seleção temporária. Checkout simulado e consentimento revogável para insumos do pedido foram verificados em ambiente de testes isolado. A contratação no fluxo normal depende da liberação de cada serviço nas AV11–AV13. |
+
+O sandbox usa IA, e-mail e pagamentos simulados. Há integração local opcional com a OpenAI, já verificada tecnicamente com mídia sintética. Publicação, infraestrutura AWS e cobrança real permanecem etapas futuras. [Roteiro de demonstração](docs/GUIA_DO_PILOTO.md) · [Matriz de aceite](docs/technical/PILOT_ACCEPTANCE.md#homologação-manual-consolidada) · [Limites do marketplace](docs/technical/MARKETPLACE.md#disponibilidade-dos-serviços)
+
 ## Rodar o piloto
 
 Use Node 24 LTS e inicie o Docker. Na pasta do projeto, execute:
@@ -30,7 +43,7 @@ npm run inbox -- --email ana@exemplo.test --host matraca.localhost
 
 O link de recuperação permite definir a senha e depois exige login normal. Para novas contas, escolha cadastro de cliente ou mentor, defina sua senha e digite o código recebido na caixa local; confirmar o código não inicia sessão. Convites escolares também usam código de ativação. Para testar a primeira compra sem matrícula anterior, crie um cliente sintético no portal Matraca.
 
-O cliente avulso entra na página Hoje. Escolhe se quer preparar uma fala, criar o hábito de praticar ou conhecer a ajuda de um mentor. O objetivo pode ser salvo para retomar depois. Gravar e salvar uma prática continua disponível sem matrícula ou saldo. O diretório do Matraca mostra perfis profissionais aprovados. O catálogo apresenta ofertas por serviço, idioma, formato, preço e disponibilidade declarada. Mentores preparam a candidatura e gerenciam ofertas em uma área própria. O cliente pode publicar um resumo de pedido para mentores aprovados, receber propostas privadas e reservar uma delas temporariamente. O piloto ainda mantém a contratação fechada.
+O cliente avulso entra na página Hoje. Escolhe se quer preparar uma fala, criar o hábito de praticar ou conhecer a ajuda de um mentor. O objetivo pode ser salvo para retomar depois. Gravar e salvar uma prática continua disponível sem matrícula ou saldo. [Jornadas do piloto](docs/GUIA_DO_PILOTO.md)
 
 ## Exemplos e ambiente de teste
 

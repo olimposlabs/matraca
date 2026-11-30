@@ -34,7 +34,7 @@ O estágio atual pede interesse, descoberta e pilotos conforme disponibilidade. 
 
 ## Base factual e pesquisa
 
-A fonte técnica mais recente foi conferida na main `2a7b728`, em checkout isolado, pois a cópia em Documents estava em branch anterior e tinha arquivos descarregados pelo iCloud. A versão atual inclui integração real OpenAI e registro de teste técnico com mídia sintética em 24/11/2026. Qualidade pedagógica, homologação humana e lançamento público não foram tratados como concluídos. O mock continua disponível; as telas simuladas propostas nos roteiros devem ser identificadas como tal.
+A base histórica dos roteiros é a main `2a7b728`, que inclui o ensaio técnico com mídia sintética na OpenAI em 24/11/2026. Para regenerar o pitch, use o [estado do piloto para o pitch](../../../README.md#estado-do-piloto-para-o-pitch), atualizado com a revisão da base, a AV10 e os limites da demonstração padrão. Qualidade pedagógica, homologação humana e lançamento público não foram tratados como concluídos. O mock continua disponível; as telas simuladas propostas nos roteiros devem ser identificadas como tal.
 
 A pesquisa original cobre **10 ofertas com comunicação pública acessível e uma referência histórica**: Vox2you, Clube da Fala, The Speaker, Verbalizei, Yoodli, Orai, Speeko, VirtualSpeech, PitchVantage, Quantified e Poised. A extensão aprofunda Yoodli para vendas e acrescenta Second Nature. Fontes oficiais, diferenças de modalidade e limites estão no [baseline](BASELINE_MERCADO.md) e na [campanha comercial](EXTENSAO_COMERCIAL.md). O acesso direto a publicações do Instagram foi limitado; não foram inventados dados de engajamento nem “formatos vencedores”.
 
