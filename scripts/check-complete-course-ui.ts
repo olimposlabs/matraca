@@ -163,6 +163,17 @@ try {
   await student.goto(`${studentBase}/app/journey`, { waitUntil: 'domcontentloaded' });
   await expect(student.getByText('48 de 48 unidades concluídas', { exact: true })).toBeVisible();
   await screenshot('journey');
+
+  await student.getByRole('navigation', { name: 'Navegação do seu espaço', exact: true }).getByRole('link', { name: 'Evolução', exact: true }).click();
+  await expect(student.getByRole('heading', { name: 'Minha evolução', exact: true })).toBeVisible();
+  await student.getByRole('link', { name: 'Comparar atividades de curso', exact: true }).click();
+  await expect(student).toHaveURL(`${studentBase}/app/evolution/courses`);
+  const courseComparisons = student.getByRole('combobox', { name: 'Conjunto de critérios para comparar', exact: true });
+  const courseGroup = courseComparisons.locator('option').filter({ hasText: /Atividade de curso/u }).first();
+  await expect(courseGroup).toBeAttached();
+  await courseComparisons.selectOption((await courseGroup.getAttribute('value'))!);
+  await expect(student.locator('.journey-attempt-history').getByRole('link').first()).toBeVisible();
+
   const finalWallet = await getWallet(db, target); assert.deepEqual(finalWallet, { balance: 63, available: 63, reserved: 0 });
   assert.equal(expectedBalance, 63); assert.equal(results.length, 48); assert.equal(results.reduce((sum, unit) => sum + unit.checklist, 0), 192);
   assert.equal((await db.query("SELECT count(*)::int AS total FROM evaluation_requests WHERE status='completed'")).rows[0].total, 50);
@@ -172,9 +183,9 @@ try {
     schema, port, testPolicy: { maxEvaluationsPerHour: 120 }, curriculumSha256: curriculum.provenance.sourceSha256,
     completedUnits: 48, evaluations: 50, courseVersion: version.version, versionId: version.id,
     initialCredits: 1, studyCredits: 96, completionCredits: 20, courseConsumption: 52, freePracticeConsumption: 2,
-    reviewProbe, finalWallet, units: results, screenshots, pageErrors,
+    reviewProbe, courseComparisonAccessible: true, finalWallet, units: results, screenshots, pageErrors,
   }, null, 2));
-  process.stdout.write('F14 J03/J20: 48/48 unidades autorais, 192 itens, 50 avaliações, revisão300s/player/evidência, carteira63/reservado0, práticas livres cursos ON/OFF, versão preservada e zero pageerrors passaram.\n');
+  process.stdout.write('F14 J03/J20: 48/48 unidades autorais, 192 itens, 50 avaliações, revisão300s/player/evidência, carteira63/reservado0, práticas livres cursos ON/OFF, versão preservada, comparação de atividades de curso e zero pageerrors passaram.\n');
 } catch (error) {
   const safeError = (error instanceof Error ? error.message : String(error)).replace(/token=[^\s"'&)<]+/gi, 'token=[REDACTED]');
   await mkdir(resolve('.data'), { recursive: true });

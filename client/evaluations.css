@@ -49,3 +49,5 @@
   .evaluation-evidence { border: 0; padding: 0; box-shadow: none; }
   .evaluation-panel { break-inside: avoid; border-color: #b6b6b6; }
 }
+
+.evaluation-next-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
