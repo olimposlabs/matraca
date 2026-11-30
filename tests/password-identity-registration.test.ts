@@ -192,6 +192,23 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
     expect((await post(start.org, 'verify-email', { challengeId: start.challengeId, code: start.mail.code }, continuedCookie)).statusCode).toBe(204);
   });
 
+  it('mantém a confirmação pendente quando o reenvio atinge o limite', async () => {
+    const start = await registration();
+    const body = { challengeId: start.challengeId };
+    for (let count = 0; count < 10; count++) {
+      const response = await post(start.org, 'resend-code', body, start.cookie);
+      expect(response.statusCode).toBe(202);
+      expect(response.json().challengeId).toBe(start.challengeId);
+      expect(responseCookies(response)).toBe(start.cookie);
+    }
+    const limited = await post(start.org, 'resend-code', body, start.cookie);
+    expect(limited.statusCode).toBe(202);
+    expect(limited.json().challengeId).toBe(start.challengeId);
+    expect(responseCookies(limited)).toBe('');
+    expect(await fixture.mail(start.org.orgId)).toHaveLength(1);
+    expect((await post(start.org, 'verify-email', { ...body, code: start.mail.code }, start.cookie)).statusCode).toBe(204);
+  });
+
   it('cadastro repetido devolve resposta genérica sem sobrescrever credencial ou papel existente', async () => {
     const org = await fixture.tenant();
     const existing = await fixture.seedUser({ org, password: testPassword });

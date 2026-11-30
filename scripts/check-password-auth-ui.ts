@@ -116,6 +116,7 @@ try {
   assert.equal((await page.evaluate(() => document.cookie)).includes('matraca_verification_intent_'), false);
   await page.reload();
   await expect(page.getByLabel('Código de confirmação', { exact: true })).toHaveAttribute('autocomplete', 'one-time-code');
+  await expect(page.getByRole('link', { name: 'Começar novamente', exact: true })).toHaveAttribute('href', '/register/client');
   const codeMail = await mail(challengeId);
   await page.getByLabel('Código de confirmação', { exact: true }).fill(codeMail.code === '00000000' ? '11111111' : '00000000');
   await submit(page, 'verify-email', 'Confirmar e-mail', 400);
@@ -170,12 +171,39 @@ try {
   const secondContext = await browser.newContext();
   const secondPage = observe(await secondContext.newPage());
   await login(secondPage, base, email, replacementPassword);
-  const recovery = await forgot(page, org, email);
-  await page.goto(recovery.link!);
-  await expect(page.getByLabel('Nova senha', { exact: true })).toBeVisible();
+  const previousRecovery = await forgot(page, org, email);
+  await page.goto(previousRecovery.link!);
+  const resetPassword = page.getByLabel('Nova senha', { exact: true });
+  const resetButton = page.getByRole('button', { name: /^(Redefinir senha|Aguarde…)$/u });
+  await expect(resetPassword).toBeVisible();
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  // Hold the previous submission while a newer link is opened in the same tab.
+  let allowPreviousReset = () => {};
+  const previousResetGate = new Promise<void>(resolve => { allowPreviousReset = resolve; });
+  await page.route('**/api/auth/reset-password', async route => {
+    await previousResetGate;
+    await route.continue();
+  }, { times: 1 });
+  const previousResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/reset-password'
+    && response.request().method() === 'POST').catch(() => null);
+  let recovery: PasswordMail;
+  try {
+    await resetPassword.fill(replacementPassword);
+    await resetButton.click();
+    await expect(resetButton).toBeDisabled();
+    recovery = await forgot(secondPage, org, email);
+    step = 'novo link de recuperação na mesma aba';
+    assert.equal(await page.goto(recovery.link!), null, 'O novo link usa o documento já aberto.');
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
+    await expect(resetPassword).toHaveValue('');
+    await expect(resetButton).toBeDisabled();
+  } finally { allowPreviousReset(); }
+  assert.equal((await previousResponse)?.status(), 400);
+  await expect(resetButton).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   assert.equal((await session(page)).user.id, clientId, 'GET de recuperação não altera a sessão.');
   assert.equal((await db.query('SELECT consumed_at FROM identity_challenges WHERE id=$1', [recovery.id])).rows[0].consumed_at, null);
-  await page.getByLabel('Nova senha', { exact: true }).fill(testPassword);
+  await resetPassword.fill(testPassword);
   await submit(page, 'reset-password', 'Redefinir senha', 204);
   await expect(page).toHaveURL(`${base}/login?notice=password-reset`);
   assert.equal((await page.request.get(`${base}/api/auth/session`)).status(), 401);
@@ -192,12 +220,23 @@ try {
   // Mentor signup has no implicit student capability or wallet.
   const mentorContext = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   const mentorPage = observe(await mentorContext.newPage());
-  await mentorPage.goto(`${base}/register/mentor`);
+  await mentorPage.goto(`${base}/register/mentor?intent=find_mentor`);
   await mentorPage.getByLabel('Como podemos chamar você?', { exact: true }).fill('Mentora sintética');
   await mentorPage.getByLabel('Seu e-mail', { exact: true }).fill('mentora@example.test');
   await mentorPage.getByLabel('Crie sua senha', { exact: true }).fill(testPassword);
   const mentorResponse = await submit(mentorPage, 'register/mentor', 'Criar conta de mentor', 202);
-  const mentorMail = await mail((await mentorResponse.json()).challengeId);
+  const mentorChallengeId = (await mentorResponse.json()).challengeId as string;
+  const restartMentor = mentorPage.getByRole('link', { name: 'Começar novamente', exact: true });
+  await expect(restartMentor).toHaveAttribute('href', '/register/mentor?intent=find_mentor');
+  await mentorPage.reload();
+  await expect(restartMentor).toHaveAttribute('href', '/register/mentor?intent=find_mentor');
+  await db.query("UPDATE identity_challenges SET created_at=clock_timestamp()-interval '2 minutes' WHERE id=$1", [mentorChallengeId]);
+  const resentMentor = await submit(mentorPage, 'resend-code', 'Reenviar código', 202);
+  const renewedMentorId = (await resentMentor.json()).challengeId as string;
+  assert.notEqual(renewedMentorId, mentorChallengeId);
+  await expect(mentorPage).toHaveURL(`${base}/verify-email?challengeId=${renewedMentorId}&profile=mentor&intent=find_mentor`);
+  await expect(restartMentor).toHaveAttribute('href', '/register/mentor?intent=find_mentor');
+  const mentorMail = await mail(renewedMentorId);
   await mentorPage.getByLabel('Código de confirmação', { exact: true }).fill(mentorMail.code!);
   await submit(mentorPage, 'verify-email', 'Confirmar e-mail', 204);
   await login(mentorPage, base, 'mentora@example.test', testPassword, '/app');
@@ -279,6 +318,7 @@ try {
     head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), browser: 'Chromium',
     syntheticOnly: true, signupProfiles: ['client', 'mentor'], realms: 3, duplicateWelcomeGrant: false,
     resetGetInert: true, resetReplayRejected: true, resetExpiryRejected: true, noAutomaticSession: true,
+    resetLinkReplacedInSameTab: true, staleResetResponseIgnored: true, mentorSignupRestartPreserved: true,
     expiredSessionCanLoginAgain: true, invitationPreservesRole: true, dualIdentityPreserved: true,
     obsoleteApiCalls: 0, pageErrors: errors, screenshots: ['av03-login-desktop.png', 'av03-login-mobile.png', 'av03-mentor-mobile.png'],
   }, null, 2));

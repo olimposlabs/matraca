@@ -1,9 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance,FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { requireIdentity,type AuthIdentity,type IdentityRole } from './auth.js';
-import { localHostname } from './config.js';
+import { getIdentity, requireIdentity, type AuthIdentity, type IdentityRole } from './auth.js';
 import { courseDocumentSchema,emptyCourse,validatePublication,type CourseDocument } from './course-model.js';
 import { assertStudentScope,managedSchoolIds } from './permissions.js';
 import { uploadTimeoutMs } from './upload-capacity.js';
@@ -20,10 +19,17 @@ const sharedBase = `FROM course_base_shares s JOIN course_versions v
   JOIN courses c ON c.id=s.course_id AND c.org_id=s.org_id
   JOIN orgs o ON o.id=c.org_id
   WHERE o.kind='matraca' AND o.status='active' AND c.status='published'`;
-async function revalidate(client:PoolClient,request:FastifyRequest,actor:AuthIdentity,role:IdentityRole=actor.org.kind==='backoffice'?'operator':'org_admin'){
- const current=await client.query<{roles:string[]}>(`SELECT u.roles FROM sessions s JOIN users u ON u.id=s.user_id AND u.org_id=s.org_id JOIN orgs o ON o.id=s.org_id JOIN domains d ON d.hostname=s.hostname AND d.org_id=s.org_id WHERE s.token_hash=$1 AND s.hostname=$2 AND s.org_id=$3 AND s.user_id=$4 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.status='active' AND u.archived_at IS NULL AND o.status='active' FOR SHARE OF u,o`,[createHash('sha256').update(request.cookies.matraca_session??'').digest('hex'),localHostname(request.headers.host),actor.org.id,actor.user.id]);
- if(!current.rows[0])throw new CourseError(401,'Seu acesso foi encerrado.');
- if(!current.rows[0].roles.includes(role))throw new CourseError(403,'Seu perfil atual não pode executar esta operação de curso.');
+async function revalidate(
+  client: PoolClient, request: FastifyRequest, actor: AuthIdentity,
+  role: IdentityRole = actor.org.kind === 'backoffice' ? 'operator' : 'org_admin',
+) {
+  const current = await getIdentity(request, client);
+  if (!current || current.org.id !== actor.org.id || current.user.id !== actor.user.id) {
+    throw new CourseError(401, 'Seu acesso foi encerrado.');
+  }
+  if (!current.user.roles.includes(role)) {
+    throw new CourseError(403, 'Seu perfil atual não pode executar esta operação de curso.');
+  }
 }
 async function target(request:FastifyRequest,central:boolean){
  const actor=await requireIdentity(request,central?['operator']:['org_admin']);
@@ -241,7 +247,6 @@ export async function registerCourses(app:FastifyInstance){
  app.put('/api/backoffice/courses/:orgId/:id/base-share', async request => {
   const input = parse(shareInput, request.body);
   return mutation(request, true, async (client, orgId, actor) => {
-    await requireIdentity(request, ['operator'], client);
     const item = await course(client, orgId, courseId(request));
     const root = await client.query("SELECT id FROM orgs WHERE id=$1 AND kind='matraca'", [orgId]);
     if (!root.rowCount) throw new CourseError(404, 'Curso Matraca não encontrado.');

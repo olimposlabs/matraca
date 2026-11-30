@@ -310,6 +310,26 @@ describe('gestão escolar e autorização atual do aluno', () => {
     expect((await patch(first, `/schools/${secondSchool.id}`, { name: 'Indevido' })).statusCode).toBe(404);
   });
 
+  it('administrador que também é aluno transfere a si mesmo e pode encerrar a sessão', async () => {
+    const admin = await organization();
+    const origin = await school(admin, 'Origem');
+    const destination = await school(admin, 'Destino');
+    const member = await person(admin, ['org_admin', 'student'], origin.id);
+    const dualRole = await actor(admin.orgId, admin.host, member.id);
+
+    const moved = await post(dualRole, `/students/${member.id.toUpperCase()}/transfer`, { schoolId: destination.id });
+    expect(moved.statusCode).toBe(200);
+    expect(moved.json()).toMatchObject({
+      transferred: true,
+      person: { id: member.id, schoolId: destination.id, roles: ['org_admin', 'student'] },
+    });
+    expect((await scope(dualRole, member.id)).statusCode).toBe(200);
+
+    expect((await app.inject({ method: 'POST', url: '/api/auth/logout', headers: headers(dualRole) })).statusCode).toBe(204);
+    expect((await get(dualRole, `/people/${member.id}`)).statusCode).toBe(401);
+    expect((await get(admin, `/people/${member.id}`)).json().person.schoolId).toBe(destination.id);
+  });
+
   it('arquivamento mantém pessoa e histórico, revogando sua sessão', async () => {
     const admin = await organization();
     const location = await school(admin);
@@ -326,6 +346,24 @@ describe('gestão escolar e autorização atual do aluno', () => {
     expect((await patch(admin, `/people/${admin.userId}`, { status: 'suspended' })).statusCode).toBe(409);
     expect((await post(admin, `/people/${admin.userId}/archive`, {})).statusCode).toBe(409);
     expect((await post(admin, '/schools', { name: 'Acesso preservado' })).statusCode).toBe(201);
+  });
+
+  it('administra o próprio cadastro e outro administrador antes de encerrar sua sessão', async () => {
+    const admin = await organization();
+    const other = await person(admin, ['org_admin']);
+    const otherAdmin = await actor(admin.orgId, admin.host, other.id);
+
+    const own = await patch(admin, `/people/${admin.userId.toUpperCase()}`, { name: 'Admin atualizado' });
+    expect(own.statusCode).toBe(200);
+    expect(own.json().person.name).toBe('Admin atualizado');
+
+    const peer = await patch(admin, `/people/${other.id}`, { name: 'Segundo admin atualizado' });
+    expect(peer.statusCode).toBe(200);
+    expect(peer.json().person.name).toBe('Segundo admin atualizado');
+
+    expect((await app.inject({ method: 'POST', url: '/api/auth/logout', headers: headers(admin) })).statusCode).toBe(204);
+    expect((await get(admin, `/people/${admin.userId}`)).statusCode).toBe(401);
+    expect((await get(otherAdmin, `/people/${other.id}`)).json().person.name).toBe('Segundo admin atualizado');
   });
 
   it('grupos rejeitam pai de outra organização e ciclos sem alterar hierarquia', async () => {
