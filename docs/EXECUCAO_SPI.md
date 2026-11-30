@@ -22,7 +22,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; fechamento PR #67, merge `c3afa4a`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
 | AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; fechamento PR #71, merge `3111403`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
 | AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; fechamento PR #73, merge `37349cb`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
-| AV11 | Em implementação | Base `37349cb`, avaliação humana avulsa e primeiro gate de contratação comum |
+| AV11 | Concluída tecnicamente | PR #75, merge `5d61652`; CI/revisões e smoke de 90 regressões mais Chromium |
 | AV12–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -266,6 +266,14 @@ A primeira revisão Codex apontou que era possível iniciar com cobertura inferi
 A segunda revisão apontou a substituição da gravação durante a janela de esclarecimento. A correção preserva a concessão original durante a janela e mantém a revogação explícita. Após revogar, o cliente consegue consultar e aceitar a versão entregue. Passaram 44 testes focados e os 24 critérios do Chromium. As suítes locais completas das duas primeiras rodadas passaram com 921 e 923 testes, respectivamente.
 
 Passaram lint, tipos, build, CSP, verificação de insumos e FFmpeg. O ensaio de banco aplicou as migrações 001–031 e verificou papel restrito, autoria e imutabilidade do relatório, outbox, restauração e rotação. Revisões independentes examinaram checkout, pagamentos, retenção, concessão, entrega e interface. A resolução operacional de casos parciais e o transporte externo das notificações permanecem posteriores.
+
+#### AV11 — integração e smoke
+
+A [PR #75](https://github.com/olimposlabs/matraca/pull/75) integrou o head `a7b94e54f7708f3f7001119f6aaa99570113de67` em `5d616521eabcbfeec800dfd30c812523b719b7db`. A árvore `991e8c8278a47d0a51800dd527bf5ed68f193c0f` é idêntica à validada e incorpora a [PR documental #74](https://github.com/olimposlabs/matraca/pull/74). Passaram 924 testes em 77 arquivos localmente e em [validate](https://github.com/olimposlabs/matraca/actions/runs/46523347422). O [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46523347517) passou 19 roteiros Linux. Três achados aplicáveis foram tratados nas duas rodadas [Codex](https://github.com/olimposlabs/matraca/pull/75#issuecomment-7293045000). A revisão independente conferiu a correção do último achado no head integrado e as threads foram resolvidas.
+
+No merge passaram 90 regressões em doze arquivos e 24 verificações Chromium com dados sintéticos e zero erros de página. O smoke cobriu contratação normal, áudio e vídeo autorizados, escopos, consentimento, autoria, esclarecimento e cancelamento, retenção e conciliação de pagamento. O merge acionou [CI](https://github.com/olimposlabs/matraca/actions/runs/46525150954) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46525150908) na main. Deploy não aplicável. Homologação manual posterior.
+
+Na AV14, atualizar a ação de esclarecimento imediatamente após o cliente revogar a gravação de uma entrega. A avaliação pode manter o botão até ser atualizada. O servidor revalida o acesso no comando e impede o esclarecimento sem concessão vigente. A versão entregue segue disponível para consulta e aceite.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
