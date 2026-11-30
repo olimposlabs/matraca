@@ -152,7 +152,7 @@ try {
     ).json<{ offer: OwnOffer }>().offer;
   }
   let offer = await publishOffer('human_review');
-  const closedOffer = await publishOffer('development_mentoring');
+  const programOffer = await publishOffer('development_mentoring');
   let source: CheckoutSource = { kind: 'offer', offerId: offer.id, offerVersion: offer.published!.version };
   browser = await chromium.launch({
     channel: 'chromium',
@@ -222,13 +222,13 @@ try {
   assert.deepEqual(capabilities.services, {
     private_lesson: true,
     human_review: true,
-    development_mentoring: false,
+    development_mentoring: true,
   });
   assert.equal(capabilities.capabilities.accessClientMaterials, false);
-  await page.goto(`${base}/offers/${closedOffer.id}`);
-  await expect(page.getByRole('heading', { name: closedOffer.draft.title, exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Revisar contratação', exact: true })).toHaveCount(0);
-  checks.push('individual_server_owned_service_gate');
+  await page.goto(`${base}/offers/${programOffer.id}`);
+  await expect(page.getByRole('heading', { name: programOffer.draft.title, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Revisar contratação', exact: true })).toBeVisible();
+  checks.push('configured_mentoring_available_to_customers');
   await mentorPage.goto(`${base}/offers/${offer.id}`);
   await expect(
     mentorPage.getByRole('link', { name: 'Ativar meu perfil de cliente', exact: true }),

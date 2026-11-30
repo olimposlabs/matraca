@@ -184,7 +184,7 @@ try {
   assert.deepEqual(capabilities.services, {
     human_review: true,
     private_lesson: true,
-    development_mentoring: false,
+    development_mentoring: true,
   });
   const offerPath = `/api/marketplace/offers/${offer.id}`;
   const loadedOffer = page.waitForResponse((response) => new URL(response.url()).pathname === offerPath);
@@ -197,7 +197,7 @@ try {
   await page.getByRole('link', { name: 'Revisar contratação', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Preparar uma gravação', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Criar pedido simulado', exact: true })).toHaveCount(0);
-  checks.push('normal_human_review_only_gate', 'missing_recording_actionable_before_checkout');
+  checks.push('normal_human_review_capability', 'missing_recording_actionable_before_checkout');
   const file = join(fixture.root, 'fala.wav');
   await promisify(execFile)(ffmpeg.path, [
     '-nostdin',
