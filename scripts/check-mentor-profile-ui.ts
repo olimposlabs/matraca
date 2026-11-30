@@ -86,7 +86,7 @@ try {
   const challenge = (
     await (await action(page, '/api/auth/register/mentor', 'POST', 'Criar conta de mentor', 202)).json()
   ).challengeId;
-  await expect(page).toHaveURL(`${base}/verify-email?challengeId=${challenge}`);
+  await expect(page).toHaveURL(`${base}/verify-email?challengeId=${challenge}&profile=mentor`);
   const mail: PasswordMail = (await fixture.mail(org.orgId)).find((item) => item.id === challenge)!;
   assert.ok(mail.code);
   secrets.add(mail.code!);
