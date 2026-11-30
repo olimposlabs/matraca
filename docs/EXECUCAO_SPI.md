@@ -402,3 +402,5 @@ O [fechamento na PR #48](https://github.com/olimposlabs/matraca/pull/48) integro
 ## SPI de revisão da base · RB02
 
 Baseline `dfa5c37fbd97bce2c39400f899be6d71cc25fffe`. A fase cobre RB-04 a RB-08. Preserva a entrada por senha, as provas e cotas vigentes, a intenção de jornada da AV04, as contas e históricos existentes e os escopos por organização e papel. Testar reenvio, recuperação e reinício do cadastro com perfis sintéticos. Exercitar o uso dos escopos nas escritas administrativas e reconciliar as orientações de ativação. Em caso de reversão, reverter o código desta fase com credenciais e registros preservados e manter o corte para senha.
+
+A fase sincronizou a integração em `17cc82e7797ddb2ab81713c9cb1f1fa88ab7c544` após a AV05. Passaram 550 testes em 41 arquivos, lint, tipos, build e verificação de insumos. O Chromium conferiu cadastro e reinício de cliente e mentor, recuperação na mesma aba e revogação. O roteiro do parceiro confirmou J06, J07 e J09 com autorizações por escola, transferências e matrículas preservadas.
