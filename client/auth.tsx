@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Activity, ArrowRight, AudioLines, BookOpen, Building2, Check, ChevronRight, CircleCheck, ClipboardList, LockKeyhole, LogOut, Mail, MessageSquare, RefreshCw, Trophy, ShoppingBag, ReceiptText, UserRound, Users, Wallet, Compass, TrendingUp, Eye, EyeOff } from 'lucide-react';
@@ -223,7 +223,9 @@ export function RegistrationPage({ profile }: { profile: 'client' | 'mentor' }) 
     setPending(true); setError(null);
     try {
       const result = await apiJson<{ challengeId: string }>(`/api/auth/register/${profile}`, { method: 'POST', body: { name: name.trim(), email: email.trim(), password } });
-      setPassword(''); navigate(withJourneyIntent(`/verify-email?challengeId=${encodeURIComponent(result.challengeId)}`, intent));
+      const verification = new URLSearchParams({ challengeId: result.challengeId });
+      if (mentor) verification.set('profile', 'mentor');
+      setPassword(''); navigate(withJourneyIntent(`/verify-email?${verification}`, intent));
     } catch (cause) { setError(messageFrom(cause)); setPending(false); }
   }
   return <AuthLayout title={mentor ? 'Compartilhe sua experiência.' : 'Encontre seu ponto de partida.'} description={mentor ? 'Crie sua conta de mentor. Seu cadastro não libera ofertas nem acesso aos materiais de clientes.' : 'Crie sua conta para começar a praticar com o Matraca.'}>
@@ -242,6 +244,8 @@ export function VerificationPage({ invitation = false }: { invitation?: boolean 
   const { org } = useAuth();
   const intent = org?.kind === 'matraca' ? readJourneyIntent(params.toString()) : null;
   const challengeId = params.get('challengeId') ?? '';
+  const mentorSignup = !invitation && params.get('profile') === 'mentor';
+  const restartPath = invitation ? '/activate-invitation' : mentorSignup ? '/register/mentor' : '/register/client';
   const [code, setCode] = useState(''), [password, setPassword] = useState('');
   const [pending, setPending] = useState(false), [complete, setComplete] = useState(false);
   const [error, setError] = useState<string | null>(null), [notice, setNotice] = useState<string | null>(null);
@@ -260,7 +264,14 @@ export function VerificationPage({ invitation = false }: { invitation?: boolean 
     setPending(true); setError(null); setNotice(null);
     try {
       const result = await apiJson<{ challengeId: string }>('/api/auth/resend-code', { method: 'POST', body: { challengeId } });
-      if (result.challengeId !== challengeId) { setCode(''); setParams({ challengeId: result.challengeId, ...(intent ? { intent } : {}) }, { replace: true }); }
+      if (result.challengeId !== challengeId) {
+        setCode('');
+        setParams({
+          challengeId: result.challengeId,
+          ...(mentorSignup ? { profile: 'mentor' } : {}),
+          ...(intent ? { intent } : {}),
+        }, { replace: true });
+      }
       setNotice('Se um novo código puder ser enviado, ele chegará ao seu e-mail. Aguarde um minuto entre solicitações.');
     } catch (cause) { setError(messageFrom(cause)); }
     finally { setPending(false); }
@@ -272,7 +283,7 @@ export function VerificationPage({ invitation = false }: { invitation?: boolean 
       {invitation && <PasswordField label="Crie sua senha" name="password" value={password} onChange={setPassword} pending={pending} />}
       <FormError error={error} />{notice && <p className="form-notice" role="status">{notice}</p>}<SubmitButton pending={pending}>{invitation ? 'Ativar minha conta' : 'Confirmar e-mail'}</SubmitButton>
     </form><button className="button button-text auth-full-width" type="button" onClick={() => void resend()} disabled={pending}>Reenviar código</button></> : <p className="form-error" role="alert">Inicie uma nova solicitação para receber seu código.</p>}
-    <div className="auth-links"><Link to={withJourneyIntent(invitation ? '/activate-invitation' : '/register/client', intent)}>Começar novamente</Link><Link to={withJourneyIntent('/login', intent)}>Voltar para entrar</Link></div>
+    <div className="auth-links"><Link to={withJourneyIntent(restartPath, intent)}>Começar novamente</Link><Link to={withJourneyIntent('/login', intent)}>Voltar para entrar</Link></div>
   </AuthLayout>;
 }
 
@@ -307,15 +318,42 @@ export function ResetPasswordPage() {
   // Keep the reset proof only in this mounted page. Reloading requires reopening the email.
   const [token, setToken] = useState(() => location.hash.slice(1));
   const [password, setPassword] = useState(''), [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
-  useEffect(() => { if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); }, []);
+  const linkRevision = useRef(0);
+  const submitting = useRef(false);
+  useEffect(() => {
+    function captureLink() {
+      const { hash, pathname, search } = window.location;
+      if (!hash || hash === '#conteudo') return;
+      window.history.replaceState(window.history.state, '', pathname + search);
+      linkRevision.current += 1;
+      setToken(hash.slice(1));
+      setPassword('');
+      setError(null);
+    }
+
+    captureLink();
+    window.addEventListener('hashchange', captureLink);
+    return () => {
+      window.removeEventListener('hashchange', captureLink);
+      linkRevision.current += 1;
+    };
+  }, []);
   const validToken = /^[A-Za-z0-9_-]{43}$/u.test(token);
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (pending || !validToken) return;
+    event.preventDefault(); if (submitting.current || !validToken) return;
+    const revision = linkRevision.current;
+    submitting.current = true;
     setPending(true); setError(null);
     try {
       await apiJson<void>('/api/auth/reset-password', { method: 'POST', body: { token, password } });
+      if (revision !== linkRevision.current) return;
       setPassword(''); setToken(''); window.location.replace('/login?notice=password-reset');
-    } catch (cause) { setError(messageFrom(cause)); setPending(false); }
+    } catch (cause) {
+      if (revision === linkRevision.current) setError(messageFrom(cause));
+    } finally {
+      submitting.current = false;
+      setPending(false);
+    }
   }
   return <AuthLayout title="Defina sua nova senha." description="Depois da alteração, suas sessões serão encerradas. Você entra novamente com a nova senha.">
     {validToken ? <form className="auth-form" onSubmit={submit} aria-busy={pending}><PasswordField label="Nova senha" name="password" value={password} onChange={setPassword} pending={pending} /><FormError error={error} /><SubmitButton pending={pending}>Redefinir senha</SubmitButton></form>
