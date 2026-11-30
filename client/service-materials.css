@@ -1,0 +1,61 @@
+.service-materials {
+  margin: 32px 0;
+}
+.service-materials .avulso-heading h2 {
+  margin-top: 0;
+}
+.service-material-list,
+.service-material-consent {
+  display: grid;
+  gap: 20px;
+}
+.service-material-list {
+  margin: 20px 0;
+}
+.service-material-consent {
+  margin-top: 24px;
+}
+.service-material-consent fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.service-material-consent legend {
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+.material-candidate {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.material-candidate input {
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+.material-candidate span span {
+  display: block;
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.service-material-card h3 {
+  margin-top: 0;
+}
+.service-material-player video,
+.service-material-player audio {
+  display: block;
+  width: 100%;
+  max-height: 460px;
+}
+.service-material-report {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+.service-material-report li {
+  margin-bottom: 14px;
+  line-height: 1.6;
+}

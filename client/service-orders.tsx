@@ -11,6 +11,7 @@ import { MentorError, mentorDate, mentorError, mentorServices } from './mentor-s
 import { Pagination } from './mentor-offers';
 import { OfferDocument, offerMoney } from './offer-content';
 import { useCommandKey } from './proposal-conversation';
+import { ServiceMaterials } from './service-materials';
 import {
   ServiceArea,
   ServiceMoney,
@@ -241,6 +242,7 @@ function OrderDetails({
           {notice}
         </p>
       )}
+      <ServiceMaterials order={value} />
       <ServiceMoney finance={value.finance} />
       {value.documentState === 'available' && value.document ? (
         <OfferDocument document={value.document} availabilityNote="terms" />
