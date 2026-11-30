@@ -72,6 +72,7 @@ export async function createPasswordIdentity(app: FastifyInstance, provider: Pas
       && await takeBudget(client, `password:host-origin:${scope.hostname}:${origin}`, 48)
       && (action!=='register' || await takeBudget(client, `password:signup-origin:${scope.hostname}:${origin}`, 12))
       && (action!=='login' || await takeBudget(client, `password:login-recipient:${scope.org.id}:${recipient}`, 10))
+      && (action!=='enable-capability' || await takeBudget(client, `password:enable-account:${scope.org.id}:${recipient}`, 10))
       && await takeBudget(client, `password:${action}:${scope.hostname}:${origin}:${recipient}`, action === 'register' ? 12 : 10));
   }
   async function deliveryBudget(request: FastifyRequest, recipient: string) {
@@ -307,6 +308,52 @@ export async function createPasswordIdentity(app: FastifyInstance, provider: Pas
       });
       if (!accepted) throw invalidLogin();
       return {sessionToken,destination:scope.org.kind==='backoffice' ? '/backoffice' as const : '/app' as const};
+    },
+    async enableCapability(request: FastifyRequest, currentPassword: string, target: 'student' | 'mentor') {
+      const scope=identityContext(request), actor=await getIdentity(request);
+      if (!actor) throw invalidLogin();
+      const avulso=(roles:IdentityRole[])=>roles.includes('student')||roles.includes('mentor');
+      if (scope.org.kind!=='matraca' || actor.org.id!==scope.org.id || !avulso(actor.user.roles)) {
+        throw new PasswordIdentityError(403,'Esta ativação está disponível para contas de cliente ou mentor no Matraca.');
+      }
+      if (!await budget(request,'enable-capability',actor.user.id)) throw new PasswordIdentityError(429,'Tente novamente em instantes.');
+      let password:string;
+      try { password=normalizePassword(currentPassword); } catch { throw invalidLogin(); }
+      const prior=await snapshot(scope,actor.user.email);
+      const usable=eligible(scope,prior)&&prior.id===actor.user.id&&prior.status==='active'&&Boolean(prior.password_hash);
+      const verified=await provider.verify(usable?prior!.password_hash!:dummyHash,password);
+      if (!usable || !verified) throw invalidLogin();
+      const sessionToken=randomBytes(32).toString('base64url');
+      const destination=target==='mentor'?'/mentor' as const:'/app/today' as const;
+      const result=await app.db.transaction(async client=>{
+        if (!await lockScope(client,scope)) return null;
+        // Lock the writer identity before getIdentity's SHARE locks; hash work stays outside.
+        const user=await subject(client,scope,actor.user.id);
+        if (!eligible(scope,user) || user.status!=='active' || user.email!==actor.user.email || !avulso(user.roles)) return null;
+        const current=await credential(client,scope.org.id,user.id);
+        if (!current || current.revision!==prior!.revision || current.password_hash!==prior!.password_hash) return null;
+        const active=await getIdentity(request,client);
+        if (!active || active.user.id!==user.id || active.org.id!==scope.org.id) return null;
+        if (user.roles.includes(target)) return {destination,sessionToken:null};
+        if (target==='mentor') {
+          const historical=await client.query('SELECT status FROM mentor_applications WHERE org_id=$1 AND user_id=$2 FOR UPDATE',
+            [scope.org.id,user.id]);
+          if (historical.rowCount) {
+            throw new PasswordIdentityError(403,'A capacidade de mentor foi alterada pela operação. Solicite a revisão do seu acesso.');
+          }
+        }
+        await client.query('UPDATE users SET roles=$3,updated_at=clock_timestamp() WHERE org_id=$1 AND id=$2',
+          [scope.org.id,user.id,[...user.roles,target]]);
+        if (target==='mentor') await client.query('INSERT INTO mentor_applications(org_id,user_id) VALUES($1,$2)',[scope.org.id,user.id]);
+        else await grantInitialCreditInTransaction(client,{orgId:scope.org.id,userId:user.id});
+        await revoke(client,scope,user);
+        await client.query(`INSERT INTO sessions(org_id,user_id,hostname,token_hash,expires_at)
+          VALUES($1,$2,$3,$4,clock_timestamp()+interval '7 days')`,[scope.org.id,user.id,scope.hostname,hash(sessionToken)]);
+        await audit(client,scope,user.id,target==='mentor'?'mentor_capability_enabled':'client_capability_enabled');
+        return {destination,sessionToken};
+      });
+      if (!result) throw invalidLogin();
+      return result;
     },
     async reset(request: FastifyRequest, token: string, passwordInput: string) {
       const scope=identityContext(request), password=validatePassword(passwordInput);
