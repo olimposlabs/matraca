@@ -42,7 +42,7 @@ CREATE TABLE marketplace_human_reviews (
  published_version INTEGER CHECK(published_version>0),delivered_at TIMESTAMPTZ,clarification_until TIMESTAMPTZ,
  clarification TEXT CHECK(length(clarification) BETWEEN 1 AND 2000),clarification_requested_at TIMESTAMPTZ,clarification_due_at TIMESTAMPTZ,completed_at TIMESTAMPTZ,
  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
- PRIMARY KEY(org_id,order_id),FOREIGN KEY(order_id,org_id,client_id,mentor_id) REFERENCES marketplace_orders(id,org_id,client_id,mentor_id),
+ PRIMARY KEY(org_id,order_id),UNIQUE(org_id,order_id,mentor_id),FOREIGN KEY(order_id,org_id,client_id,mentor_id) REFERENCES marketplace_orders(id,org_id,client_id,mentor_id),
  FOREIGN KEY(recording_grant_id,org_id,order_id,recording_id) REFERENCES marketplace_material_grants(id,org_id,order_id,recording_id),
  CHECK(inputs_accepted_at<=work_started_at AND delivery_due_at>=inputs_accepted_at),CHECK((published_version IS NULL)=(delivered_at IS NULL)),
  CHECK((clarification IS NULL)=(clarification_requested_at IS NULL)),CHECK((clarification IS NULL)=(clarification_due_at IS NULL)),
@@ -51,7 +51,7 @@ CREATE TABLE marketplace_human_reviews (
 CREATE TABLE marketplace_human_review_deliveries (
  org_id UUID NOT NULL,order_id UUID NOT NULL,version INTEGER NOT NULL CHECK(version BETWEEN 1 AND 2),author_id UUID NOT NULL,
  document JSONB NOT NULL CHECK(jsonb_typeof(document)='object'),created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
- PRIMARY KEY(org_id,order_id,version),FOREIGN KEY(org_id,order_id) REFERENCES marketplace_human_reviews(org_id,order_id),FOREIGN KEY(author_id,org_id) REFERENCES users(id,org_id)
+ PRIMARY KEY(org_id,order_id,version),FOREIGN KEY(org_id,order_id,author_id) REFERENCES marketplace_human_reviews(org_id,order_id,mentor_id),FOREIGN KEY(author_id,org_id) REFERENCES users(id,org_id)
 );
 ALTER TABLE marketplace_human_reviews ADD FOREIGN KEY(org_id,order_id,published_version) REFERENCES marketplace_human_review_deliveries(org_id,order_id,version) DEFERRABLE INITIALLY DEFERRED;
 CREATE TABLE marketplace_human_review_commands (
