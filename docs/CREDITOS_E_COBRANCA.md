@@ -58,6 +58,10 @@ O backoffice Matraca poderá conceder manualmente créditos ou pacotes a usuári
 
 Créditos provenientes do curso, de compras extras ou de concessões manuais precisam conservar sua origem no histórico. No piloto não há expiração, e o consumo usa primeiro as origens mais antigas.
 
+## Preço do atendimento humano
+
+As ofertas de aula particular, avaliação humana e mentoria com plano apresentam valores em BRL. O servidor recebe preço inteiro positivo em centavos e guarda o valor na versão publicada da oferta. Cada mentor informa o preço de demonstração do serviço. As condições e valores dessa etapa pertencem ao piloto local. O preço do atendimento humano é separado do saldo de créditos de IA. O catálogo permite consultar ofertas e preços. O checkout e os registros de pagamento simulado entram na AV09, com contratação liberada por tipo somente quando o fluxo correspondente estiver completo. [Contrato do marketplace](technical/MARKETPLACE.md#av07--ofertas-e-catálogo)
+
 ## Créditos extras no white label
 
 O administrador da organização poderá conceder ou adquirir créditos adicionais para alunos específicos. A organização definirá se cada escola também poderá realizar essas operações de forma independente ou se a atribuição ficará centralizada no administrador.

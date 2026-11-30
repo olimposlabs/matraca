@@ -17,8 +17,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV03 | Concluída tecnicamente | PR #42, merge `62a1e74`; fechamento PR #43, merge `003da73`; CI/revisões e smoke pós-merge |
 | AV04 | Concluída tecnicamente | PR #45, merge `7bb3893`; fechamento PR #47, merge `7de5b6c`; CI/revisões e smoke pós-merge |
 | AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; fechamento PR #50, merge `bedc046`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
-| AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
-| AV07–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; fechamento PR #54, merge `cef2804`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
+| AV07 | Em implementação | Base `cef2804`, ofertas, versões e catálogo |
+| AV08–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -129,6 +130,16 @@ A branch incorporou a [RB02 da PR #51](https://github.com/olimposlabs/matraca/pu
 A [PR #53](https://github.com/olimposlabs/matraca/pull/53) foi integrada em `25b8a729bf267566ef4fb26ebdde8e01a0bbd59b`, depois de [CI `46467898019`](https://github.com/olimposlabs/matraca/actions/runs/46467898019) com 627 testes e [Business E2E `46467897694`](https://github.com/olimposlabs/matraca/actions/runs/46467897694) com quatorze roteiros Linux no head `76910b1e7f3abc4bb6711f6dbc7c797cfbabd2c9`. A revisão independente e o [Codex](https://github.com/olimposlabs/matraca/pull/53#issuecomment-7285517419) aprovaram o head sem achados materiais. A árvore integrada contém apenas a diferença documental do fechamento paralelo da [PR #52](https://github.com/olimposlabs/matraca/pull/52) em relação à árvore revisada.
 
 No merge, passaram 111 regressões em sete arquivos e o roteiro Chromium AV06, incluindo cadastro, conta dupla, arquivos privados, curadoria, publicação e suspensão. Os workflows da main [CI `46469450441`](https://github.com/olimposlabs/matraca/actions/runs/46469450441) e [Business E2E `46469450243`](https://github.com/olimposlabs/matraca/actions/runs/46469450243) ficaram em acompanhamento. Os workflows efetivos não têm deploy. Homologação manual posterior.
+
+O [fechamento PR #54](https://github.com/olimposlabs/matraca/pull/54) foi integrado em `cef2804c7cc46d98ff7b52eb405282a9e9841724`, com [CI `46469697912`](https://github.com/olimposlabs/matraca/actions/runs/46469697912), [Codex](https://github.com/olimposlabs/matraca/pull/54#issuecomment-7285758020) e revisão independente aprovados no head `5d4f9563971058e15d542ec8647221197437a408`. A árvore integrada é igual à revisada. A [CI `46469450441`](https://github.com/olimposlabs/matraca/actions/runs/46469450441) e o [Business E2E `46469450243`](https://github.com/olimposlabs/matraca/actions/runs/46469450243) da main do merge funcional passaram. A [CI terminal `46470314320`](https://github.com/olimposlabs/matraca/actions/runs/46470314320) do fechamento também passou.
+
+#### AV07 — baseline e fronteiras
+
+Branch `codex/av07-offers-catalog`, base `cef2804c7cc46d98ff7b52eb405282a9e9841724`. Escopo: gestão de ofertas de aula particular, avaliação humana de vídeo/áudio e mentoria com plano, prévia das condições, preço em reais, publicação versionada, pausa, retomada, arquivo e catálogo com filtros. O perfil profissional aprovado e a elegibilidade atuais continuam necessários. A AV07 não habilita contratação nem cria pedido, reserva de horário, crédito ou pagamento.
+
+Aceite AM13–AM14 e fronteiras AM18/AM30. O rascunho preserva a versão publicada enquanto é editado. Cada publicação válida guarda um snapshot imutável, com tipo, preço inteiro em centavos, condições do serviço e versão da política. O catálogo mostra somente versões elegíveis e deriva o mentor da aprovação atual, sem copiar a biografia. A suspensão pausa as ofertas em uma transação e a retomada exige nova elegibilidade e ação explícita. Disponibilidade e capacidade informadas pelo mentor são declarações nesta fase.
+
+Validar operações repetidas, duas abas, sessão/curadoria/expurgo concorrentes, texto e filtros com paginação estável, preço, termos e isolamento por host. Riscos: misturar rascunho com publicação, usar versão mutável em compra futura, reexpor oferta suspensa, confundir reais com créditos ou liberar serviço prematuramente. Rollback oculta o catálogo e fecha os comandos de oferta, conservando tabelas, snapshots e perfis. Homologação manual permanece posterior.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
