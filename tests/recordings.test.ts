@@ -65,6 +65,12 @@ describe('gravações privadas e upload real', () => {
   }
   const get = (who: Actor, path: string, extra = {}) => app.inject({ method: 'GET', url: path, headers: { ...headers(who), ...extra } });
   const json = (who: Actor, path: string, payload: object) => app.inject({ method: 'POST', url: path, headers: headers(who), payload });
+  async function goal(who: Actor, objective: string) {
+    const id = randomUUID();
+    await db.query(`INSERT INTO practice_goals(id,org_id,user_id,client_key,fingerprint,objective)
+      VALUES($1,$2,$3,$4,$5,$6)`, [id, who.orgId, who.userId, randomUUID(), createHash('sha256').update(objective).digest('hex'), objective]);
+    return id;
+  }
   function multipart(metadata: object, file: Buffer, options: { filename?: string; mime?: string; reverse?: boolean; extra?: string } = {}) {
     const boundary = `recording-${randomUUID()}`;
     const field = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`);
@@ -173,6 +179,61 @@ describe('gravações privadas e upload real', () => {
     expect(diagnostic.statusCode).toBe(201);
     expect(diagnostic.json().recording.objective.length).toBeGreaterThan(0);
     expect((await upload(student, { purpose: 'free', source: 'upload' })).statusCode).toBe(400);
+  });
+
+  it('usa a revisão de meta do cliente em prática livre e diagnóstico e conserva o texto de cada gravação', async () => {
+    const student = await actor('student', randomUUID(), 'matraca');
+    const objective = 'Explicar a proposta em uma frase.';
+    const goalId = await goal(student, objective);
+    const options = await get(student, `/api/recordings/options?purpose=free&goalId=${goalId}`);
+    expect(options.statusCode).toBe(200);
+    expect(options.json().goal).toEqual({ id: goalId, revision: 1, objective });
+    const first = await upload(student, { purpose: 'free', source: 'upload', goalId, goalRevision: 1 });
+    expect(first.statusCode).toBe(201);
+    expect(first.json().recording.objective).toBe(objective);
+    await db.query('UPDATE practice_goals SET objective=$2,revision=2 WHERE id=$1', [goalId, 'Apresentar dois benefícios.']);
+    expect((await upload(student, { ...free, goalId, goalRevision: 1 })).statusCode).toBe(409);
+    const second = await upload(student, { purpose: 'diagnostic', source: 'upload', goalId, goalRevision: 2, objective: 'Ensaiar o benefício principal.' });
+    expect(second.statusCode).toBe(201);
+    for (const [result, revision, snapshot] of [[first, 1, objective], [second, 2, 'Ensaiar o benefício principal.']] as const) {
+      const id = result.json().recording.id as string;
+      expect((await db.query('SELECT goal_id,goal_revision,objective FROM recordings WHERE id=$1', [id])).rows[0])
+        .toEqual({ goal_id: goalId, goal_revision: revision, objective: snapshot });
+    }
+    expect((await db.query('SELECT balance FROM wallets WHERE org_id=$1 AND user_id=$2', [student.orgId, student.userId])).rowCount).toBe(0);
+  });
+
+  it('nega metas alheias, metas em atividade escolar e upload sem revisão', async () => {
+    const owner = await actor('student', randomUUID(), 'matraca');
+    const sameOrg = await actor('student', owner.orgId, 'matraca');
+    const otherOrg = await actor('student', randomUUID(), 'matraca');
+    const partner = await actor();
+    const goalId = await goal(owner, 'Preparar apresentação.');
+    const path = `/api/recordings/options?purpose=free&goalId=${goalId}`;
+    for (const user of [sameOrg, otherOrg]) {
+      expect((await get(user, path)).statusCode).toBe(404);
+      expect((await upload(user, { ...free, goalId, goalRevision: 1 })).statusCode).toBe(404);
+      await noArtifacts(user);
+    }
+    expect((await get(partner, path)).statusCode).toBe(403);
+    expect((await get(owner, `/api/recordings/options?purpose=course&goalId=${goalId}`)).statusCode).toBe(400);
+    expect((await upload(owner, { ...free, goalId })).statusCode).toBe(400);
+    await noArtifacts(owner);
+  });
+
+  it('revalida a revisão da meta após receber a mídia e limpa o envio obsoleto', async () => {
+    const student = await actor('student', randomUUID(), 'matraca');
+    const goalId = await goal(student, 'Ensaiar meu argumento.');
+    const pending = await httpUpload(student, { ...free, goalId, goalRevision: 1 });
+    try {
+      const half = Math.floor(video.length / 2);
+      pending.request.write(video.subarray(0, half));
+      await waitFor(async () => (await files(student)).some(name => name.endsWith('.uploading')));
+      await db.query('UPDATE practice_goals SET objective=$2,revision=2 WHERE id=$1', [goalId, 'Ensaiar minha abertura.']);
+      pending.request.end(Buffer.concat([video.subarray(half), pending.ending]));
+      expect((await pending.response).statusCode).toBe(409);
+      await noArtifacts(student);
+    } finally { pending.request.destroy(); }
   });
 
   it('permite cinco minutos exatos e rejeita a fração seguinte sem deixar arquivo', async () => {
@@ -306,7 +367,9 @@ describe('gravações privadas e upload real', () => {
 
   it('reinício da aplicação preserva metadados e arquivo reproduzível', async () => {
     const student = await actor(), id = (await upload(student)).json().recording.id;
-    await app.close(); app = await createApp({ databaseUrl, storageRoot: join(root, 'objects') });
+    await app.close();
+    address = undefined;
+    app = await createApp({ databaseUrl, storageRoot: join(root, 'objects') });
     expect((await get(student, `/api/recordings/${id}`)).json().recording.durationMicroseconds).toBe(1_200_000);
     expect((await get(student, `/api/recordings/${id}/media`)).rawPayload).toEqual(video);
   });

@@ -29,7 +29,7 @@ function postgresUtility(name: string, databaseUrl: string, args: string[], inpu
     stdio: ['pipe', 'pipe', 'ignore'] });
 }
 
-async function checkPasswordTables(db: Database) {
+async function checkRuntimeTables(db: Database) {
   const encoded = await createPasswordProvider().hash('Senha sintética para ensaio do runtime 42!');
   await db.transaction(async client => {
     await client.query('SAVEPOINT password_runtime_probe');
@@ -53,6 +53,21 @@ async function checkPasswordTables(db: Database) {
     await client.query('DELETE FROM identity_challenges WHERE id=$1', [challengeId]);
     await client.query('DELETE FROM password_credentials WHERE user_id=$1', [userId]);
     await client.query('DELETE FROM mentor_applications WHERE user_id=$1', [userId]);
+    const clientId = randomUUID(), goalId = randomUUID();
+    await client.query(`INSERT INTO users(id,org_id,email,name,roles,status)
+      VALUES($1,$2,$3,'Ensaio de jornada',ARRAY['student'],'active')`, [clientId, orgId, `${clientId}@example.test`]);
+    const fingerprint = createHash('sha256').update(goalId).digest('hex');
+    await client.query(`INSERT INTO practice_goals(id,org_id,user_id,client_key,fingerprint,objective)
+      VALUES($1,$2,$3,$4,$5,'Preparar uma apresentação.')`, [goalId, orgId, clientId, randomUUID(), fingerprint]);
+    await client.query(`INSERT INTO client_onboarding(org_id,user_id,intent,current_goal_id)
+      VALUES($1,$2,'prepare_speech',$3)`, [orgId, clientId, goalId]);
+    await client.query('UPDATE practice_goals SET revision=revision+1 WHERE id=$1', [goalId]);
+    await client.query('UPDATE client_onboarding SET available_minutes=10 WHERE user_id=$1', [clientId]);
+    assert.deepEqual((await client.query(`SELECT g.revision,o.available_minutes FROM client_onboarding o
+      JOIN practice_goals g ON g.id=o.current_goal_id WHERE o.org_id=$1 AND o.user_id=$2`, [orgId, clientId])).rows[0],
+    { revision: 2, available_minutes: 10 });
+    await client.query('DELETE FROM client_onboarding WHERE user_id=$1', [clientId]);
+    await client.query('DELETE FROM practice_goals WHERE id=$1', [goalId]);
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });
@@ -87,7 +102,7 @@ try {
   const targetDb = createDatabase(migrated.runtimeUrl);
   try {
     await requireRuntimeDatabase(targetDb, migrated.runtimeUrl);
-    await checkPasswordTables(targetDb);
+    await checkRuntimeTables(targetDb);
     assert.equal((await targetDb.query("SELECT name FROM orgs WHERE slug='matraca'")).rows[0].name, 'Histórico sintético a preservar');
   } finally { await targetDb.close(); }
   const replacement = await provisionLocalDatabase(profiles[1], { rotateRuntime: true });
@@ -106,7 +121,7 @@ try {
   const current = await app.db.pool.connect();
   try {
     await requireRuntimeDatabase(app.db, primary.runtimeUrl);
-    await checkPasswordTables(app.db);
+    await checkRuntimeTables(app.db);
     await assert.rejects(() => requireRuntimeDatabase(owner, primary.migrationUrl), /papel de runtime/u);
     const alteredRole = new URL(localDatabaseConnection('bootstrap'));
     alteredRole.pathname = new URL(primary.runtimeUrl).pathname;
@@ -129,7 +144,7 @@ try {
     const active = await app.db.query("SELECT 1 FROM pg_stat_activity WHERE pid=$1 AND datname=current_database() AND xact_start IS NOT NULL AND state<>'idle'", [pid]);
     assert.equal(active.rowCount, 1, 'O faturamento enxerga transações da API e do worker no papel de runtime.');
     await current.query('ROLLBACK');
-    process.stdout.write('Papéis isolados, credenciais/códigos com runtime restrito antes e após restauração, rotação, API e faturamento conferidos.\n');
+    process.stdout.write('Papéis isolados, identidade e jornada com runtime restrito antes e após restauração, rotação, API e faturamento conferidos.\n');
   } finally { current.release(true); await app.close(); await owner.close(); }
 } finally {
   try {

@@ -100,14 +100,21 @@ try {
   assert.equal(session.user.email, identity.email); assert.deepEqual(session.user.roles, ['student']); assert.equal(session.org.id, orgId);
   const studentId = session.user.id as string;
   async function balance() { return (await (await page.request.get(`${base}/api/wallet`)).json()).wallet; }
+  async function openAccountLink(name: string) {
+    await page.getByRole('link', { name: 'Conta', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Minha conta', exact: true })).toBeVisible();
+    await page.getByRole('link', { name, exact: true }).click();
+  }
   assert.deepEqual(await balance(), { balance: 1, reserved: 0, available: 1 });
+  await expect(page).toHaveURL(`${base}/app/today`);
+  await openAccountLink('Minha jornada');
   await page.getByLabel('Profissão ou atividade', { exact: true }).fill('Analista de projetos');
   await page.getByLabel('Experiência em apresentações', { exact: true }).selectOption('beginner');
   await page.getByLabel('Objetivo 1', { exact: true }).fill('Apresentar uma ideia com clareza nas reuniões.');
   await page.getByRole('radio', { name: /Começar pela base/ }).check();
   await page.getByRole('button', { name: 'Salvar meu perfil', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Analista de projetos', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Loja', exact: true }).click();
+  await openAccountLink('Loja');
   await page.locator('.shop-offer').filter({ has: page.getByRole('heading', { name: 'Comece sua jornada', exact: true }) }).getByRole('button', { name: 'Revisar pedido', exact: true }).click();
   const created = page.waitForResponse(response => response.url().endsWith('/api/commerce/orders') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Continuar para pagamento', exact: true }).click();
@@ -145,13 +152,14 @@ try {
 
   // The first purchase already occurred in the signup session. A fresh real login
   // additionally checks persistence and that welcome/acquisition grants do not repeat.
-  await page.getByRole('link', { name: 'Minha jornada', exact: true }).click();
+  await openAccountLink('Minha jornada');
   await page.getByRole('button', { name: 'Sair da conta', exact: true }).click();
   await passwordLogin(page, base, identity.email);
+  await openAccountLink('Minha jornada');
   await expect(page.getByRole('heading', { name: 'Analista de projetos', exact: true })).toBeVisible();
   await expect(page.locator('.journey-course-grid')).toContainText('1 de 1 unidades concluídas');
   assert.deepEqual(await balance(), { balance: 8, reserved: 0, available: 8 });
-  await page.getByRole('link', { name: 'Loja', exact: true }).click();
+  await openAccountLink('Loja');
   await page.getByRole('button', { name: 'Meus pedidos', exact: true }).click();
   await expect(page.locator('.shop-order-row')).toHaveCount(1);
   await expect(page.locator('.shop-order-row')).toContainText('Comece sua jornada');

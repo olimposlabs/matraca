@@ -1,0 +1,73 @@
+.entry-intents { border-top: 1px solid var(--color-line); }
+.entry-intent-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.entry-intent-card { padding: 28px; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); display: flex; flex-direction: column; align-items: flex-start; }
+.entry-intent-card:hover { border-color: var(--color-primary); }
+.entry-intent-card h3 { font-size: 23px; letter-spacing: -.6px; line-height: 1.35; margin: 23px 0 14px; }
+.entry-intent-card p, .entry-intent-note { font-size: 13px; line-height: 1.85; color: var(--color-muted); }
+.entry-intent-card svg { margin-top: auto; padding-top: 14px; box-sizing: content-box; color: var(--color-primary); }
+.entry-intent-note { margin-top: 24px; }
+.entry-intent-note a { text-decoration: underline; text-underline-offset: 3px; }
+.avulso-page { padding-top: 44px; padding-bottom: 85px; }
+.avulso-heading { display: flex; gap: 24px; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+.avulso-heading h1 { font-size: clamp(32px, 4vw, 45px); letter-spacing: -1.5px; font-weight: 580; margin: 12px 0; }
+.avulso-heading p { color: var(--color-muted); font-size: 14px; line-height: 1.8; margin: 0; overflow-wrap: anywhere; }
+.avulso-today-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(250px, 1fr); gap: 24px; }
+.avulso-next-card, .avulso-wallet-card, .avulso-card, .avulso-editor { border: 1px solid var(--color-line); background: var(--color-surface); border-radius: 17px; padding: 29px; min-width: 0; }
+.avulso-next-card > .feature-icon { margin-bottom: 23px; }
+.avulso-next-card > .eyebrow { display: block; }
+.avulso-next-card h2 { font-size: 29px; letter-spacing: -.7px; line-height: 1.4; overflow-wrap: anywhere; margin: 14px 0; font-weight: 570; }
+.avulso-next-card p, .avulso-card p, .avulso-wallet-card p, .avulso-human-help p, .avulso-callout p { font-size: 13px; color: var(--color-muted); line-height: 1.9; overflow-wrap: anywhere; }
+.avulso-next-card > .button { margin-top: 14px; }
+.avulso-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 25px; }
+.avulso-wallet-card > svg { color: var(--color-primary); }
+.avulso-wallet-card h2 { font-size: 17px; margin-top: 21px; }
+.avulso-wallet-card > strong { display: block; font-size: 49px; line-height: 1.2; font-weight: 570; margin-top: 19px; }
+.avulso-inline-link { display: flex; align-items: center; gap: 8px; width: fit-content; font-size: 12px; font-weight: 600; margin-top: 21px; text-decoration: underline; text-underline-offset: 4px; line-height: 1.7; }
+.avulso-callout, .avulso-human-help { display: flex; gap: 20px; align-items: flex-start; border: 1px solid var(--color-line); background: var(--color-surface); padding: 25px 29px; border-radius: 14px; margin: 25px 0; font-size: 13px; line-height: 1.8; }
+.avulso-callout > svg, .avulso-human-help > svg { flex-shrink: 0; color: var(--color-primary); margin-top: 4px; }
+.avulso-callout h2, .avulso-human-help h2 { font-size: 22px; font-weight: 550; margin: 4px 0 10px; }
+.avulso-secondary-grid, .avulso-account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 23px; margin-top: 25px; }
+.avulso-card h2 { font-size: 23px; font-weight: 550; line-height: 1.5; margin: 15px 0; letter-spacing: -.4px; }
+.avulso-request-state { padding: 48px 24px; text-align: center; border: 1px solid var(--color-line); border-radius: 16px; background: var(--color-surface); }
+.avulso-request-state h2 { font-size: 23px; font-weight: 550; }
+.avulso-request-state p, .avulso-muted { font-size: 13px; color: var(--color-muted); line-height: 1.85; }
+.avulso-onboarding { max-width: 860px; margin-inline: auto; }
+.avulso-steps { display: flex; gap: 16px; margin-bottom: 24px; }
+.avulso-steps button { flex: 1; display: flex; align-items: center; gap: 10px; background: transparent; border: 1px solid var(--color-line); border-radius: 10px; padding: 12px; text-align: left; color: var(--color-muted); font-size: 12px; line-height: 1.5; }
+.avulso-steps button[aria-current='step'] { border-color: var(--color-primary); color: var(--color-ink); background: var(--color-surface); }
+.avulso-steps button > span { display: grid; place-items: center; height: 27px; width: 27px; flex-shrink: 0; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-line); }
+.avulso-editor h2 { font-size: 29px; margin: 12px 0 27px; font-weight: 560; letter-spacing: -.6px; }
+.avulso-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.avulso-editor legend { font-size: 13px; color: var(--color-muted); margin-bottom: 23px; padding: 0; }
+.avulso-editor label + label, .avulso-editor .avulso-field-grid, .avulso-editor .avulso-field-grid + label { margin-top: 22px; }
+.avulso-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.avulso-editor .avulso-field-grid > label { margin-top: 0; }
+.avulso-editor .avulso-intent-options { display: grid; gap: 15px; }
+.avulso-editor .avulso-intent-options label { display: flex; align-items: flex-start; gap: 15px; border: 1px solid var(--color-line); border-radius: 11px; padding: 21px; margin: 0; cursor: pointer; }
+.avulso-editor .avulso-intent-options label.selected { border-color: var(--color-primary); }
+.avulso-editor .avulso-intent-options input { flex-shrink: 0; width: 18px; min-height: 18px; margin: 3px 0 0; accent-color: var(--color-primary); }
+.avulso-intent-options strong { display: block; font-size: 14px; line-height: 1.6; }
+.avulso-intent-options small { display: block; color: var(--color-muted); line-height: 1.8; font-size: 12px; font-weight: 400; margin-top: 6px; }
+.avulso-editor-actions { display: flex; gap: 15px; flex-wrap: wrap; margin-top: 29px; padding-top: 25px; border-top: 1px solid var(--color-line); }
+.avulso-save-error { padding: 18px; border: 1px solid var(--color-line); border-radius: 10px; margin-top: 24px; font-size: 13px; line-height: 1.8; color: #9b362a; }
+.avulso-skip { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px; margin-top: 23px; font-size: 12px; line-height: 1.8; }
+.avulso-skip a { text-decoration: underline; text-underline-offset: 3px; }
+.avulso-account-link { position: relative; padding-right: 55px; }
+.avulso-account-link > svg { position: absolute; right: 25px; top: 45px; color: var(--color-primary); }
+.avulso-account-link:hover { border-color: var(--color-primary); }
+@media (max-width: 760px) {
+  .entry-intent-grid, .avulso-today-grid, .avulso-secondary-grid, .avulso-account-grid { grid-template-columns: 1fr; }
+  .avulso-heading { align-items: flex-start; flex-wrap: wrap; }
+  .avulso-steps { gap: 8px; }
+  .avulso-steps button { flex-direction: column; align-items: flex-start; padding: 10px; font-size: 11px; }
+  .avulso-field-grid { grid-template-columns: 1fr; gap: 22px; }
+}
+@media (max-width: 480px) {
+  .avulso-page { padding-top: 30px; }
+  .avulso-next-card, .avulso-wallet-card, .avulso-card, .avulso-editor { padding: 24px; }
+  .avulso-next-card h2, .avulso-editor h2 { font-size: 25px; }
+  .avulso-editor-actions { flex-direction: column; align-items: stretch; }
+  .avulso-account-link { padding-right: 49px; }
+  .avulso-callout, .avulso-human-help { padding: 22px; gap: 13px; }
+  .avulso-human-help > svg { display: none; }
+}

@@ -74,11 +74,11 @@ it('upgrade 020→021→022 conserva dados e credenciais, revoga acesso antigo u
       candidacies:(await db.query('SELECT * FROM mentor_applications ORDER BY user_id')).rows,
       wallets:(await db.query('SELECT * FROM wallets ORDER BY user_id')).rows,
       entries:(await db.query('SELECT * FROM wallet_entries ORDER BY id')).rows,
-      recordings:(await db.query('SELECT * FROM recordings ORDER BY id')).rows,
+      recordings:(await db.query("SELECT to_jsonb(recordings)-'{goal_id,goal_revision}'::text[] AS data FROM recordings ORDER BY id")).rows,
       orders:(await db.query('SELECT * FROM commerce_orders ORDER BY id')).rows,
     });
     const preserved = await histories();
-    // Build the runner ledger for the actual pre-cutover schema, then let the real runner apply 022.
+    // Start at the actual pre-cutover schema and let the real runner apply all pending migrations.
     await db.query('CREATE TABLE schema_migrations(name TEXT PRIMARY KEY,checksum TEXT NOT NULL,applied_at TIMESTAMPTZ NOT NULL DEFAULT now())');
     for (const name of (await readdir(directory)).filter(name=>name.endsWith('.sql') && name<'022_password_cutover.sql').sort()) {
       const sql=await readFile(new URL(name,directory),'utf8');
@@ -90,6 +90,9 @@ it('upgrade 020→021→022 conserva dados e credenciais, revoga acesso antigo u
     expect((await db.query('SELECT id FROM auth_tokens WHERE used_at IS NULL')).rowCount).toBe(0);
     expect((await db.query('SELECT id FROM sessions WHERE revoked_at IS NULL')).rowCount).toBe(0);
     expect((await db.query("SELECT name FROM schema_migrations WHERE name='022_password_cutover.sql'")).rowCount).toBe(1);
+    expect((await db.query('SELECT goal_id,goal_revision FROM recordings WHERE id=$1', [mediaId])).rows).toEqual([
+      { goal_id: null, goal_revision: null },
+    ]);
     const afterCutover=randomBytes(32).toString('base64url');
     await db.query(`INSERT INTO sessions(org_id,user_id,hostname,token_hash,expires_at)
       VALUES($1,$2,$3,$4,clock_timestamp()+interval '1 hour')`, [orgId,credentialUser,host,createHash('sha256').update(afterCutover).digest('hex')]);

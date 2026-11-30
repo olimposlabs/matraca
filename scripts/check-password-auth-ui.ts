@@ -52,7 +52,7 @@ try {
     if (value.link) { secrets.add(value.link); secrets.add(new URL(value.link).hash.slice(1)); }
     return value;
   }
-  async function login(page: Page, target: string, address: string, password = testPassword, destination = '/app/journey') {
+  async function login(page: Page, target: string, address: string, password = testPassword, destination = '/app/today') {
     await page.goto(`${target}/login`);
     await page.getByLabel('Seu e-mail', { exact: true }).fill(address);
     await page.getByLabel('Sua senha', { exact: true }).fill(password);
@@ -132,10 +132,13 @@ try {
   await login(page, base, email);
   const clientId = (await session(page)).user.id as string;
   assert.equal((await db.query('SELECT balance FROM wallets WHERE user_id=$1', [clientId])).rows[0].balance, 1);
-  await expect(page.getByLabel('Profissão ou atividade', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hoje', exact: true })).toBeVisible();
 
   // A protected request notices revocation and clears the old identity. Returning
   // to login must remain possible without a reload/redirect loop.
+  await page.getByRole('link', { name: 'Conta', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Minha conta', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Minha carteira', exact: true })).toBeVisible();
   await db.query('UPDATE sessions SET revoked_at=clock_timestamp() WHERE user_id=$1', [clientId]);
   await page.getByRole('link', { name: 'Minha carteira', exact: true }).click();
   await expect(page).toHaveURL(`${base}/session-expired`);
@@ -149,8 +152,10 @@ try {
   await expect(page.getByRole('alert')).toContainText('E-mail ou senha inválidos');
   await page.getByLabel('Sua senha', { exact: true }).fill(testPassword);
   await submit(page, 'login', 'Entrar', 200);
-  await expect(page).toHaveURL(`${base}/app/journey`);
+  await expect(page).toHaveURL(`${base}/app/today`);
 
+  await page.getByRole('link', { name: 'Conta', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Minha conta', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Alterar senha', exact: true }).click();
   await page.getByLabel('Senha atual', { exact: true }).fill(replacementPassword);
   await page.getByLabel('Nova senha', { exact: true }).fill(replacementPassword);
@@ -256,7 +261,7 @@ try {
   const capabilities = await (await dualPage.request.get(`${base}/api/marketplace/capabilities`)).json();
   assert.equal(capabilities.capabilities.client, true); assert.equal(capabilities.capabilities.mentor, true);
   assert.equal(capabilities.capabilities.publishOffers, false);
-  await expect(dualPage.getByRole('link', { name: 'Minha jornada', exact: true })).toBeVisible();
+  await expect(dualPage.getByRole('link', { name: 'Hoje', exact: true })).toBeVisible();
   await expect(dualPage.getByRole('link', { name: 'Área do professor', exact: true })).toHaveCount(0);
   assert.equal((await db.query('SELECT user_id FROM wallets WHERE user_id=$1', [dual.userId])).rowCount, 1);
   await dualContext.close();

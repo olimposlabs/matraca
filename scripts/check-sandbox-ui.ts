@@ -120,8 +120,13 @@ try {
     const partnerAccount = await data(partnerPage, partner, '/api/auth/session');
     const wallet = await data(directPage, direct, '/api/wallet');
     assert.notEqual(directAccount.user.id, partnerAccount.user.id);
-    await officePage.goto(`${office}/backoffice/billing`);
-    await officePage.getByRole('combobox', { name: 'Organização parceira', exact: true }).selectOption(partnerId);
+    const billingPath = `${office}/backoffice/billing`;
+    await officePage.goto(billingPath);
+    await expect(officePage).toHaveURL(billingPath);
+    await expect(officePage.getByRole('heading', { name: 'Uma conta que faz sentido.', exact: true })).toBeVisible();
+    const organization = officePage.getByRole('combobox', { name: 'Organização parceira', exact: true });
+    await expect(organization.locator(`option[value="${partnerId}"]`)).toHaveCount(1);
+    await organization.selectOption(partnerId);
     await officePage.getByRole('button', { name: 'Faturas', exact: true }).click();
     const total = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(invoice.invoice.totalCents / 100);
     await expect(officePage.getByText(total, { exact: true })).toBeVisible();
@@ -170,6 +175,8 @@ try {
   const partnerIdentity = await data(anaPartner, partner, '/api/auth/session');
   assert.equal(directIdentity.user.email, partnerIdentity.user.email);
   assert.notEqual(directIdentity.user.id, partnerIdentity.user.id);
+  await expect(anaDirect).toHaveURL(`${direct}/app/today`);
+  await anaDirect.goto(`${direct}/app/journey`);
   await anaDirect.getByLabel('Profissão ou atividade', { exact: true }).fill('Analista de projetos');
   await anaDirect.getByLabel('Experiência em apresentações').selectOption('intermediate');
   await anaDirect.getByLabel('Objetivo 1', { exact: true }).fill('Concluir uma proposta com um pedido claro.');

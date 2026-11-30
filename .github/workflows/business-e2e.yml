@@ -1,0 +1,48 @@
+name: Business E2E
+
+on:
+  pull_request:
+    paths-ignore:
+      - docs/EXECUCAO_SPI.md
+      - docs/technical/AVULSO_MARKETPLACE_ACCEPTANCE.md
+  push:
+    branches: [main]
+    paths-ignore:
+      - docs/EXECUCAO_SPI.md
+      - docs/technical/AVULSO_MARKETPLACE_ACCEPTANCE.md
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  business-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:start
+      - run: npm run media:build
+      - run: npm run build
+      - run: npm exec -- playwright install --with-deps chromium
+      - name: Resolve synthetic portal hosts
+        shell: bash
+        run: |
+          sandbox_name="$(node -e 'console.log("persist_" + require("node:crypto").randomBytes(4).toString("hex"))')"
+          sandbox_host="$(node --import tsx --input-type=module -e 'import { sandboxPaths } from "./scripts/sandbox-paths.ts"; console.log(sandboxPaths(process.argv[1]).domainSuffix)' "$sandbox_name")"
+          printf '%s\n' "MATRACA_E2E_SANDBOX_NAME=$sandbox_name" >> "$GITHUB_ENV"
+          printf '127.0.0.1 %s\n' \
+            "av03-matraca.localhost av03-partner.localhost av03-backoffice.localhost" \
+            "backoffice.matraca.localhost jornadas-e2e.matraca.localhost" \
+            "$sandbox_host parceiro.$sandbox_host backoffice.$sandbox_host" | sudo tee -a /etc/hosts > /dev/null
+      - run: npm run test:e2e
