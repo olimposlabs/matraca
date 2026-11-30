@@ -123,6 +123,18 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   const passwordCredentials = credentials.map(row => row.user_id);
   const identityChallenges = challenges.map(row => row.id);
   const mentorApplications = applications.map(row => row.user_id);
+  // Current goals/preferences are account profile data. Only explicit erasure removes them.
+  const goals = scope.orgId ? (await client.query<{id:string;revision:number}>(
+    'SELECT id,revision FROM practice_goals WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY id',parameters,
+  )).rows : [];
+  const onboarding = scope.orgId ? (await client.query<{user_id:string;revision:number;current_goal_id:string|null}>(
+    'SELECT user_id,revision,current_goal_id FROM client_onboarding WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY user_id',parameters,
+  )).rows : [];
+  const goalLinks = scope.orgId ? (await client.query<{id:string;goal_id:string;goal_revision:number}>(
+    'SELECT id,goal_id,goal_revision FROM recordings WHERE org_id=$1 AND goal_id=ANY($2::uuid[]) ORDER BY id',
+    [scope.orgId,goals.map(row=>row.id)],
+  )).rows : [];
+  const practiceGoals=goals.map(row=>row.id),clientOnboarding=onboarding.map(row=>row.user_id),goalRecordings=goalLinks.map(row=>row.id);
   const access = await ids(`SELECT id::text AS id FROM sensitive_access_events a
     WHERE ($1::uuid IS NOT NULL OR occurred_at<=now()-interval '90 days') AND ($1::uuid IS NULL OR a.org_id=$1)
       AND ($2::uuid IS NULL OR a.actor_id=$2 OR (${subjectOfSensitiveEvent})=$2)
@@ -138,10 +150,10 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       AND (response<>'' OR snapshot->>'title' IS DISTINCT FROM 'Conteúdo removido' OR snapshot->>'description' IS DISTINCT FROM '')
     ORDER BY id`);
   const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history,
-    passwordCredentials, identityChallenges, mentorApplications };
+    passwordCredentials, identityChallenges, mentorApplications, practiceGoals, clientOnboarding, goalRecordings };
   const fingerprint = createHash('sha256').update(JSON.stringify([
     namespace.database, namespace.schema, storage.root, scope.orgId, scope.studentId, scope.userId, users, selection,
-    credentials, challenges, applications,
+    credentials, challenges, applications, goals, onboarding, goalLinks,
   ])).digest('hex');
   return {
     ...selection, userIds: users.map(user => user.id),
@@ -151,6 +163,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       authTokens: tokens.length, sessions: sessions.length, accessEvents: access.length,
       passwordCredentials: passwordCredentials.length, identityChallenges: identityChallenges.length,
       mentorApplications: mentorApplications.length,
+      practiceGoals: practiceGoals.length, clientOnboarding: clientOnboarding.length, linkedGoalRecordings: goalRecordings.length,
       mentoringSessions: mentoring.length, humanReviews: reviews.length, planItems: plans.length, planHistory: history.length,
     },
   };
@@ -239,6 +252,12 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     await client.query(`UPDATE recordings SET filename='midia-removida',objective='Conteúdo removido',probe='{}'
       WHERE id=ANY($1::uuid[]) AND media_removed_at IS NOT NULL`, [manifest.metadata]);
     if (scope.orgId) {
+      await client.query(`UPDATE recordings SET goal_id=NULL,goal_revision=NULL
+        WHERE org_id=$1 AND id=ANY($2::uuid[]) AND goal_id=ANY($3::uuid[])`,
+      [scope.orgId,manifest.goalRecordings,manifest.practiceGoals]);
+      await client.query('DELETE FROM client_onboarding WHERE org_id=$1 AND user_id=ANY($2::uuid[])',
+        [scope.orgId,manifest.clientOnboarding]);
+      await client.query('DELETE FROM practice_goals WHERE org_id=$1 AND id=ANY($2::uuid[])',[scope.orgId,manifest.practiceGoals]);
       await client.query('DELETE FROM password_credentials WHERE org_id=$1 AND user_id=ANY($2::uuid[])',
         [scope.orgId, manifest.passwordCredentials]);
       await client.query(`UPDATE mentor_applications SET status='suspended',revision=revision+1,updated_at=clock_timestamp()

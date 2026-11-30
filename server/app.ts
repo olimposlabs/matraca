@@ -18,6 +18,7 @@ import { registerCourseManagementReads } from './course-management-read.js';
 import { registerRecordings } from './recordings.js';
 import { registerEvaluations } from './evaluation/routes.js';
 import { registerJourney } from './journey.js';
+import { registerClientJourney } from './client-journey.js';
 import { registerMentoring } from './mentoring.js';
 import { registerGamification } from './gamification.js';
 import { registerCommerce } from './commerce.js';
@@ -94,6 +95,7 @@ export async function createApp(options: AppOptions = {}) {
   await registerRecordings(app);
   await registerEvaluations(app, options.evaluationProvider ?? 'mock', options.liveLimits);
   await registerJourney(app);
+  await registerClientJourney(app);
   await registerMentoring(app);
   await registerGamification(app);
   await registerCommerce(app, {

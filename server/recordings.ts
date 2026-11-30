@@ -11,16 +11,18 @@ import { uploadDeadline } from './upload-capacity.js';
 import { recordSensitiveAccess } from './sensitive-access.js';
 import { probeMedia, MediaProbeError, type MediaProbeResult } from './media/probe.js';
 import { assertStudentScope, type EducationQuery } from './permissions.js';
+import { resolveRecordingGoal } from './practice-goals.js';
 import { creditsForDuration } from './wallet.js';
 
 const purpose = z.enum(['free', 'diagnostic', 'course']);
 const scenario = z.enum(['one_on_one', 'executive', 'audience']);
 const unitId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/);
-const contextFields = { purpose, enrollmentId: z.uuid().optional(), unitId: unitId.optional() };
+const contextFields = { purpose, enrollmentId: z.uuid().optional(), unitId: unitId.optional(), goalId: z.uuid().optional() };
 const contextQuery = z.object(contextFields).strict();
 const metadataSchema = z.object({
   ...contextFields,
   objective: z.string().trim().min(1).max(2000).optional(),
+  goalRevision: z.number().int().min(1).max(2_147_483_647).optional(),
   scenario: scenario.optional(),
   source: z.enum(['upload', 'capture']),
 }).strict();
@@ -37,6 +39,7 @@ interface CaptureContext {
   enrollmentId: string | null;
   versionId: string | null;
   defaultObjective: string;
+  goal: { id: string; revision: number; objective: string } | null;
 }
 export interface StoredRecording {
   id: string; org_id: string; student_id: string; object_key: string; filename: string;
@@ -84,19 +87,24 @@ export async function requireRecordingScope(request: FastifyRequest, id: string)
   return { actor, recording };
 }
 
-async function captureContext(client: EducationQuery, actor: AuthIdentity, input: z.infer<typeof contextQuery>): Promise<CaptureContext> {
+async function captureContext(
+  client: EducationQuery, actor: AuthIdentity,
+  input: z.infer<typeof contextQuery> & { goalRevision?: number }, lockGoal = false,
+): Promise<CaptureContext> {
   const { config } = await readOperationPolicy(client, actor.org.id);
   const maximumBytes = config.maxRecordingBytes;
   const org = (await client.query<{ settings: Record<string, unknown> }>('SELECT settings FROM orgs WHERE id=$1', [actor.org.id])).rows[0];
   if (input.purpose === 'diagnostic' && org?.settings.diagnosticEnabled === false) {
     throw new RecordingError(403, 'O diagnóstico está desativado nesta organização.');
   }
+  const goal = await resolveRecordingGoal(client, actor, input, lockGoal);
   if (input.purpose !== 'course') {
     if (input.enrollmentId || input.unitId) throw new RecordingError(400, 'Uma gravação livre ou diagnóstica não recebe atividade de curso.');
     return {
       constraints: { maximumBytes, maximumSeconds: input.purpose === 'diagnostic' ? 30 : 300, acceptedMedia: ['audio', 'video'] },
       scenario: 'one_on_one', unit: null, enrollmentId: null, versionId: null,
-      defaultObjective: input.purpose === 'diagnostic' ? 'Avaliar minha comunicação inicial.' : '',
+      defaultObjective: goal?.objective ?? (input.purpose === 'diagnostic' ? 'Avaliar minha comunicação inicial.' : ''),
+      goal,
     };
   }
   if (!input.enrollmentId || !input.unitId) throw new RecordingError(400, 'Selecione a matrícula e a unidade do curso.');
@@ -114,6 +122,7 @@ async function captureContext(client: EducationQuery, actor: AuthIdentity, input
     constraints: { maximumBytes, maximumSeconds: unit.activity.maximumSeconds, acceptedMedia: unit.activity.acceptedMedia },
     scenario: unit.activity.scenario, unit: { id: unit.id, title: unit.title },
     enrollmentId: enrolled.id, versionId: enrolled.version_id, defaultObjective: unit.instructionMarkdown.slice(0, 2000),
+    goal: null,
   };
 }
 
@@ -123,7 +132,8 @@ async function revalidateUploader(client: PoolClient, request: FastifyRequest, a
      JOIN orgs o ON o.id=s.org_id JOIN domains d ON d.hostname=s.hostname AND d.org_id=s.org_id
      WHERE s.token_hash=$1 AND s.hostname=$2 AND s.org_id=$3 AND s.user_id=$4
        AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
-       AND u.status='active' AND u.archived_at IS NULL AND o.status='active' FOR SHARE OF u,o`,
+       AND u.status='active' AND u.archived_at IS NULL AND o.status='active'
+       AND u.privacy_erasure_started_at IS NULL AND o.privacy_erasure_started_at IS NULL FOR SHARE OF u,o`,
     [createHash('sha256').update(request.cookies.matraca_session ?? '').digest('hex'), localHostname(request.headers.host), actor.org.id, actor.user.id],
   )).rows[0];
   if (!row) throw new RecordingError(401, 'A sessão foi encerrada durante o envio.');
@@ -145,7 +155,7 @@ export async function registerRecordings(app: FastifyInstance): Promise<void> {
   app.get('/api/recordings/options', async request => {
     const actor = await requireIdentity(request, ['student']);
     const context = await captureContext(app.db, actor, parse(contextQuery, request.query));
-    return { constraints: context.constraints, scenario: context.scenario, unit: context.unit };
+    return { constraints: context.constraints, scenario: context.scenario, unit: context.unit, ...(context.goal ? { goal: context.goal } : {}) };
   });
 
   app.post('/api/recordings', async (request, reply) => {
@@ -166,8 +176,11 @@ export async function registerRecordings(app: FastifyInstance): Promise<void> {
           let value: unknown;
           try { value = JSON.parse(part.value); } catch { throw new RecordingError(400, 'Dados da gravação inválidos.'); }
           metadata = parse(metadataSchema, value);
+          if (metadata.goalId && metadata.goalRevision === undefined) {
+            throw new RecordingError(400, 'Atualize a meta da sua gravação.');
+          }
           initial = await captureContext(app.db, actor, metadata);
-          if (metadata.purpose === 'free' && !metadata.objective) throw new RecordingError(400, 'Descreva o objetivo da sua gravação livre.');
+          if (metadata.purpose === 'free' && !metadata.objective && !initial.goal) throw new RecordingError(400, 'Descreva o objetivo da sua gravação livre.');
           continue;
         }
         if (part.fieldname !== 'file' || !metadata || !initial || uploaded) throw new RecordingError(400, 'Envie metadata e depois um único arquivo file.');
@@ -188,18 +201,18 @@ export async function registerRecordings(app: FastifyInstance): Promise<void> {
       const recording = await app.db.transaction(async client => {
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))', [actor.org.id]);
         const currentActor = await revalidateUploader(client, request, actor);
-        const context = await captureContext(client, currentActor, input);
+        const context = await captureContext(client, currentActor, input, true);
         if (media.byteLength > context.constraints.maximumBytes) throw new RecordingError(413, 'O arquivo excede o limite de tamanho desta organização.');
         validateProbe(media, context);
         if (upload.signal.aborted) throw new RecordingError(400, 'O envio foi interrompido.');
         const result = await client.query<StoredRecording>(
           `INSERT INTO recordings(id,org_id,student_id,object_key,filename,mime_type,byte_length,duration_us,
-           has_audio,has_video,container,probe,objective,purpose,enrollment_id,version_id,unit_id,scenario,maximum_seconds,source)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+           has_audio,has_video,container,probe,objective,purpose,enrollment_id,version_id,unit_id,scenario,maximum_seconds,source,goal_id,goal_revision)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
           [id, actor.org.id, actor.user.id, key, filename, media.mimeType, media.byteLength, media.durationMicroseconds,
             media.hasAudio, media.hasVideo, media.container, media, input.objective ?? context.defaultObjective, input.purpose,
             context.enrollmentId, context.versionId, context.unit?.id ?? null, input.purpose === 'course' ? context.scenario : input.scenario ?? context.scenario,
-            context.constraints.maximumSeconds, input.source],
+            context.constraints.maximumSeconds, input.source, context.goal?.id ?? null, context.goal?.revision ?? null],
         );
         await client.query('INSERT INTO audit_events(org_id,actor_user_id,event_type,metadata) VALUES($1,$2,$3,$4)',
           [actor.org.id, actor.user.id, 'recording_uploaded', { recordingId: id, purpose: input.purpose }]);
