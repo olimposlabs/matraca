@@ -328,6 +328,24 @@ describe('gestão escolar e autorização atual do aluno', () => {
     expect((await post(admin, '/schools', { name: 'Acesso preservado' })).statusCode).toBe(201);
   });
 
+  it('administra o próprio cadastro e outro administrador antes de encerrar sua sessão', async () => {
+    const admin = await organization();
+    const other = await person(admin, ['org_admin']);
+    const otherAdmin = await actor(admin.orgId, admin.host, other.id);
+
+    const own = await patch(admin, `/people/${admin.userId.toUpperCase()}`, { name: 'Admin atualizado' });
+    expect(own.statusCode).toBe(200);
+    expect(own.json().person.name).toBe('Admin atualizado');
+
+    const peer = await patch(admin, `/people/${other.id}`, { name: 'Segundo admin atualizado' });
+    expect(peer.statusCode).toBe(200);
+    expect(peer.json().person.name).toBe('Segundo admin atualizado');
+
+    expect((await app.inject({ method: 'POST', url: '/api/auth/logout', headers: headers(admin) })).statusCode).toBe(204);
+    expect((await get(admin, `/people/${admin.userId}`)).statusCode).toBe(401);
+    expect((await get(otherAdmin, `/people/${other.id}`)).json().person.name).toBe('Segundo admin atualizado');
+  });
+
   it('grupos rejeitam pai de outra organização e ciclos sem alterar hierarquia', async () => {
     const first = await organization(), second = await organization();
     const firstType = await post(first, '/group-types', { name: 'Região', position: 1 });

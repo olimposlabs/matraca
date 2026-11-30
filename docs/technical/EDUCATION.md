@@ -113,7 +113,10 @@ O professor pendente recebe seu próprio perfil no overview, sem alunos atribuí
 O gestor cadastra novos alunos/professores apenas em escola sob sua gestão; os papéis
 permitidos nesse cadastro são student/teacher. Somente org admin cadastra gestores
 ou novos administradores e associa profissionais existentes. Não existe concessão
-do papel operator neste módulo. Convites usam o fluxo de link local da F02.
+do papel operator neste módulo. A pessoa convidada abre o portal da organização,
+escolhe **Ativar convite** e solicita um código com o e-mail cadastrado. No piloto,
+o código fica na caixa local. A pessoa o confirma para definir sua senha.
+[Identidade e ativação](IDENTITY.md#senha-cadastro-e-recuperação)
 
 O gestor pode alterar nome/perfil de seus profissionais, mas não seus papéis ou
 status global, nem arquivar um professor compartilhado com outra escola. Pode
@@ -157,10 +160,11 @@ transferência concorrer com matrícula na escola anterior. Índices e FKs compl
 as garantias no banco.
 
 Depois de esperar o lock, a rotina revalida a sessão, o host, org, status e papéis
-usando **o mesmo client transacional**, sem abrir outra conexão. Expiração usa
-o relógio atual do banco. Um pedido enfileirado perde autorização se sua sessão
-ou papel for revogado durante a espera. Isso também evita esgotar o pool com
-transações aguardando uma conexão adicional para autorização.
+pela verificação central de identidade no **mesmo client transacional**. A sessão
+fica protegida até o fim da gravação. Quando a pessoa altera seu próprio cadastro,
+a ordem das travas é organização, usuário e sessão, assim como no logout.
+Expiração usa o relógio atual do banco. Um pedido enfileirado perde autorização
+se sua sessão ou papel for revogado durante a espera.
 
 Mutações registram auditoria com ator e entidade; nomes, e-mails, conteúdos de
 perfil e tokens não são copiados para o evento. Não há exclusão física nas APIs.

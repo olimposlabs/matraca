@@ -1,9 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import type { AuthIdentity, IdentityRole } from './auth.js';
-import { localHostname } from './config.js';
+import { getIdentity, type AuthIdentity, type IdentityRole } from './auth.js';
 import { enrollAssignedCourses } from './courses.js';
 import { EducationError, educationIdentity, assertSchoolScope, assertStudentScope, isOrgAdmin,
   managedSchoolIds, MANAGED_PERSON_SCOPE_SQL, PERSON_SCOPE_SQL, STUDENT_SCOPE_SQL, scopeValues, type EducationQuery } from './permissions.js';
@@ -149,7 +147,7 @@ export async function registerEducation(app: FastifyInstance): Promise<void> {
     await client.query('UPDATE users SET name=$3,status=$4,roles=$5,profile=$6,archived_at=CASE WHEN $4=\'active\' THEN NULL ELSE archived_at END,updated_at=now() WHERE org_id=$1 AND id=$2',[actor.org.id,personId,data.name??person.name,nextStatus,nextRoles,data.profile??person.profile]);
     if(data.roles) await syncRemovedRoles(client,actor,person,data.roles);
     await audit(client,actor,'person_updated',personId);return {person:await getPerson(client,actor,personId)};
-  }));
+  }, true));
   app.post(`${base}/people/:id/archive`,async(request)=>mutate(app,request,async(client,actor)=>{
     manager(actor);const personId=param(request),person=await getPerson(client,actor,personId);await assertManagedPerson(client,actor,person.id);
     if(!isOrgAdmin(actor)&&(person.roles.length!==1||person.roles[0]!=='student')) throw new EducationError(403,'A escola só pode arquivar seus alunos.');
@@ -162,7 +160,7 @@ export async function registerEducation(app: FastifyInstance): Promise<void> {
     await client.query('UPDATE group_memberships SET ended_at=now() WHERE org_id=$1 AND user_id=$2 AND ended_at IS NULL',[actor.org.id,personId]);
     await client.query('UPDATE sessions SET revoked_at=now() WHERE org_id=$1 AND user_id=$2 AND revoked_at IS NULL',[actor.org.id,personId]);
     await audit(client,actor,'person_archived',personId);return {person:await getPerson(client,actor,personId)};
-  }));
+  }, true));
   app.patch(`${base}/teachers/:id`,async(request)=>mutate(app,request,async(client,actor)=>{
     admin(actor);const userId=param(request),data=parse(approvalInput,request.body),person=await getPerson(client,actor,userId);
     if(!person.roles.includes('teacher')) throw new EducationError(409,'O usuário não é professor.');
@@ -309,22 +307,34 @@ function admin(actor:AuthIdentity):void {if(!isOrgAdmin(actor))throw new Educati
 function manager(actor:AuthIdentity):void {if(!isOrgAdmin(actor)&&!actor.user.roles.includes('school'))throw new EducationError(403,'Ação exclusiva da gestão.');}
 function live(person:Person):void {if(person.archivedAt||person.status==='suspended')throw new EducationError(409,'O usuário está suspenso ou arquivado.');}
 function checkDates(start:string|null|undefined,end:string|null|undefined):void {if(start&&end&&end<start)throw new EducationError(400,'O término deve ser posterior ao início.');}
-async function mutate<T>(app:FastifyInstance,request:FastifyRequest,fn:(client:PoolClient,actor:AuthIdentity)=>Promise<T>):Promise<T> {
-  const actor=await educationIdentity(request);try{return await app.db.transaction(async(client)=>{
-    // Serializes educational changes inside one tenant, including reparent and transfer.
-    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))',[actor.org.id]);
-    const current=await client.query<{name:string;email:string;roles:IdentityRole[]}>(
-      `SELECT u.name,u.email,u.roles FROM sessions s JOIN users u ON u.id=s.user_id AND u.org_id=s.org_id
-       JOIN orgs o ON o.id=s.org_id JOIN domains d ON d.hostname=s.hostname AND d.org_id=s.org_id
-       WHERE s.token_hash=$1 AND s.org_id=$2 AND s.user_id=$3 AND s.hostname=$4
-         AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND u.status='active'
-         AND u.archived_at IS NULL AND o.status='active' FOR SHARE OF u,o`,
-      [createHash('sha256').update(request.cookies.matraca_session??'').digest('hex'),actor.org.id,actor.user.id,localHostname(request.headers.host)],
-    );
-    const user=current.rows[0];if(!user)throw new EducationError(401,'A sessão foi revogada ou suspensa.');
-    if(!user.roles.some(role=>['org_admin','school','teacher','student'].includes(role))||user.roles.includes('operator'))throw new EducationError(403,'Você não tem permissão para esta ação.');
-    return fn(client,{...actor,user:{...actor.user,...user}});
-  });}catch(error){if((error as{code?:string}).code==='23505')throw new EducationError(409,'Este cadastro ou vínculo já existe.');throw error;}
+async function mutate<T>(
+  app: FastifyInstance, request: FastifyRequest, fn: (client: PoolClient, actor: AuthIdentity) => Promise<T>,
+  writesPerson = false,
+): Promise<T> {
+  const actor = await educationIdentity(request);
+  try {
+    return await app.db.transaction(async client => {
+      // Serializes educational changes inside one tenant, including reparent and transfer.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))', [actor.org.id]);
+      const personId = writesPerson ? (request.params as { id: string }).id : undefined;
+      if (personId?.toLowerCase() === actor.user.id) {
+        // Acquire the write lock before the session lock to preserve the order used by logout.
+        await client.query('SELECT id FROM orgs WHERE id=$1 FOR SHARE', [actor.org.id]);
+        await client.query('SELECT id FROM users WHERE id=$1 AND org_id=$2 FOR NO KEY UPDATE', [actor.user.id, actor.org.id]);
+      }
+      const current = await getIdentity(request, client);
+      if (!current || current.org.id !== actor.org.id || current.user.id !== actor.user.id) {
+        throw new EducationError(401, 'A sessão foi revogada ou suspensa.');
+      }
+      if (!current.user.roles.some(role => ['org_admin', 'school', 'teacher', 'student'].includes(role)) || current.user.roles.includes('operator')) {
+        throw new EducationError(403, 'Você não tem permissão para esta ação.');
+      }
+      return fn(client, { ...actor, user: current.user });
+    });
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') throw new EducationError(409, 'Este cadastro ou vínculo já existe.');
+    throw error;
+  }
 }
 async function getSchool(client:EducationQuery,actor:AuthIdentity,schoolId:string):Promise<School> {const row=(await client.query<School>('SELECT id,name,city,state,status FROM schools WHERE org_id=$1 AND id=$2',[actor.org.id,schoolId])).rows[0];if(!row)throw new EducationError(404,'Escola não encontrada.');return row;}
 async function getPerson(client:EducationQuery,actor:AuthIdentity,userId:string):Promise<Person> {const row=(await client.query<Person>(`${personSelect} WHERE u.org_id=$1 AND u.id=$2`,[actor.org.id,userId])).rows[0];if(!row)throw new EducationError(404,'Pessoa não encontrada.');return row;}

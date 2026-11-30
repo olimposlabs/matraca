@@ -38,8 +38,10 @@ central não são expostos no histórico de outro tenant.
 
 Criar um parceiro é uma transação única: organização `partner`, domínio
 `{slug}.matraca.localhost`, administrador `org_admin` convidado, snapshot inicial
-da marca e auditoria. O administrador solicita seu link de acesso no novo host;
-essa criação não envia e-mail real nem gera link de login automaticamente.
+da marca e auditoria. O administrador abre **Ativar convite** no novo host,
+solicita um código para o e-mail convidado e o usa para definir sua senha. No
+piloto, a solicitação gera uma mensagem na caixa local. A criação do parceiro
+deixa o convite disponível para essa solicitação. [Identidade e ativação](IDENTITY.md#senha-cadastro-e-recuperação)
 `portalUrl` usa a porta pública configurada em `APP_PUBLIC_PORT`, padrão 5173.
 
 Slugs têm de 3 a 40 caracteres ASCII minúsculos, números e hífens internos.

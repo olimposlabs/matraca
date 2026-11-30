@@ -218,8 +218,8 @@ export async function createPasswordIdentity(app: FastifyInstance, provider: Pas
       return {challengeId:id,intent};
     },
     async resend(request: FastifyRequest, challengeId: string) {
-      const scope=identityContext(request), id=randomUUID(), intent=randomBytes(32).toString('base64url');
-      let proof: CodeProof={challengeId:id};
+      const scope=identityContext(request);
+      let proof: CodeProof={challengeId};
       if (!await budget(request,'resend',challengeId)) return proof;
       const prior=await challenge(scope,challengeId), oldIntent=intentFor(request,challengeId);
       if (!prior || prior.purpose==='password_reset' || !oldIntent || !prior.intent_hash
@@ -236,6 +236,7 @@ export async function createPasswordIdentity(app: FastifyInstance, provider: Pas
         const ready=(await client.query<{ready:boolean}>(`SELECT created_at<=clock_timestamp()-interval '60 seconds' AS ready
           FROM identity_challenges WHERE id=$1`,[item.id])).rows[0].ready;
         if (!ready || !await takeBudget(client,`password:delivery:${scope.hostname}:${item.recipient}`,5)) return;
+        const id=randomUUID(), intent=randomBytes(32).toString('base64url');
         const path=await issue(client,scope,{purpose:item.purpose,recipient:item.recipient,userId:item.user_id ?? undefined,
           revision:item.credential_revision ?? undefined,name:item.registration_name ?? undefined,
           role:item.registration_role ?? undefined,pendingHash:item.pending_password_hash ?? undefined,attempts:item.attempts},id,intent);
