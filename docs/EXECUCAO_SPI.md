@@ -27,7 +27,7 @@ Validação local da AV01 em Node 24.22.3: 412 testes em 28 arquivos, incluindo 
 
 A [PR #38](https://github.com/olimposlabs/matraca/pull/38) foi integrada na main em `8e243cc7e71a9523aa3099b55f87db22870d6177`, após [CI verde](https://github.com/olimposlabs/matraca/actions/runs/46422996836) e revisão independente confirmados no head `c60ec32d81f3db00791f1ba535700b66005d3a1f`. O Codex GitHub voltou a responder: [revisão concluída sem achados](https://github.com/olimposlabs/matraca/pull/38#issuecomment-7279112443) sobre esse head, antes do limite de cinco minutos. Não foi necessário usar o timeout substituto nesta PR.
 
-No commit integrado, passaram 65 testes de identidade e marketplace em schemas isolados. A integração também recebeu a atualização documental de Operações da PR #37, preservada sem mudança funcional. O workflow efetivo dispara somente CI; não houve deploy. O fechamento documental consolida essas evidências na mesma fase; homologação manual permanece pendente e AV02 depende da conclusão desse gate.
+No commit integrado, passaram 65 testes de identidade e marketplace em schemas isolados. A integração também recebeu a atualização documental de Operações da PR #37, preservada sem mudança funcional. O workflow efetivo dispara somente CI; não houve deploy. AV02 depende somente da conclusão do fechamento técnico/documental da AV01. A homologação manual permanece pendente para a rodada posterior e não bloqueia o avanço entre fases.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
