@@ -62,7 +62,7 @@ try {
     execFileSync('npm', ['run', 'build', '--', '--outDir', clientRoot], { env, stdio: 'inherit' });
     for (const hostname of domains) process.stdout.write(`http://${hostname}:${port}\n`);
     process.stdout.write(`Caixa de e-mail local: ${resolve(storage, 'mailbox')}\n`);
-    const child = spawn('npm', ['start'], { env, stdio: 'inherit', detached: true });
+    const child = spawn('npm', ['start', '--', '--sandbox', name], { env, stdio: 'inherit', detached: true });
     const stop = () => {
       if (child.pid) {
         try { process.kill(-child.pid, 'SIGTERM'); } catch { /* Already stopped. */ }

@@ -86,6 +86,7 @@ describe('faturamento com histórico de corte, vigência e conciliação', () =>
     const f = await fixture(3, 50); await consume(f.students[0], 100);
     const preview = await get(f.operator, `${central(f.admin)}/preview?month=${month}`);
     expect(preview.statusCode).toBe(200);
+    expect(preview.json()).toMatchObject({ closedInvoiceId: null, closureAvailable: true });
     expect(preview.json().preview).toMatchObject({ totalCents: 144_000, consumptionMonth: month, licenseMonth: next, provisional: false,
       licenses: { totalCents: 135_000 }, usage: { consumedCredits: 100, refundedCredits: 0, netCredits: 100 } });
     const results = await Promise.all([post(f.operator, `${central(f.admin)}/close`, { month }), post(f.operator, `${central(f.admin)}/close`, { month })]);
@@ -95,6 +96,15 @@ describe('faturamento com histórico de corte, vigência e conciliação', () =>
     expect((await db.query('SELECT consumption_entry_id FROM billing_usage_allocations WHERE org_id=$1', [f.admin.orgId])).rowCount).toBe(1);
     const listing = await get(f.admin, '/api/billing/invoices');
     expect(listing.statusCode).toBe(200); expect(listing.json().items[0].totalCents).toBe(144_000);
+
+    const original = results.find(result => result.statusCode === 201)!.json().invoice;
+    financialNow = new Date('2026-03-15T12:00:00Z');
+    const replay = await post(f.operator, `${central(f.admin)}/close`, { month });
+    expect(replay.statusCode, replay.body).toBe(200);
+    expect(replay.json()).toMatchObject({ invoice: original, replay: true });
+    expect((await get(f.operator, `${central(f.admin)}/preview?month=${month}`)).json()).toEqual({
+      preview: original.snapshot, closedInvoiceId: original.id,
+    });
   });
 
   it('corte de São Paulo usa estado histórico, exclui entradas no corte e não infere o atual', async () => {
@@ -114,8 +124,54 @@ describe('faturamento com histórico de corte, vigência e conciliação', () =>
     const operator = await actor('operator', randomUUID(), 'backoffice'), admin = await actor();
     expect((await post(operator, `${central(admin)}/close`, { month })).statusCode).toBe(409);
     const f = await fixture(); financialNow = new Date('2026-04-15T12:00:00Z');
-    expect((await get(f.operator, `${central(f.admin)}/preview?month=${month}`)).json().preview.provisional).toBe(true);
+    expect((await get(f.operator, `${central(f.admin)}/preview?month=${month}`)).json()).toMatchObject({
+      closedInvoiceId: null, closureAvailable: false, preview: { provisional: true },
+    });
     expect((await post(f.operator, `${central(f.admin)}/close`, { month })).statusCode).toBe(409);
+  });
+
+  it('relógio adiantado mostra os consumos do mês real em aberto sem permitir fechamento HTTP ou agendado', async () => {
+    const f = await fixture(0, 1);
+    const { now, activeMonth } = (await db.query<{ now: Date; activeMonth: string }>(`
+      SELECT observed AS now,to_char(observed AT TIME ZONE 'America/Sao_Paulo','YYYY-MM') AS "activeMonth"
+      FROM (SELECT clock_timestamp() AS observed) stamp`)).rows[0];
+    const first = await consume(f.students[0], 2, now.toISOString());
+    const path = central(f.admin);
+    financialNow = new Date(`${nextMonth(activeMonth)}-02T12:00:00Z`);
+    const before = await get(f.operator, `${path}/preview?month=${activeMonth}`);
+    expect(before.statusCode, before.body).toBe(200);
+    expect(before.json()).toMatchObject({
+      closedInvoiceId: null, closureAvailable: false, preview: {
+        provisional: false, clockAdvancedBeyondRealTime: true,
+        usage: { netCredits: 2 },
+        usageAllocations: [{ consumptionEntryId: first.entryId, credits: 2, amountCents: 180 }],
+      },
+    });
+
+    const blocked = await post(f.operator, `${path}/close`, { month: activeMonth });
+    expect(blocked.statusCode, blocked.body).toBe(409);
+    await expect(closeBillingPeriod(db, {
+      orgId: f.admin.orgId, actorId: f.operator.userId, month: activeMonth, now: financialNow,
+    })).rejects.toMatchObject({ statusCode: 409 });
+
+    const later = (await db.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
+    const second = await consume(f.students[0], 3, later.toISOString());
+    const after = await get(f.operator, `${path}/preview?month=${activeMonth}`);
+    expect(after.statusCode, after.body).toBe(200);
+    expect(after.json()).toMatchObject({
+      closedInvoiceId: null, closureAvailable: false, preview: {
+        usage: { netCredits: 5 }, usageAllocations: [
+          { consumptionEntryId: first.entryId, credits: 2, amountCents: 180 },
+          { consumptionEntryId: second.entryId, credits: 3, amountCents: 270 },
+        ],
+      },
+    });
+    const persisted = (await db.query(`SELECT
+      (SELECT count(*)::int FROM billing_invoices WHERE org_id=$1) AS invoices,
+      (SELECT count(*)::int FROM billing_usage_allocations WHERE org_id=$1) AS allocations,
+      (SELECT count(*)::int FROM audit_events WHERE org_id=$2 AND event_type='billing_period_closed') AS audits`,
+    [f.admin.orgId, f.operator.orgId])).rows[0];
+    expect(persisted).toEqual({ invoices: 0, allocations: 0, audits: 0 });
   });
 
   it('registra aceite por login e mudanças de elegibilidade sem depender de turmas', async () => {
@@ -200,14 +256,28 @@ describe('faturamento com histórico de corte, vigência e conciliação', () =>
     const adjustment = await post(f.operator, path, request); expect(adjustment.statusCode).toBe(201);
     expect((await post(f.operator, path, request)).json().adjustment.id).toBe(adjustment.json().adjustment.id);
     expect((await post(f.operator, path, { ...request, amountCents: -100_000 })).statusCode).toBe(409);
-    // The adjustment exists now; the financial clock cannot backdate it into a historical month.
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
-    const adjustmentMonth = `${parts.find(part => part.type === 'year')!.value}-${parts.find(part => part.type === 'month')!.value}`;
-    financialNow = new Date(`${nextMonth(adjustmentMonth)}-02T12:00:00Z`);
-    const nextInvoice = await post(f.operator, `${central(f.admin)}/close`, { month: adjustmentMonth });
+    // Insert a separate historical fixture. The HTTP-created adjustment retains its real creation time.
+    const historicalId = randomUUID();
+    await db.query(`INSERT INTO billing_adjustments(id,org_id,source_invoice_id,client_key,fingerprint,amount_cents,reason,created_by,created_at)
+      VALUES($1,$2,$3,$4,'fixture',$5,$6,$7,'2026-05-02T12:00:00Z')`,
+    [historicalId, f.admin.orgId, first.id, randomUUID(), request.amountCents, request.reason, f.operator.userId]);
+    financialNow = new Date('2026-06-02T12:00:00Z');
+    const nextInvoice = await post(f.operator, `${central(f.admin)}/close`, { month: next });
     expect(nextInvoice.statusCode, nextInvoice.body).toBe(201);
-    expect(nextInvoice.json().invoice.totalCents).toBe(-50_000);
-    expect((await get(f.operator, `${central(f.admin)}/invoices/${first.id}`)).json().invoice.totalCents).toBe(100_000);
+    const applied = nextInvoice.json().invoice;
+    expect(applied).toMatchObject({
+      totalCents: -50_000, snapshot: { adjustments: [{ id: historicalId, sourceInvoiceId: first.id, amountCents: request.amountCents }] },
+    });
+    const replay = await post(f.operator, `${central(f.admin)}/close`, { month: next });
+    expect(replay.statusCode, replay.body).toBe(200);
+    expect(replay.json()).toMatchObject({ invoice: applied, replay: true });
+    const original = (await get(f.operator, `${central(f.admin)}/invoices/${first.id}`)).json();
+    expect(original.invoice).toEqual(first);
+    expect(original.adjustments).toHaveLength(2);
+    expect(original.adjustments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: historicalId, appliedInvoiceId: applied.id }),
+      expect.objectContaining({ id: adjustment.json().adjustment.id, appliedInvoiceId: null }),
+    ]));
   });
 
   it('liquidação simulada é única e rejeita reutilizar evento em outra fatura', async () => {

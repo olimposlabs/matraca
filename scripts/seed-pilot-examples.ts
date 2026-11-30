@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import type { HTTPMethods, LightMyRequestResponse } from 'fastify';
@@ -12,8 +12,7 @@ import type { CourseDocument } from '../server/course-model.js';
 import { MockEvaluationProvider } from '../server/evaluation/provider.js';
 import { runEvaluationJob } from '../server/evaluation/worker.js';
 import { seedId } from './seed-id.js';
-import { sandboxPaths } from './sandbox-paths.js';
-import { localDatabaseNames } from '../server/local-database-config.js';
+import { sandboxBillingError, sandboxCloseGuard } from './sandbox-billing.js';
 
 const { values } = parseArgs({ options: { invoice: { type: 'boolean', default: false } } });
 const config = configuration();
@@ -21,14 +20,7 @@ const database = new URL(config.databaseUrl);
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(database.hostname)) {
   throw new Error('Exemplos sintéticos exigem um PostgreSQL local.');
 }
-if (values.invoice) {
-  const sandbox = sandboxPaths(basename(dirname(config.storageRoot)));
-  const expected = localDatabaseNames(sandbox.storage);
-  if (config.storageRoot !== resolve(sandbox.storage, 'objects') || database.pathname !== `/${expected.name}`
-    || database.username !== expected.runtime || localPartnerDomainSuffix() !== sandbox.domainSuffix) {
-    throw new Error('Emita a fatura de exemplo em um sandbox para preservar a competência principal.');
-  }
-}
+const allowEarlySandboxClose = values.invoice ? sandboxCloseGuard(basename(dirname(config.storageRoot)), config) : undefined;
 
 const app = await createApp(config);
 const guard = await app.db.pool.connect();
@@ -191,7 +183,7 @@ async function seedBilling() {
       credits: priceTable, extraTerms: 'Valores ilustrativos para a demonstração local.',
     });
   }
-  if (!values.invoice) return undefined;
+  if (!allowEarlySandboxClose) return undefined;
   const seeded = await app.db.query<{ month: string }>(
     "SELECT value->>'month' AS month FROM app_metadata WHERE key='pilot_example_invoice'",
   );
@@ -199,12 +191,13 @@ async function seedBilling() {
   const next = nextMonth(month);
   const { invoice } = await closeBillingPeriod(app.db, {
     orgId: partner.id, month, actorId: operatorId, now: new Date(`${next}-02T12:00:00Z`),
-  });
+  }, allowEarlySandboxClose);
   await app.db.query("INSERT INTO app_metadata(key,value) VALUES('pilot_example_invoice',$1) ON CONFLICT (key) DO NOTHING", [{ month, invoiceId: invoice.id }]);
   return invoice.id;
 }
 
 try {
+  if (allowEarlySandboxClose && !await allowEarlySandboxClose(guard)) throw new Error(sandboxBillingError);
   await guard.query("SELECT pg_advisory_lock(hashtextextended(current_schema() || ':pilot-examples',14))");
   const demo = await guard.query("SELECT 1 FROM app_metadata WHERE key='demo' AND value->>'createdBy'='seed'");
   if (!demo.rowCount) throw new Error('Execute o seed local antes dos exemplos.');

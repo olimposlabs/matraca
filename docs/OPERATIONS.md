@@ -37,6 +37,8 @@ npm run pilot:sandbox -- start --name revisao --port 5174 --examples
 
 O sandbox cria um banco com credenciais próprias e uma pasta privada para mídia, mailbox e build. O terminal mostra os endereços, que incluem um identificador do diretório de trabalho para separar sessões entre checkouts. Use o host mostrado para entrar com senha ou solicitar recuperação, e a pasta do sandbox para consultar códigos/links locais.
 
+O sandbox iniciado por esse comando valida o perfil de banco, o domínio e a raiz de armazenamento antes de permitir fechamento financeiro antecipado. Use `--examples` para receber uma fatura sintética ou inicie sem essa opção para praticar pela interface. A CLI `billing:close` usa o corte real.
+
 ```sh
 STORAGE_ROOT=.data/sandboxes-v2/revisao/objects npm run inbox -- --email ana@exemplo.test
 ```

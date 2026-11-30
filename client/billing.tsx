@@ -11,12 +11,15 @@ type Licenses = { organizationCents: number; schoolCents: number; studentCents: 
 type Contract = { id: string; effectiveFrom: string; revision: number; licenses: Licenses; credits: PriceTable; extraTerms: string; createdAt: string };
 type Preview = {
   consumptionMonth: string; licenseMonth: string; totalCents: number; adjustmentsCents: number;
-  provisional: boolean; clockAdvancedBeyondRealTime: boolean; observedUntil: string;
+  provisional: boolean; clockAdvancedBeyondRealTime: boolean; observedUntil: string; cutoff: string;
   usage: { consumedCredits: number; refundedCredits: number; netCredits: number; pricing: { totalCents: number; mode: string } };
   licenses: { schools: number; students: number; totalCents: number };
   lines: { kind: string; month: string; quantity: number; unitPriceCents: number; subtotalCents: number }[];
   adjustments: { id?: string; reason: string; amountCents: number }[];
 };
+type PeriodPreviewResult = { preview: Preview } & (
+  { closedInvoiceId: null; closureAvailable: boolean } | { closedInvoiceId: string }
+);
 type Invoice = { id: string; consumptionMonth: string; totalCents: number; state: 'open' | 'settled'; closedAt: string; settledAt: string | null; snapshot: Preview };
 type InvoiceDetail = { invoice: Invoice; adjustments: { id: string; reason: string; amountCents: number; appliedInvoiceId: string | null }[]; settlement: { createdAt: string; amountCents: number } | null };
 type Org = { id: string; name: string; kind: string };
@@ -79,11 +82,41 @@ function BillingWorkspace({ central, prefix }: { central: boolean; prefix: strin
   </>;
 }
 function PeriodPreview({ prefix, central, onClosed }: { prefix: string; central: boolean; onClosed: (id: string) => void }) {
-  const [month, setMonth] = useState(currentMonth), [result, setResult] = useState<{ preview: Preview; closedInvoiceId: string | null } | null>(null);
+  const [month, setMonth] = useState(currentMonth), [result, setResult] = useState<PeriodPreviewResult | null>(null);
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
-  async function load(event: FormEvent) { event.preventDefault(); setPending(true); setError(null); setResult(null); try { setResult(await apiJson(`${prefix}/preview?month=${month}`)); } catch (reason) { setError(errorMessage(reason)); } finally { setPending(false); } }
-  async function close() { if (!result) return; setPending(true); setError(null); try { const closed = await apiJson<{ invoice: Invoice }>(`${prefix}/close`, { method: 'POST', body: { month: result.preview.consumptionMonth } }); onClosed(closed.invoice.id); } catch (reason) { setError(errorMessage(reason)); } finally { setPending(false); } }
-  return <div className="billing-panel"><h2>Confira a competência</h2><form className="organization-form billing-month-form" onSubmit={event => void load(event)}><label>Mês do consumo<input type="month" value={month} onChange={event => { setMonth(event.target.value); setResult(null); }} required disabled={pending} /></label><button type="submit" className="button button-primary" disabled={pending}><RefreshCw size={16} />{pending ? 'Consultando…' : 'Consultar prévia'}</button></form>{error && <p className="form-error" role="alert">{error}</p>}{result && <><Statement preview={result.preview} />{result.closedInvoiceId ? <p className="billing-note">Este demonstrativo já foi fechado. Os valores preservam o registro original.</p> : result.preview.provisional ? <p className="billing-note">Competência em andamento. Os valores podem mudar até o fechamento.</p> : central && <button type="button" className="button button-primary" disabled={pending} onClick={() => void close()}>Fechar competência simulada</button>}</>}</div>;
+  async function load(event: FormEvent) {
+    event.preventDefault();
+    setPending(true); setError(null); setResult(null);
+    try { setResult(await apiJson<PeriodPreviewResult>(`${prefix}/preview?month=${month}`)); }
+    catch (reason) { setError(errorMessage(reason)); } finally { setPending(false); }
+  }
+
+  async function close() {
+    if (!central || !result || result.closedInvoiceId !== null || !result.closureAvailable || pending) return;
+    setPending(true); setError(null);
+    try {
+      const closed = await apiJson<{ invoice: Invoice }>(`${prefix}/close`, { method: 'POST', body: { month: result.preview.consumptionMonth } });
+      onClosed(closed.invoice.id);
+    } catch (reason) { setError(errorMessage(reason)); } finally { setPending(false); }
+  }
+
+  return <div className="billing-panel">
+    <h2>Confira a competência</h2>
+    <form className="organization-form billing-month-form" onSubmit={event => void load(event)}>
+      <label>Mês do consumo<input type="month" value={month} onChange={event => { setMonth(event.target.value); setResult(null); }} required disabled={pending} /></label>
+      <button type="submit" className="button button-primary" disabled={pending}><RefreshCw size={16} />{pending ? 'Consultando…' : 'Consultar prévia'}</button>
+    </form>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {result && <>
+      <Statement preview={result.preview} />
+      {result.closedInvoiceId !== null ? <p className="billing-note">Este demonstrativo já foi fechado. Os valores preservam o registro original.</p> : <>
+        {result.preview.provisional && <p className="billing-note">Competência em andamento. Os valores podem mudar até o fechamento.</p>}
+        {central && (result.closureAvailable ?
+          <button type="button" className="button button-primary" disabled={pending} onClick={() => void close()}>Fechar competência simulada</button> :
+          !result.preview.provisional && <p className="billing-note">O fechamento segue o corte real de {dateTime(result.preview.cutoff)} no horário de São Paulo.</p>)}
+      </>}
+    </>}
+  </div>;
 }
 const lineLabels: Record<string, string> = { organization_license: 'Licença da organização', school_license: 'Escolas ativas', student_license: 'Alunos elegíveis', credit_usage: 'Créditos consumidos' };
 function Statement({ preview }: { preview: Preview }) {
