@@ -1,9 +1,40 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
 import { createDatabase } from '../server/db.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { seedId } from '../scripts/seed-id.js';
+
+it.each([
+  ['000_migracao_removida.sql', 'Arquivo ausente para a migração já aplicada 000_migracao_removida.sql.'],
+  ['002_identity.sql', 'Migração já aplicada foi alterada: 002_identity.sql'],
+])('rejeita divergência de %s antes de aplicar migrações pendentes', async (name, diagnostic) => {
+  const base = testDatabaseUrl();
+  const schema = `migration_inventory_${randomUUID().replaceAll('-', '')}`;
+  const control = createDatabase(base);
+  const url = new URL(base);
+  url.searchParams.set('options', `-c search_path=${schema}`);
+  const db = createDatabase(url.href);
+  const checksum = '0'.repeat(64);
+  try {
+    await control.query(`CREATE SCHEMA ${schema}`);
+    await db.query('CREATE TABLE schema_migrations(name text PRIMARY KEY, checksum text NOT NULL)');
+    await db.query('INSERT INTO schema_migrations(name,checksum) VALUES($1,$2)', [name, checksum]);
+    await expect(promisify(execFile)('npm', ['run', 'db:migrate'], {
+      env: { ...process.env, APP_MODE: 'local', MATRACA_MIGRATION_DATABASE_URL: url.href },
+    })).rejects.toMatchObject({
+      stderr: expect.stringContaining(diagnostic),
+      stdout: expect.not.stringContaining('Migração aplicada'),
+    });
+    expect((await db.query('SELECT name,checksum FROM schema_migrations')).rows).toEqual([{ name, checksum }]);
+  } finally {
+    await db.close();
+    try { await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); }
+    finally { await control.close(); }
+  }
+});
 
 it('migra pedidos reais antigos sem debitar saldo ou interromper a simulação', async () => {
   const base = testDatabaseUrl();
