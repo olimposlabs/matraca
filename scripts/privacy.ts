@@ -7,11 +7,13 @@ import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import { LocalStorage } from '../server/storage.js';
 
 const { values } = parseArgs({ options: {
-  org: { type: 'string' }, student: { type: 'string' }, apply: { type: 'string' },
+  org: { type: 'string' }, student: { type: 'string' }, user: { type: 'string' }, apply: { type: 'string' },
 } });
 const id = z.uuid().transform(value => value.toLowerCase());
-const scope = { orgId: id.optional().parse(values.org), studentId: id.optional().parse(values.student) };
-if (scope.studentId && !scope.orgId) throw new Error('Informe também a organização do aluno.');
+const scope = { orgId: id.optional().parse(values.org), studentId: id.optional().parse(values.student),
+  userId: id.optional().parse(values.user) };
+if (scope.studentId && scope.userId) throw new Error('Escolha apenas --student ou --user.');
+if ((scope.studentId || scope.userId) && !scope.orgId) throw new Error('Informe também a organização da conta.');
 function localConnection(value: string) {
   let url: URL;
   try { url = new URL(value); } catch { throw new Error('A conexão PostgreSQL local é inválida.'); }

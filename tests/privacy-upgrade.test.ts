@@ -70,6 +70,10 @@ it('adota a migração 019 sobre os pedidos antigos preservando mock, saldos e c
     expect((await db.query('SELECT request_id FROM live_evaluation_dispatches WHERE request_id=$1', [real])).rowCount).toBe(1);
     expect(await getWallet(db, { orgId, userId })).toMatchObject({ balance: 3, reserved: 1 });
 
+    // The assertions above exercise the historical 019 upgrade; current retention uses the full schema.
+    for (const file of (await readdir(directory)).filter(name => name.endsWith('.sql') && name > migration).sort()) {
+      await db.query(await readFile(new URL(file, directory), 'utf8'));
+    }
     const erased = { orgId: seedId('parceiro'), studentId: seedId('parceiro:aluno2@parceiro.test') };
     const preview = await privacyPlan(db, storage, erased);
     await applyPrivacy(db, storage, erased, preview.fingerprint);
