@@ -118,6 +118,7 @@ try {
   await page.screenshot({ path: resolve('.data/phase12-commerce-checkout.png'), fullPage: true });
 
   const courseOrderId = await buy('Curso para sua voz');
+  await db.query("UPDATE courses SET status='archived' WHERE id=$1 AND org_id=$2", [courseId, orgId]);
   await expect(page.getByLabel('Resultado do pagamento simulado', { exact: true })).toHaveValue('default');
   const defaultPayment = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(`/orders/${courseOrderId}/simulate`));
   await page.getByRole('button', { name: 'Simular pagamento', exact: true }).click();
@@ -141,6 +142,8 @@ try {
   await expect(admin.locator('.shop-order-row')).toHaveCount(4);
   await expect(admin.locator('.shop-order-row').first()).toContainText('Lia de teste');
   await admin.getByRole('button', { name: 'Catálogo', exact: true }).click();
+  await expect(courseCard.locator('.shop-status')).toHaveText('Publicado');
+  await expect(courseCard.locator('.shop-price')).toContainText('129,90');
   const packCard = admin.locator('.shop-offer').filter({ has: admin.getByRole('heading', { name: 'Dez conversas', exact: true }) });
   await packCard.getByRole('button', { name: 'Editar', exact: true }).click();
   const reprice = admin.getByRole('dialog');
@@ -152,6 +155,8 @@ try {
   await expect(packCard.locator('.shop-status')).toHaveText('Publicado');
   await page.getByRole('button', { name: 'Cursos e pacotes', exact: true }).click();
   await expect(page.locator('.shop-offer').filter({ hasText: 'Dez conversas' }).locator('.shop-price')).toContainText('12,00');
+  await expect(page.locator('.shop-offer')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Curso para sua voz', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Meus pedidos', exact: true }).click();
   const previousPurchase = page.locator('.shop-order-row').filter({ hasText: 'Dez conversas' }).filter({ has: page.locator('.shop-status.paid') });
   await expect(previousPurchase).toContainText('9,00');
@@ -161,11 +166,12 @@ try {
   await admin.getByRole('button', { name: 'Confirmar arquivo', exact: true }).click();
   await expect(packCard.locator('.shop-status')).toHaveText('Arquivado');
   await page.getByRole('button', { name: 'Cursos e pacotes', exact: true }).click();
-  await expect(page.locator('.shop-offer')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Novas oportunidades em breve.', exact: true })).toBeVisible();
+  await expect(page.locator('.shop-offer')).toHaveCount(0);
   await page.goto(`${studentBase}/backoffice/commerce`);
   await expect(page.getByRole('heading', { name: 'Esta área tem outro perfil de acesso.' })).toBeVisible();
   assert.deepEqual(errors, []);
-  process.stdout.write('F12 comércio UI: catálogo/tiers, prévia, publicação/arquivo, curso com créditos derivados, pagamento pendente/aprovado/recusado/cancelado, resposta perdida e replay, carteira/matrícula, preço histórico após republicação, pedidos centrais e mobile passaram.\n');
+  process.stdout.write('F12 comércio UI: catálogo/tiers, prévia, publicação/arquivo, curso arquivado fora da loja com entrega do pedido anterior, pagamento pendente/aprovado/recusado/cancelado, resposta perdida e replay, carteira/matrícula, preço histórico após republicação, pedidos centrais e mobile passaram.\n');
 } finally {
   await browser?.close(); await app?.close(); await db.close();
   try { await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } finally { await control.close(); }

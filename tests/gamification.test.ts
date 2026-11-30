@@ -73,7 +73,7 @@ describe('XP, rankings históricos e prêmios', () => {
     return event;
   }
 
-  function call(who: Actor, method: 'GET' | 'POST' | 'PUT', url: string, body?: object) {
+  function call(who: Actor, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, body?: object) {
     return app.inject({ method, url, headers: { host: who.host, cookie: who.cookie, 'x-matraca-request': '1' }, ...(body ? { payload: body } : {}) });
   }
 
@@ -156,6 +156,37 @@ describe('XP, rankings históricos e prêmios', () => {
     expect((await db.query("SELECT id FROM wallet_entries WHERE org_id=$1 AND source='leaderboard'", [admin.orgId])).rowCount).toBe(2);
     expect((await call(first, 'POST', `${manager}/campaigns/${id}/close`)).statusCode).toBe(403);
   });
+
+  it('recupera a campanha confirmada após arquivar o grupo', async () => {
+    const admin = await actor('org_admin', 'Admin');
+    const student = await actor('student', 'Aluno', admin.orgId);
+    const type = await call(admin, 'POST', '/api/education/group-types', { name: 'Cidade' });
+    expect(type.statusCode, type.body).toBe(201);
+    const group = await call(admin, 'POST', '/api/education/groups', { name: 'Grupo da campanha', typeId: type.json().groupType.id });
+    expect(group.statusCode, group.body).toBe(201);
+    const groupId = group.json().group.id;
+    const endpoint = `${manager}/campaigns`;
+    const input = {
+      clientKey: randomUUID(), title: 'Campanha do grupo', startsAt: '2020-01-01T00:00:00-03:00', endsAt: '2021-01-01T00:00:00-03:00',
+      groupId, prizes: [{ position: 1, credits: 3 }, { position: 2, credits: 2 }],
+    };
+    const created = await call(admin, 'POST', endpoint, input);
+    expect(created.statusCode, created.body).toBe(201);
+    const archived = await call(admin, 'PATCH', `/api/education/groups/${groupId}`, { status: 'archived' });
+    expect(archived.statusCode, archived.body).toBe(200);
+    expect(archived.json().group.status).toBe('archived');
+
+    const replay = await call(admin, 'POST', endpoint, {
+      ...input, startsAt: '2020-01-01T03:00:00Z', prizes: [...input.prizes].reverse(),
+    });
+    expect(replay.statusCode, replay.body).toBe(201);
+    expect(replay.json()).toEqual(created.json());
+    expect((await call(admin, 'POST', endpoint, { ...input, title: 'Outra campanha' })).statusCode).toBe(409);
+    expect((await call(admin, 'POST', endpoint, { ...input, clientKey: randomUUID() })).statusCode).toBe(404);
+    expect((await call(student, 'POST', endpoint, input)).statusCode).toBe(403);
+    expect((await call(admin, 'GET', endpoint)).json()).toMatchObject({ total: 1, items: [created.json().campaign] });
+  });
+
   it('concede medalha quando duas matrículas cruzam o limiar simultaneamente', async () => {
     const student = await actor('student', 'Aluno concorrente');
     const one = await createLearningEvent(student, '2020-05-01T12:00:00Z');
