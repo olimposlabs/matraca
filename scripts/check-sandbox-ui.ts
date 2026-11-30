@@ -170,6 +170,8 @@ try {
   const partnerIdentity = await data(anaPartner, partner, '/api/auth/session');
   assert.equal(directIdentity.user.email, partnerIdentity.user.email);
   assert.notEqual(directIdentity.user.id, partnerIdentity.user.id);
+  await expect(anaDirect).toHaveURL(`${direct}/app/today`);
+  await anaDirect.goto(`${direct}/app/journey`);
   await anaDirect.getByLabel('Profissão ou atividade', { exact: true }).fill('Analista de projetos');
   await anaDirect.getByLabel('Experiência em apresentações').selectOption('intermediate');
   await anaDirect.getByLabel('Objetivo 1', { exact: true }).fill('Concluir uma proposta com um pedido claro.');

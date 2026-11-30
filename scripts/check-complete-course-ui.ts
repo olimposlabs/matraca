@@ -141,7 +141,7 @@ try {
   await expect(student.getByText('Você concluiu este curso.', { exact: true })).toBeVisible();
   await expect(student.getByRole('progressbar', { name: 'Progresso do curso' })).toHaveAttribute('aria-valuenow', '100');
   await screenshot('finished');
-  await student.getByRole('link', { name: 'Estúdio de prática', exact: true }).click();
+  await student.getByRole('navigation', { name: 'Navegação do seu espaço', exact: true }).getByRole('link', { name: 'Praticar', exact: true }).click();
   await evaluate(shortFile, 'Prática livre com cursos ligados'); expectedBalance--;
   const operator = await actor(operatorId, operatorOrgId, 'localhost');
   await operator.goto(`${operatorBase}/backoffice?org=${orgId}`, { waitUntil: 'domcontentloaded' });
@@ -149,6 +149,8 @@ try {
   await operator.getByRole('checkbox', { name: /Cursos na plataforma/ }).uncheck();
   await operator.getByRole('button', { name: 'Salvar preferências', exact: true }).click();
   await expect(operator.getByText('Preferências salvas para esta organização.', { exact: true })).toBeVisible();
+  await student.getByRole('link', { name: 'Conta', exact: true }).click();
+  await expect(student.getByRole('heading', { name: 'Minha conta', exact: true })).toBeVisible();
   await student.getByRole('link', { name: 'Minha jornada', exact: true }).click();
   // A fresh route load obtains the published organization preference.
   await student.reload({ waitUntil: 'domcontentloaded' });

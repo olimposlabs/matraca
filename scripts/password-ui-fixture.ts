@@ -19,7 +19,7 @@ export async function passwordLogin(page: Page, base: string, email: string) {
     && new URL(response.url()).pathname === '/api/auth/login');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   assert.equal((await accepted).status(), 200);
-  await expect(page).toHaveURL(/\/(app(?:\/journey)?|backoffice)$/u);
+  await expect(page).toHaveURL(/\/(app(?:\/(?:today|journey))?|backoffice)$/u);
 }
 
 /** Existing synthetic personas prove mailbox ownership through the real recovery UI. */
