@@ -19,7 +19,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; fechamento PR #50, merge `bedc046`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
 | AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; fechamento PR #54, merge `cef2804`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
 | AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; fechamento PR #59, merge `07bb6c9`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
-| AV08 | Em validação | Base `07bb6c9`, sincronizada com `cf9719d`; pedidos, propostas, reserva e conversa |
+| AV08 | Em validação | Base `07bb6c9`, sincronizada com `078b05e`; pedidos, propostas, reserva e conversa |
 | AV09–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -179,6 +179,8 @@ A revisão cruzada corrigiu paginação do mural com reservas, colisão da chave
 O primeiro head da [PR #64](https://github.com/olimposlabs/matraca/pull/64), `bff614a1d9ae1b0ec304d6ea9049550ddb471ca2`, passou no [validate](https://github.com/olimposlabs/matraca/actions/runs/46482998910) e nos dezesseis roteiros do [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46482999334). A revisão apontou que o bloqueio sobrevivia à remoção da proposta e ficava sem comando de desbloqueio. A correção introduziu lista própria e desbloqueio independente da conversa, com referência opaca da migração 028. [Achado do Codex](https://github.com/olimposlabs/matraca/pull/64#discussion_r4743564376)
 
 Na árvore corrigida `ec667c0178d9fd84c45727b4e6e75e1f5dd4a34b`, passaram 797 testes em 61 arquivos, 21 verificações Chromium da AV08 sem erros de página, lint, tipos, build, cadeia de dependências e CSP. Passaram upgrade 026–028, migração limpa 001–028 e ensaio do runtime antes e após restauração. A suíte cobre expurgo físico da proposta, autores de bloqueios opostos, reenvio, revisão concorrente, revogação enquanto o comando aguarda lock e identificadores opacos estáveis. A revisão independente examinou servidor, migração e interface.
+
+O [segundo ciclo Codex](https://github.com/olimposlabs/matraca/pull/64#issuecomment-7287679675) concluiu sem achados em `a089919818c2768cf55beaec422a473e732e089f`. A [RB05](https://github.com/olimposlabs/matraca/pull/65) entrou na main em `078b05ee360c3274a2afbc3caf53549e049a074f`. A árvore conjunta `daab55598e83c6369632b1dad4b9013fc63437a7` passou em 798 testes e nos roteiros Chromium da AV08, faturamento, recuperação e persistência do sandbox. Lint, tipos, build e verificação dos insumos passaram. A revisão independente da combinação confirmou os registros do marketplace e o uso do relógio especial exclusivamente no faturamento.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
