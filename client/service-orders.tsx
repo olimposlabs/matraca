@@ -12,6 +12,7 @@ import { Pagination } from './mentor-offers';
 import { OfferDocument, offerMoney } from './offer-content';
 import { useCommandKey } from './proposal-conversation';
 import { ServiceMaterials } from './service-materials';
+import { HumanReview } from './human-review';
 import {
   ServiceArea,
   ServiceMoney,
@@ -153,6 +154,16 @@ function OrderDetails({
   const [confirming, setConfirming] = useState<string | null>(null),
     cancelKey = useCommandKey(),
     paymentKey = useRef<string | null>(null);
+  const cancellationNeedsReview =
+    value.viewer !== 'mentor' && value.events.some((event) => event.kind === 'work_started');
+  async function refreshAfterServiceCommand() {
+    try {
+      const result = await apiJson<{ order: MarketplaceOrder }>(path);
+      setValue((current) => (result.order.revision >= current.revision ? result.order : current));
+    } catch (cause) {
+      setError(mentorError(cause));
+    }
+  }
   async function simulate() {
     if (busy.current || !value.canSimulate) return;
     busy.current = true;
@@ -199,9 +210,11 @@ function OrderDetails({
       setValue(result.order);
       setConfirming(null);
       setNotice(
-        result.order.paymentStatus === 'refunded'
-          ? 'Pedido cancelado e reembolso integral registrado na simulação.'
-          : 'Cancelamento registrado. Confira a situação do pedido.',
+        result.order.cancellationPending
+          ? 'Solicitação de cancelamento enviada para a operação. O pedido e o pagamento aguardam uma decisão.'
+          : result.order.paymentStatus === 'refunded'
+            ? 'Pedido cancelado e reembolso integral registrado na simulação.'
+            : 'Cancelamento registrado. Confira a situação do pedido.',
       );
     } catch (cause) {
       setError(mentorError(cause));
@@ -214,7 +227,11 @@ function OrderDetails({
   return (
     <>
       <section className="avulso-card service-order-status" aria-label="Situação do pedido">
-        <h2>{serviceOrderStates[value.status]}</h2>
+        <h2>
+          {value.status === 'awaiting_inputs' && value.events.some((event) => event.kind === 'work_started')
+            ? 'Pagamento confirmado'
+            : serviceOrderStates[value.status]}
+        </h2>
         <p>
           Pagamento: <strong>{servicePaymentStates[value.paymentStatus]}</strong>.
         </p>
@@ -231,18 +248,34 @@ function OrderDetails({
         )}
         {value.status === 'awaiting_inputs' && (
           <p>
-            O pagamento não comprova entrega nem concede acesso a gravações. O envio de insumos ainda depende
-            da etapa específica do serviço.
+            {value.events.some((event) => event.kind === 'work_started')
+              ? 'Acompanhe abaixo a avaliação e suas entregas. O pagamento e o andamento do atendimento são registrados separadamente.'
+              : 'O pagamento não comprova entrega nem concede acesso a gravações. Escolha os materiais e confirme a autorização específica deste serviço.'}
           </p>
         )}
         {value.cancellationReason && <p>{serviceCancellationReasons[value.cancellationReason]}</p>}
+        {value.cancellationPending && (
+          <p>
+            Há uma solicitação de cancelamento em análise pela operação. Ela não confirma reembolso nem
+            encerra o pedido automaticamente.
+          </p>
+        )}
+        {value.cancellationReason === 'material_unavailable' && value.viewer === 'client' && (
+          <Link to="/app/recordings">Preparar uma nova gravação</Link>
+        )}
       </section>
       {notice && (
         <p role="status" className="request-notice">
           {notice}
         </p>
       )}
-      <ServiceMaterials order={value} />
+      <ServiceMaterials
+        order={value}
+        orderChanged={
+          value.serviceType === 'human_review' ? () => void refreshAfterServiceCommand() : undefined
+        }
+      />
+      <HumanReview order={value} orderChanged={() => void refreshAfterServiceCommand()} />
       <ServiceMoney finance={value.finance} />
       {value.documentState === 'available' && value.document ? (
         <OfferDocument document={value.document} availabilityNote="terms" />
@@ -266,7 +299,7 @@ function OrderDetails({
             disabled={pending}
             onClick={() => setConfirming(`${value.id}:${value.revision}`)}
           >
-            Cancelar pedido de serviço
+            {cancellationNeedsReview ? 'Solicitar cancelamento do serviço' : 'Cancelar pedido de serviço'}
           </button>
         )}
         <button className="button button-text" disabled={pending} onClick={reload}>
@@ -277,9 +310,11 @@ function OrderDetails({
         <section className="request-notice" aria-labelledby="service-cancel-title">
           <h2 id="service-cancel-title">Confirmar cancelamento</h2>
           <p>
-            {value.paymentStatus === 'approved'
-              ? 'O cancelamento encerra este pedido e registra reembolso integral dos valores congelados na simulação.'
-              : 'O cancelamento encerra este pedido. Um resultado tardio não deverá reativá-lo.'}{' '}
+            {cancellationNeedsReview
+              ? 'O trabalho já foi iniciado. Sua solicitação será enviada à operação para avaliar o cancelamento e os valores; não haverá reembolso automático por este comando.'
+              : value.paymentStatus === 'approved'
+                ? 'O cancelamento encerra este pedido e registra reembolso integral dos valores congelados na simulação.'
+                : 'O cancelamento encerra este pedido. Um resultado tardio não deverá reativá-lo.'}{' '}
             A ação não apaga o comprovante.
           </p>
           {conflict && <p>O pedido mudou. Atualize o estado e confira novamente antes de cancelar.</p>}
@@ -296,7 +331,9 @@ function OrderDetails({
               disabled={pending || conflict || confirming !== `${value.id}:${value.revision}`}
               onClick={() => void cancel()}
             >
-              Confirmar cancelamento do serviço
+              {cancellationNeedsReview
+                ? 'Enviar solicitação de cancelamento'
+                : 'Confirmar cancelamento do serviço'}
             </button>
           </div>
         </section>
@@ -311,7 +348,11 @@ function OrderDetails({
                   ? 'Pedido criado'
                   : event.kind === 'activated'
                     ? 'Contrato ativado na simulação'
-                    : 'Pedido cancelado'}
+                    : event.kind === 'work_started'
+                      ? 'Trabalho do mentor iniciado'
+                      : event.kind === 'cancellation_requested'
+                        ? 'Cancelamento solicitado à operação'
+                        : 'Pedido cancelado'}
               </strong>
               <span>
                 {mentorDate(event.createdAt)} · {serviceOrderStates[event.status]}

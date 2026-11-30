@@ -55,16 +55,28 @@ const candidateReference = (candidate: MaterialCandidate) =>
   ).slice(0, 8);
 
 /** Receipt access alone does not authorize requesting or displaying client materials. */
-export function ServiceMaterials({ order }: { order: MarketplaceOrder }) {
+export function ServiceMaterials({
+  order,
+  orderChanged,
+}: {
+  order: MarketplaceOrder;
+  orderChanged?: () => void;
+}) {
   const { user } = useAuth();
   if (!order.contractedAt) return null;
   const allowed =
     order.viewer === 'operator' || user?.roles.includes(order.viewer === 'client' ? 'student' : 'mentor');
   if (!allowed) return null;
-  return <Materials key={`${order.id}:${order.viewer}:${order.status}:${user?.id}`} order={order} />;
+  return (
+    <Materials
+      key={`${order.id}:${order.viewer}:${order.status}:${user?.id}`}
+      order={order}
+      orderChanged={orderChanged}
+    />
+  );
 }
 
-function Materials({ order }: { order: MarketplaceOrder }) {
+function Materials({ order, orderChanged }: { order: MarketplaceOrder; orderChanged?: () => void }) {
   const path = `${order.viewer === 'operator' ? '/api/backoffice/marketplace/orders' : '/api/marketplace/orders'}/${order.id}/materials`;
   const [data, setData] = useState<MarketplaceMaterialsView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -116,6 +128,7 @@ function Materials({ order }: { order: MarketplaceOrder }) {
     setData(result.materials);
     setEditor(null);
     setNotice(message);
+    orderChanged?.();
   }
   return (
     <section className="service-materials" aria-labelledby="service-materials-title">

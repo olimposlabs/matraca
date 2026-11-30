@@ -101,16 +101,34 @@ function Checkout({ source }: { source: CheckoutSource }) {
       </h1>
       <ServiceSimulationNotice />
       {!preview ? (
-        <RequestState
-          error={error}
-          retry={() => setRefresh((value) => value + 1)}
-          label="as condições de contratação"
-        />
+        <>
+          <RequestState
+            error={error}
+            retry={() => setRefresh((value) => value + 1)}
+            label="as condições de contratação"
+          />
+          {error && (
+            <Link className="button button-secondary" to="/app/recordings">
+              Preparar uma gravação
+            </Link>
+          )}
+        </>
       ) : (
         <>
           <p>
             Mentor: <strong>{preview.mentorLabel}</strong>.
           </p>
+          {preview.document.serviceType === 'human_review' && (
+            <section className="request-notice">
+              <h2>Prepare a fala que deseja avaliar</h2>
+              <p>
+                A avaliação humana exige uma gravação compatível e disponível até o fim dos prazos do serviço.
+                Você escolherá o arquivo e autorizará o acesso do mentor separadamente, após o pagamento
+                simulado. Não é preciso ter créditos nem relatório de IA.
+              </p>
+              <Link to="/app/recordings">Preparar uma gravação</Link>
+            </section>
+          )}
           <OfferDocument document={preview.document} availabilityNote="terms" />
           <ServiceMoney finance={preview.finance} />
           <p className="request-notice">

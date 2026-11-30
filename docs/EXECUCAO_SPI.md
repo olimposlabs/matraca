@@ -21,8 +21,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; fechamento PR #59, merge `07bb6c9`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
 | AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; fechamento PR #67, merge `c3afa4a`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
 | AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; fechamento PR #71, merge `3111403`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
-| AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
-| AV11–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; fechamento PR #73, merge `37349cb`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
+| AV11 | Em implementação | Base `37349cb`, avaliação humana avulsa e primeiro gate de contratação comum |
+| AV12–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -245,6 +246,26 @@ Passaram 77 regressões em oito arquivos e 21 verificações Chromium da AV10 no
 O fundador solicitou o sandbox da versão atual para sua rodada manual e a atualização das fontes do pitch. No checkout `37349cb6b88f8012b5eaa88d6c729c709ba66eee`, o sandbox `aceite_final` aplicou o seed e as migrações, compilou o frontend e iniciou os três portais na porta 5182, com IA, e-mail e pagamentos simulados. O Chromium confirmou as telas de entrada, o login e a sessão de aluno avulso, gestor escolar e operador do backoffice. As credenciais de demonstração ficam somente no ambiente local.
 
 A preparação verificou acesso e papéis. A homologação das jornadas, a avaliação pedagógica do feedback e a rodada em celular permanecem pendentes. [Estado do piloto para o pitch](../README.md#estado-do-piloto-para-o-pitch) · [Roteiro de aceite](technical/PILOT_ACCEPTANCE.md#homologação-manual-consolidada)
+
+O [fechamento PR #73](https://github.com/olimposlabs/matraca/pull/73) integrou em `37349cb6b88f8012b5eaa88d6c729c709ba66eee`. O head `73bf59a25bad757e7ce8e6a6ae62296ffa5aa661` passou em [validate](https://github.com/olimposlabs/matraca/actions/runs/46502890564), [Codex](https://github.com/olimposlabs/matraca/pull/73#issuecomment-7290476844) e revisão independente. A árvore integrada coincide com o head. Na main passaram [CI e verificação funcional](https://github.com/olimposlabs/matraca/actions/runs/46502642886), [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46502643004) e [CI do fechamento](https://github.com/olimposlabs/matraca/actions/runs/46503916898).
+
+#### AV11 — baseline e fronteiras
+
+Branch `codex/av11-human-review`, base `37349cb6b88f8012b5eaa88d6c729c709ba66eee`. Escopo AM18, AM21, AM23–AM24 e AM28–AM29 para avaliação humana. A prévia e a contratação comuns exigem uma gravação própria compatível e disponível até a janela de resposta. A seleção e o consentimento da mídia continuam no pedido pago. O prazo da entrega parte do insumo válido. O serviço congela a rubrica, a modalidade e o objetivo, mantém rascunho privado do mentor e publica versões assinadas com esclarecimento e aceite. O aceite vincula uma próxima prática, sem consumir carteira ou criar relatório de IA.
+
+O ciclo de atendimento é separado da situação financeira. Preservar captura e estorno pré-trabalho, registrar início verificável e encaminhar cancelamento após início ou perda do insumo para operação. Validar compra direta e por demanda, autoria, mídia expirada, ausência de crédito/relatório de IA, restrições do áudio, reenvio concorrente, revisões e expurgo. A reversão suspende compras e novas entregas, preserva versões previamente publicadas no prazo autorizado e mantém comprovantes. Homologação manual posterior, com pagamento e notificações em simulação local.
+
+#### AV11 — validação local
+
+A avaliação humana está habilitada na configuração normal. O cliente contrata por oferta ou proposta e autoriza a gravação depois do pagamento simulado. A migração 031 conserva rascunho privado, contexto, autoria, versões e notificações, além dos marcadores financeiros mínimos. Os testes verificaram prazo do checkout após espera pelo armazenamento, perda de mídia, escopo do mentor, concorrência, revisão, ausência de lançamento de crédito de IA e expurgo de avaliação iniciada ou já aceita.
+
+O Chromium verificou 24 critérios da AV11 com dados sintéticos e nenhum erro de página. A execução cobriu voz, vídeo WebM reproduzido na compra por proposta, autoria, ausência de IA, duas versões, reenvio após perda da resposta, esclarecimento, aceite, próxima prática, teclado e tela estreita. Também verificou que o rascunho e o foco sobrevivem à consulta de atualização financeira. Uma repetição anterior parou ao abrir a oferta, sem causa confirmada. O roteiro passou a confirmar sessão, documento e retorno do catálogo antes de seguir. Em seguida passaram duas rodadas de áudio e as rodadas com vídeo.
+
+A primeira revisão Codex apontou que era possível iniciar com cobertura inferior à janela da entrega e que linhas vazias do rascunho podiam impedir sua publicação. As correções mantêm o estorno pré-trabalho quando a cobertura é insuficiente e normalizam as listas antes de salvar e entregar. Passaram 31 testes focados e uma nova rodada Chromium com as duas regressões verificadas entre API, banco e interface.
+
+A segunda revisão apontou a substituição da gravação durante a janela de esclarecimento. A correção preserva a concessão original durante a janela e mantém a revogação explícita. Após revogar, o cliente consegue consultar e aceitar a versão entregue. Passaram 44 testes focados e os 24 critérios do Chromium. As suítes locais completas das duas primeiras rodadas passaram com 921 e 923 testes, respectivamente.
+
+Passaram lint, tipos, build, CSP, verificação de insumos e FFmpeg. O ensaio de banco aplicou as migrações 001–031 e verificou papel restrito, autoria e imutabilidade do relatório, outbox, restauração e rotação. Revisões independentes examinaram checkout, pagamentos, retenção, concessão, entrega e interface. A resolução operacional de casos parciais e o transporte externo das notificações permanecem posteriores.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

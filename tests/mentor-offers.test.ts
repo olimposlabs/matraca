@@ -20,14 +20,14 @@ describe('AV07 ofertas próprias, versões e publicação',()=>{
     expect((await f.db.query('SELECT 1 FROM mentor_offer_versions WHERE offer_id=$1',[draft.id])).rowCount).toBe(0);
   });
 
-  it.each(allServices)('publica %s com condições tipadas e mantém serviços operacionais fechados',async service=>{
+  it.each(allServices)('publica %s com condições tipadas e conserva a disponibilidade por serviço',async service=>{
     const user=await f.approved(),draft=offer(await f.create(user,completeOffer(service))),response=await f.publish(user,draft);
     expect(response.statusCode).toBe(200);const published=offer(response);
     expect(published).toMatchObject({status:'published',revision:2,draftRevision:1,pendingChanges:false,publicVisible:true});
     expect(published.published?.document).toMatchObject({serviceType:service,currency:'BRL',priceCents:10000,policyVersion:'marketplace-demo-v1'});
     expect(published.published?.document.terms.length).toBeGreaterThan(0);
     const capabilities=(await f.call(user,'/api/marketplace/capabilities')).json();
-    expect(Object.values(capabilities.services)).toEqual([false,false,false]);
+    expect(capabilities.services).toEqual({ private_lesson: false, human_review: true, development_mentoring: false });
     expect(capabilities.capabilities).toMatchObject({publishOffers:true,submitProposals:true,contractServices:false,accessClientMaterials:false});
     expect((await f.db.query('SELECT 1 FROM wallets WHERE user_id=$1',[user.userId])).rowCount).toBe(0);
     expect((await f.db.query('SELECT 1 FROM evaluation_requests WHERE student_id=$1',[user.userId])).rowCount).toBe(0);

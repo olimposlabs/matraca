@@ -186,22 +186,26 @@ try {
     await action(page, '/api/auth/login', 'Entrar');
     await expect(page).toHaveURL(`${origin}${destination}`);
   }
-  step = 'app normal sem contratação, inclusive deep link';
+  step = 'app normal exige gravação elegível antes da contratação';
   normal = await createApp({ databaseUrl: fixture.databaseUrl, storageRoot: fixture.storage.root });
   await normal.listen({ host: '127.0.0.1', port });
   const normalPage = await newPage();
   await login(normalPage, client, '/app/today');
   await normalPage.goto(`${base}/offers/${offer.id}`);
   await expect(normalPage.getByRole('heading', { name: offer.draft.title, exact: true })).toBeVisible();
-  await expect(normalPage.getByRole('link', { name: 'Revisar contratação', exact: true })).toHaveCount(0);
+  await expect(normalPage.getByRole('link', { name: 'Revisar contratação', exact: true })).toBeVisible();
   const closedPreview = normalPage.waitForResponse((r) => new URL(r.url()).pathname === `${own}/preview`);
   await normalPage.goto(`${base}${sourcePath(source)}`);
-  assert.equal((await closedPreview).status(), 403);
+  assert.equal((await closedPreview).status(), 409);
   await expect(normalPage.getByRole('button', { name: 'Criar pedido simulado', exact: true })).toHaveCount(0);
+  await expect(normalPage.getByRole('link', { name: 'Preparar uma gravação', exact: true })).toHaveAttribute(
+    'href',
+    '/app/recordings',
+  );
   await normalPage.context().close();
   await normal.close();
   normal = undefined;
-  checks.push('normal_gate_closed_including_deep_link');
+  checks.push('normal_checkout_requires_eligible_recording');
   await app.listen({ host: '127.0.0.1', port });
   const page = await newPage(),
     mentorPage = await newPage(),

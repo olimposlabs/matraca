@@ -14,12 +14,13 @@ import { marketplaceOrderAdmission, orderConflict, orderMoney, withMarketplaceOr
 import {
   createMarketplaceOrder, listMarketplaceOrders, previewMarketplaceOrder, readMarketplaceOrder, readMarketplaceOrderTx,
 } from './marketplace-orders.js';
-import { applyMarketplacePaymentEffect, cancelMarketplaceOrderTx } from './marketplace-order-transitions.js';
+import { applyMarketplacePaymentEffect, cancelMarketplaceOrderTx, requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
 import { simulateMarketplacePayment } from './marketplace-payment-policy.js';
 import { reconcileMarketplacePaymentAfterAccessLoss } from './marketplace-payment-reconciliation.js';
 import { settleMarketplacePayment, type PaymentDisposition } from './marketplace-payments.js';
 import { convertMarketplaceSelection } from './marketplace-selection-state.js';
 import { notifyMarketplaceMaterialReaders } from './marketplace-material-leases.js';
+import { hasMarketplaceReviewRecording, missingMarketplaceReviewRecording } from './marketplace-review-checkout.js';
 
 const bodyLimit = { bodyLimit: 8192 };
 
@@ -55,7 +56,7 @@ async function priorSimulation(client: PoolClient, scope: MarketplaceParticipant
 
 async function simulate(
   request: FastifyRequest, orderId: string, eventId: string,
-  services: MarketplaceServiceAvailability, fixture?: MarketplaceCheckoutFixture,
+  services: MarketplaceServiceAvailability, requireReviewMedia: boolean, fixture?: MarketplaceCheckoutFixture,
 ) {
   const started = await withMarketplaceOrder(request, orderId, { write: false }, async (client, scope, row) => {
     if (scope.actorSide !== 'client' || !scope.clientActive) {
@@ -68,8 +69,14 @@ async function simulate(
     };
     assertMarketplaceServiceAvailable(row.service_type, services);
     const order = await readMarketplaceOrderTx(client, scope, orderId, services);
-    if (!order.canSimulate) throw new MarketplaceOrderError(409, 'O checkout não aguarda um novo pagamento.');
-    return { row, actor: scope.actor };
+    if (!order.canSimulate || !order.document) throw new MarketplaceOrderError(409, 'O checkout não aguarda um novo pagamento.');
+    if (requireReviewMedia && order.document.serviceType === 'human_review') {
+      if (!await hasMarketplaceReviewRecording(client, request.server.storage, scope, order.document, row.content_expires_at)) {
+        throw missingMarketplaceReviewRecording();
+      }
+      if (await marketplaceOrderAdmission(client, scope, row, services)) throw orderConflict();
+    }
+    return { row, actor: scope.actor, document: order.document };
   });
   if (started.result) return started.result;
 
@@ -84,6 +91,11 @@ async function simulate(
       money: orderMoney(row), orderStatus: row.status, actor,
     }, async () => {
       reason = await marketplaceOrderAdmission(client, scope, row, services);
+      if (!reason && requireReviewMedia && outcome === 'approved' && started.document.serviceType === 'human_review') {
+        const ready = await hasMarketplaceReviewRecording(client, request.server.storage, scope, started.document, row.content_expires_at);
+        // Recheck the checkout clock after querying storage. A late approval is compensated.
+        reason = await marketplaceOrderAdmission(client, scope, row, services) ?? (ready ? null : 'material_unavailable');
+      }
       if (!reason && outcome === 'approved' && row.request_id && row.selection_id
         && !await convertMarketplaceSelection(client, row.org_id, row.request_id, row.selection_id)) {
         reason = 'selection_unavailable';
@@ -129,10 +141,13 @@ async function cancel(
       return { order: await readMarketplaceOrderTx(client, scope, orderId, services),
         replay: true, applied: true, simulated: true as const };
     }
-    if (row.revision !== input.expectedRevision || row.status === 'cancelled') throw orderConflict();
-    const settled = await cancelMarketplaceOrderTx(client, row, input.clientKey, participant(scope), manualReasons[scope.actorSide], {
-      clientKey: input.clientKey, fingerprint,
-    });
+    if (row.revision !== input.expectedRevision || row.status === 'cancelled' || row.source_removed_at || row.human_review_cancellation_pending_at) throw orderConflict();
+    const actor = participant(scope), intent = { clientKey: input.clientKey, fingerprint };
+    if (row.human_review_work_started_at && scope.actorSide !== 'mentor') {
+      await requestMarketplaceReviewCancellation(client, row, actor, scope.actorSide === 'operator' ? 'operator_requested' : 'client_requested', intent);
+      return { order: await readMarketplaceOrderTx(client, scope, orderId, services), replay: false, applied: true, simulated: true as const };
+    }
+    const settled = await cancelMarketplaceOrderTx(client, row, input.clientKey, actor, manualReasons[scope.actorSide], intent);
     return { order: await readMarketplaceOrderTx(client, scope, orderId, services),
       replay: settled.replay, applied: eventApplied(settled.event.disposition), simulated: true as const };
   });
@@ -142,13 +157,15 @@ export async function registerMarketplaceOrders(
   app: FastifyInstance, services: MarketplaceServiceAvailability, fixture?: MarketplaceCheckoutFixture,
 ) {
   const customer = '/api/marketplace/me/orders';
+  // Older isolated payment/material tests explicitly force a service on to build orders before upload.
+  const requireReviewMedia = fixture?.requireHumanReviewMedia === true || !fixture?.services.includes('human_review');
   app.post(`${customer}/preview`, bodyLimit, request => {
     assertMutation(request);
-    return previewMarketplaceOrder(request, parse(checkoutPreviewSchema, request.body), services);
+    return previewMarketplaceOrder(request, parse(checkoutPreviewSchema, request.body), services, requireReviewMedia);
   });
   app.post(customer, bodyLimit, async (request, reply) => {
     assertMutation(request);
-    const response = await createMarketplaceOrder(request, parse(checkoutConfirmSchema, request.body), services);
+    const response = await createMarketplaceOrder(request, parse(checkoutConfirmSchema, request.body), services, requireReviewMedia);
     return reply.code(response.replay ? 200 : 201).send(response);
   });
   app.get(customer, request => listMarketplaceOrders(request, parse(marketplaceOrderListSchema, request.query), services));
@@ -169,7 +186,7 @@ export async function registerMarketplaceOrders(
       if (allowOperator) await requireMarketplaceOperator(request);
       const { id } = parse(marketplaceOrderPath, request.params);
       const result = await cancel(request, id, parse(cancelMarketplaceOrderSchema, request.body), services, allowOperator);
-      if (result.order.status === 'cancelled') {
+      if (result.order.status === 'cancelled' || result.order.cancellationPending) {
         await notifyMarketplaceMaterialReaders(app.db, { orderIds: [id] }).catch(() => {});
       }
       return result;
@@ -179,6 +196,6 @@ export async function registerMarketplaceOrders(
     assertMutation(request);
     const { id } = parse(marketplaceOrderPath, request.params);
     const { eventId } = parse(simulateMarketplacePaymentSchema, request.body);
-    return simulate(request, id, eventId, services, fixture);
+    return simulate(request, id, eventId, services, requireReviewMedia, fixture);
   });
 }

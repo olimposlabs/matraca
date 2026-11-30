@@ -117,7 +117,10 @@ try {
     assert.equal(current.onboarding.availableMinutes, 10); assert.equal(current.goal.targetDate, '2027-02-10');
     assert.equal((await db.query('SELECT profile FROM users WHERE org_id=$1 AND email=$2', [org.orgId, addresses[index]])).rows[0].profile.profession, undefined);
     if (intent === 'build_habit') await expect(page.getByRole('heading', { name: 'Uma prática de cada vez.', exact: true })).toBeVisible();
-    if (intent === 'find_mentor') await expect(page.getByText(/As contratações de mentores ainda não estão abertas/)).toBeVisible();
+    if (intent === 'find_mentor') {
+      await expect(page.getByRole('link', { name: 'Conhecer os serviços dos mentores' })).toHaveAttribute('href', '/offers');
+      await expect(page.getByRole('link', { name: 'Publicar meu pedido de ajuda' })).toHaveAttribute('href', '/app/requests/new');
+    }
     if (index === 0) {
       mainPage = page;
       mainUserId = (await (await page.request.get(`${base}/api/auth/session`)).json()).user.id;

@@ -7,6 +7,7 @@ import { releaseRequestSelection } from './marketplace-selection-state.js';
 
 type OrderActor = { orgId: string; userId: string } | null;
 type OrderEventIntent = { clientKey: string; fingerprint: string };
+type ReviewCancellationReason = 'client_requested' | 'operator_requested' | 'material_unavailable' | 'privacy_removed';
 
 /** The caller holds the order, its source and all applicable participant locks. */
 export async function applyMarketplacePaymentEffect(
@@ -48,10 +49,30 @@ export async function cancelMarketplaceOrderTx(
   reason: OrderCancellationReason,
   intent?: OrderEventIntent,
 ) {
+  if (row.human_review_work_started_at && reason !== 'mentor_cancelled') throw orderConflict();
   const settled = await settleMarketplacePayment(client, {
     orgId: row.org_id, orderId: row.id, eventId, action: 'cancel_order', money: orderMoney(row),
     orderStatus: row.status, actor,
   }, async () => false);
   await applyMarketplacePaymentEffect(client, row, settled.effect, actor, reason, intent);
   return settled;
+}
+
+/** Record an operational handoff after work started, while keeping payment and the ledger intact. */
+export async function requestMarketplaceReviewCancellation(
+  client: PoolClient, row: MarketplaceOrderRow, actor: OrderActor, reason: ReviewCancellationReason,
+  intent?: OrderEventIntent,
+) {
+  if (!row.human_review_work_started_at || row.status !== 'awaiting_inputs') throw orderConflict();
+  if (row.human_review_cancellation_pending_at) return;
+  const updated = await client.query(`UPDATE marketplace_orders
+    SET human_review_cancellation_pending_at=clock_timestamp(),human_review_cancellation_reason=$4,
+      revision=revision+1,updated_at=clock_timestamp()
+    WHERE org_id=$1 AND id=$2 AND revision=$3 RETURNING revision`, [row.org_id, row.id, row.revision, reason]);
+  if (!updated.rowCount) throw orderConflict();
+  await client.query(`INSERT INTO marketplace_order_events
+    (org_id,order_id,order_revision,kind,previous_status,status,actor_org_id,actor_user_id,client_key,fingerprint,reason_code)
+    VALUES($1,$2,$3,'cancellation_requested',$4,$4,$5,$6,$7,$8,$9)`, [row.org_id, row.id, updated.rows[0].revision, row.status,
+    actor?.orgId ?? null, actor?.userId ?? null, intent?.clientKey ?? null, intent?.fingerprint ?? null, reason]);
+  await cancelMarketplaceMaterialReaders(client, [], [row.id]);
 }

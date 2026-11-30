@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { MARKETPLACE_SERVICES,type MarketplaceServiceAvailability } from './marketplace-access.js';
 import type { MarketplaceParticipantsScope } from './marketplace-access-scope.js';
 import { withMarketplaceOrder,type MarketplaceOrderRow } from './marketplace-order-scope.js';
+import { requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
 import { materialOrderEligibility,loadMarketplaceMaterialResource,recordMarketplaceMaterialAccess } from './marketplace-material-access.js';
 import { materialCoverageUntil,materialResourceCompatibility } from './marketplace-material-policy.js';
 import { MARKETPLACE_MATERIAL_NOTICE_VERSION,MarketplaceMaterialError,type MaterialResource,type MaterialReason,
@@ -33,6 +34,16 @@ async function lockGrants(db:PoolClient,order:MarketplaceOrderRow,write=false) {
    ORDER BY id ${write?'FOR UPDATE':'FOR SHARE'}`,[order.org_id,order.id])).rows;
 }
 function clientCanChange(scope:MarketplaceParticipantsScope) {return scope.actorSide==='client'&&scope.clientActive;}
+// A replacement protects the whole open review. A revocation escalates only work using that grant.
+async function usesRecordingGrant(db:PoolClient,order:MarketplaceOrderRow,revokedGrantId:string|null=null) {
+ if(!order.human_review_work_started_at||order.status!=='awaiting_inputs') return false;
+ const result=await db.query(`SELECT 1 FROM marketplace_human_reviews
+   WHERE org_id=$1 AND order_id=$2 AND ($3::uuid IS NULL OR recording_grant_id=$3) AND(
+     status IN('in_progress','in_revision')
+     OR ($3::uuid IS NULL AND status='delivered' AND clarification IS NULL AND clarification_until>clock_timestamp())
+   )`,[order.org_id,order.id,revokedGrantId]);
+ return !!result.rowCount;
+}
 function resourceOf(grant:GrantRow):MaterialResource {
  return grant.resource_type==='recording'?{kind:'recording',recordingId:grant.recording_id}:
    {kind:'evaluation_report',evaluationId:grant.evaluation_id!,parentGrantId:grant.parent_grant_id!};
@@ -77,6 +88,7 @@ async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:
  const grants=await lockGrants(db,order),eligibility=await materialOrderEligibility(db,scope,order,services);
  let reason=eligibility.reason,expiresAt:Date|null=null,coverageUntil:Date|null=null;
  let parent:GrantRow|undefined;
+ if(input.resource.kind==='recording'&&!reason&&await usesRecordingGrant(db,order)) reason='order_unavailable';
  if(input.resource.kind==='evaluation_report') {
    const parentId=input.resource.parentGrantId;
    parent=grants.find(g=>g.id===parentId&&g.resource_type==='recording'&&!g.revoked_at);
@@ -152,6 +164,10 @@ export async function revokeMarketplaceMaterial(request:FastifyRequest,id:string
    const revision=await materialRevision(db,order,true);if(revision!==input.expectedMaterialsRevision) throw conflict();
    const grants=await lockGrants(db,order,true),target=grants.find(g=>g.id===grantId);if(!target) throw missing();
    const invalidatedGrantIds=await revokeRows(db,grants,[grantId],'client_revoked');
+   if(invalidatedGrantIds.includes(grantId)&&!order.human_review_cancellation_pending_at&&await usesRecordingGrant(db,order,grantId)) {
+     await requestMarketplaceReviewCancellation(db,order,{orgId:scope.actor.org.id,userId:scope.actor.user.id},'material_unavailable');
+     order=(await db.query<MarketplaceOrderRow>('SELECT * FROM marketplace_orders WHERE org_id=$1 AND id=$2',[order.org_id,order.id])).rows[0];
+   }
    await advanceRevision(db,order,revision);
    await db.query(`INSERT INTO marketplace_material_commands(org_id,order_id,actor_id,client_key,fingerprint,kind,materials_revision,grant_id) VALUES($1,$2,$3,$4,$5,'revoke',$6,$7)`,
      [order.org_id,order.id,scope.actor.user.id,input.clientKey,fingerprint,revision+1,grantId]);

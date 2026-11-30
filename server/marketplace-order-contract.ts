@@ -35,7 +35,7 @@ export type MarketplacePaymentOutcome = 'pending' | 'approved' | 'declined' | 'c
 export type OrderCancellationReason =
   | 'client_cancelled' | 'mentor_cancelled' | 'operator_cancelled' | 'payment_declined'
   | 'payment_cancelled' | 'checkout_expired' | 'selection_unavailable' | 'mentor_ineligible'
-  | 'pair_blocked' | 'service_unavailable' | 'privacy_removed';
+  | 'pair_blocked' | 'service_unavailable' | 'privacy_removed' | 'material_unavailable';
 
 export interface MoneySnapshot {
   currency: 'BRL';
@@ -63,7 +63,7 @@ export type MarketplaceOrderSource =
   | { kind: CheckoutSource['kind']; available: false };
 
 export interface MarketplaceOrderEvent {
-  kind: 'created' | 'activated' | 'cancelled';
+  kind: 'created' | 'activated' | 'cancelled' | 'work_started' | 'cancellation_requested';
   status: OrderStatus;
   createdAt: string;
 }
@@ -80,6 +80,7 @@ export interface MarketplaceOrder {
   documentState: 'available' | 'removed';
   finance: MoneySnapshot;
   cancellationReason: OrderCancellationReason | null;
+  cancellationPending: boolean;
   checkoutExpiresAt: string;
   serverNow: string;
   createdAt: string;
@@ -107,6 +108,8 @@ export interface MarketplacePaymentInput {
 /** Positive checkout fixtures are supplied explicitly by isolated test callers of createApp. */
 export interface MarketplaceCheckoutFixture {
   services: readonly MarketplaceService[];
+  /** Exercise the standard recording prerequisite even if the fixture enables checkout. */
+  requireHumanReviewMedia?: true;
   paymentOutcome?: (input: Readonly<MarketplacePaymentInput>) => MarketplacePaymentOutcome | Promise<MarketplacePaymentOutcome>;
 }
 

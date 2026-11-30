@@ -69,7 +69,8 @@ Autorizada em 24/11/2026: `npm run dev:openai`, ou `EVALUATION_PROVIDER=openai` 
 | Foto profissional | Enquanto vinculada ao rascunho ou à versão publicada | Retirar bytes de arquivos sem vínculo após 24 h ou solicitar exclusão de um arquivo sem vínculo |
 | Comprovações profissionais | 30 dias do envio | Bloquear leitura na expiração e excluir os bytes na retenção. Arquivos sem vínculo entram na limpeza após 24 h |
 | Pedidos de ajuda, versões, propostas, mensagens e decisões | Até 365 dias da criação do pedido | Encerrar a visibilidade na data limite e excluir o agregado na retenção. Republicar preserva o horizonte do pedido |
-| Documento e origem de pedido de serviço | Até 365 dias da criação do pedido, limitado pelo horizonte da demanda de origem | Apagar condições copiadas e ligações para versões. Na AV09, encerrar pedido em espera de pagamento ou insumos e estornar a captura simulada se houver |
+| Documento e origem de pedido de serviço | Até 365 dias da criação do pedido, limitado pelo horizonte da demanda de origem | Apagar condições copiadas, desvincular as versões e preservar comprovantes. Encerrar ou estornar pedidos ainda sem trabalho. Em avaliação humana iniciada, preservar a captura e encaminhar trabalho incompleto à operação |
+| Avaliação humana avulsa, entregas e notificações | Mesmo horizonte do pedido | Apagar contexto, rascunho, versões, esclarecimento, comandos e outbox. Preservar o início do trabalho e o encaminhamento operacional no comprovante mínimo |
 | Trilha de leituras sensíveis, inclusive arquivos profissionais e contexto de denúncias | 90 dias | Excluir registros fora da janela |
 | Cópias operacionais novas | Até 30 dias | Inventariar no ambiente, proteger e expirar por tarefa de backup do operador |
 

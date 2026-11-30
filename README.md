@@ -4,14 +4,14 @@ O Matraca ajuda a praticar oratória com uma trilha de estudo, gravações e ava
 
 ## Estado do piloto para o pitch
 
-Versão de referência em 30/11/2026, `37349cb6`, com a revisão da base e a AV10 integradas. A validação automatizada da AV10 passou com 887 testes e 18 roteiros de negócio. A homologação manual e a validação pedagógica do feedback continuam pendentes. [Registro SPI](docs/EXECUCAO_SPI.md#av10--integração-e-smoke)
+O sandbox original do roteiro de aceite usa a versão `37349cb6` de 30/11/2026, com a revisão da base e a AV10 integradas. A validação automatizada dessa versão passou com 887 testes e 18 roteiros de negócio. O quadro abaixo acompanha a aplicação atual. A homologação manual e a validação pedagógica do feedback continuam pendentes. [Registro SPI](docs/EXECUCAO_SPI.md#av10--integração-e-smoke)
 
 | Frente | O que demonstrar no piloto local |
 | --- | --- |
 | Aluno avulso | Preparar uma fala ou rotina, gravar ou enviar áudio e vídeo, salvar a prática e seguir do feedback por rubrica para a próxima tentativa. O curso base tem 12 módulos, 36 aulas e 12 revisões. |
 | Escola e organização | Marca própria, domínios e sessões separados, escolas, turmas, professores, mentoria, cursos e rubricas configuráveis, créditos e rankings. |
 | Backoffice | Cadastro de organizações, catálogo, preços, acompanhamento de uso e apuração de faturas. Valores de demonstração são ilustrativos. |
-| Marketplace | Perfis aprovados, catálogo de ofertas, pedidos de ajuda, propostas privadas e seleção temporária. Checkout simulado e consentimento revogável para insumos do pedido foram verificados em ambiente de testes isolado. A contratação no fluxo normal depende da liberação de cada serviço nas AV11–AV13. |
+| Marketplace | Perfis aprovados, catálogo, pedidos de ajuda, propostas privadas e seleção temporária. A avaliação humana tem contratação por oferta ou proposta, pagamento simulado e consentimento revogável para a gravação. Aula particular e mentoria com plano seguem nas AV12 e AV13. |
 
 O sandbox usa IA, e-mail e pagamentos simulados. Há integração local opcional com a OpenAI, já verificada tecnicamente com mídia sintética. Publicação, infraestrutura AWS e cobrança real permanecem etapas futuras. [Roteiro de demonstração](docs/GUIA_DO_PILOTO.md) · [Matriz de aceite](docs/technical/PILOT_ACCEPTANCE.md#homologação-manual-consolidada) · [Limites do marketplace](docs/technical/MARKETPLACE.md#disponibilidade-dos-serviços)
 

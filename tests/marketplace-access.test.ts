@@ -19,7 +19,7 @@ const endpoint = '/api/marketplace/capabilities';
 const closedCapabilities = {
   publishOffers: false, submitProposals: false, contractServices: false, accessClientMaterials: false,
 };
-const closedServices = { private_lesson: false, human_review: false, development_mentoring: false };
+const servicesAfterReview = { private_lesson: false, human_review: true, development_mentoring: false };
 
 async function migrate(db: Database, before?: string) {
   for (const file of (await readdir(migrations)).filter(name => name.endsWith('.sql') && (!before || name < before)).sort()) {
@@ -95,8 +95,8 @@ describe('AV01: fronteiras de acesso ao marketplace avulso', () => {
     const response = await call(actor);
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toEqual({
-      capabilities: { client: true, mentor: false, mentorApproved: false, ...closedCapabilities },
-      mentorApplication: null, services: closedServices,
+      capabilities: { client: true, mentor: false, mentorApproved: false, ...closedCapabilities, contractServices: true },
+      mentorApplication: null, services: servicesAfterReview,
     });
     expect((await db.query('SELECT user_id FROM mentor_applications WHERE org_id=$1', [actor.orgId])).rowCount).toBe(0);
     expect((await db.query('SELECT user_id FROM wallets WHERE org_id=$1', [actor.orgId])).rowCount).toBe(0);
@@ -111,7 +111,7 @@ describe('AV01: fronteiras de acesso ao marketplace avulso', () => {
     expect(teacherResponse.statusCode).toBe(200);
     expect(teacherResponse.json()).toEqual({
       capabilities: { client: false, mentor: false, mentorApproved: false, ...closedCapabilities },
-      mentorApplication: null, services: closedServices,
+      mentorApplication: null, services: servicesAfterReview,
     });
     expect((await call(mentor, `/api/mentoring/students/${student.userId}`)).statusCode).toBe(403);
     expect((await call(mentor, `/api/journey/evolution?studentId=${student.userId}`)).statusCode).toBe(403);
@@ -126,7 +126,7 @@ describe('AV01: fronteiras de acesso ao marketplace avulso', () => {
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toEqual({
       capabilities: { client: false, mentor: true, mentorApproved: false, ...closedCapabilities },
-      mentorApplication: { status, revision: 2 }, services: closedServices,
+      mentorApplication: { status, revision: 2 }, services: servicesAfterReview,
     });
   });
 
@@ -137,17 +137,16 @@ describe('AV01: fronteiras de acesso ao marketplace avulso', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
       capabilities: { client: false, mentor: true, mentorApproved: true, ...closedCapabilities },
-      mentorApplication: { status: 'approved', revision: 3 }, services: closedServices,
+      mentorApplication: { status: 'approved', revision: 3 }, services: servicesAfterReview,
     });
   });
 
-  it.each(services)('servidor bloqueia contratação de %s mesmo para conta dupla aprovada', async service => {
+  it.each(services)('servidor aplica o gate de %s mesmo para conta dupla aprovada', async service => {
     const actor = await person(db, await tenant(db), ['student', 'mentor']);
     await application(db, actor, 'approved');
     const response = await call(actor, `/api/test-marketplace/${service}`, 'POST');
-    expect(response.statusCode, response.body).toBe(403);
-    expect(response.json()).toHaveProperty('error');
-    expect(response.json()).not.toHaveProperty('activated');
+    expect(response.statusCode, response.body).toBe(servicesAfterReview[service] ? 200 : 403);
+    expect(response.json()).toHaveProperty(servicesAfterReview[service] ? 'activated' : 'error');
   });
 
   it.each([{ kind: 'partner', roles: ['student', 'teacher'] }, { kind: 'backoffice', roles: ['operator'] }])(
@@ -173,7 +172,7 @@ describe('AV01: fronteiras de acesso ao marketplace avulso', () => {
     const responses = await Promise.all([call(actor), call(actor), call(actor)]);
     for (const response of responses) {
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json().capabilities).toEqual({ client: true, mentor: true, mentorApproved: true, ...closedCapabilities });
+      expect(response.json().capabilities).toEqual({ client: true, mentor: true, mentorApproved: true, ...closedCapabilities, contractServices: true });
     }
     expect((await db.query('SELECT id FROM users WHERE org_id=$1', [actor.orgId])).rows).toEqual([{ id: actor.userId }]);
     expect((await db.query('SELECT org_id,user_id FROM wallets WHERE org_id=$1', [actor.orgId])).rows)
@@ -190,8 +189,8 @@ describe('AV01: fronteiras de acesso ao marketplace avulso', () => {
     const response = await call(actor);
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      capabilities: { client: true, mentor: false, mentorApproved: false, ...closedCapabilities },
-      mentorApplication: null, services: closedServices,
+      capabilities: { client: true, mentor: false, mentorApproved: false, ...closedCapabilities, contractServices: true },
+      mentorApplication: null, services: servicesAfterReview,
     });
     expect((await db.query('SELECT status FROM mentor_applications WHERE user_id=$1', [actor.userId])).rows)
       .toEqual([{ status: 'approved' }]);
@@ -224,10 +223,12 @@ describe('AV01: fronteiras de acesso ao marketplace avulso', () => {
     const response = await call(actor, `${endpoint}?mentorApproved=true&contractServices=true`);
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      capabilities: { client: true, mentor: true, mentorApproved: false, ...closedCapabilities },
-      mentorApplication: { status: 'pending', revision: 1 }, services: closedServices,
+      capabilities: { client: true, mentor: true, mentorApproved: false, ...closedCapabilities, contractServices: true },
+      mentorApplication: { status: 'pending', revision: 1 }, services: servicesAfterReview,
     });
-    for (const service of services) expect((await call(actor, `/api/test-marketplace/${service}`, 'POST')).statusCode).toBe(403);
+    for (const service of services) {
+      expect((await call(actor, `/api/test-marketplace/${service}`, 'POST')).statusCode).toBe(servicesAfterReview[service] ? 200 : 403);
+    }
   });
 
   it.each(['mentor_role', 'client_role', 'session', 'user', 'organization', 'application'] as const)(
@@ -259,7 +260,7 @@ describe('AV01: fronteiras de acesso ao marketplace avulso', () => {
           expect(response.statusCode, response.body).toBe(200);
           expect(response.json().capabilities).toEqual({
             client: reason !== 'client_role', mentor: reason !== 'mentor_role',
-            mentorApproved: reason === 'client_role', ...closedCapabilities,
+            mentorApproved: reason === 'client_role', ...closedCapabilities, contractServices: reason !== 'client_role',
           });
           if (reason === 'application') expect(response.json().mentorApplication).toEqual({ status: 'suspended', revision: 2 });
           if (reason === 'mentor_role') expect(response.json().mentorApplication).toBeNull();
