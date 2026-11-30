@@ -34,10 +34,14 @@ async function lockGrants(db:PoolClient,order:MarketplaceOrderRow,write=false) {
    ORDER BY id ${write?'FOR UPDATE':'FOR SHARE'}`,[order.org_id,order.id])).rows;
 }
 function clientCanChange(scope:MarketplaceParticipantsScope) {return scope.actorSide==='client'&&scope.clientActive;}
-async function usesRecordingGrant(db:PoolClient,order:MarketplaceOrderRow,grantId:string) {
+// A replacement protects the whole open review. A revocation escalates only work using that grant.
+async function usesRecordingGrant(db:PoolClient,order:MarketplaceOrderRow,revokedGrantId:string|null=null) {
  if(!order.human_review_work_started_at||order.status!=='awaiting_inputs') return false;
  const result=await db.query(`SELECT 1 FROM marketplace_human_reviews
-   WHERE org_id=$1 AND order_id=$2 AND recording_grant_id=$3 AND status IN('in_progress','in_revision')`,[order.org_id,order.id,grantId]);
+   WHERE org_id=$1 AND order_id=$2 AND ($3::uuid IS NULL OR recording_grant_id=$3) AND(
+     status IN('in_progress','in_revision')
+     OR ($3::uuid IS NULL AND status='delivered' AND clarification IS NULL AND clarification_until>clock_timestamp())
+   )`,[order.org_id,order.id,revokedGrantId]);
  return !!result.rowCount;
 }
 function resourceOf(grant:GrantRow):MaterialResource {
@@ -84,10 +88,7 @@ async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:
  const grants=await lockGrants(db,order),eligibility=await materialOrderEligibility(db,scope,order,services);
  let reason=eligibility.reason,expiresAt:Date|null=null,coverageUntil:Date|null=null;
  let parent:GrantRow|undefined;
- if(input.resource.kind==='recording'&&!reason) {
-   const primary=grants.find(g=>g.resource_type==='recording'&&!g.revoked_at);
-   if(primary&&await usesRecordingGrant(db,order,primary.id)) reason='order_unavailable';
- }
+ if(input.resource.kind==='recording'&&!reason&&await usesRecordingGrant(db,order)) reason='order_unavailable';
  if(input.resource.kind==='evaluation_report') {
    const parentId=input.resource.parentGrantId;
    parent=grants.find(g=>g.id===parentId&&g.resource_type==='recording'&&!g.revoked_at);

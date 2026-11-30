@@ -74,6 +74,16 @@ describe('human review versions and workflow',()=>{
    await expect(f.db.query("UPDATE marketplace_human_review_deliveries SET document='{}' WHERE order_id=$1",[s.order.id])).rejects.toMatchObject({code:'23514'});
    expect((await f.db.query('SELECT 1 FROM marketplace_human_review_outbox WHERE order_id=$1',[s.order.id])).rowCount).toBe(3);
  });
+ it('keeps the original grant through clarification while still allowing explicit revocation',async()=>{
+   const s=await setup(),sent=await deliver(s),alternate=await f.recording(s.customer);
+   const replacement=await f.materialPreview(s.customer,s.base,{kind:'recording',recordingId:alternate.id},1);
+   expect(replacement).toMatchObject({available:false,reason:'order_unavailable'});
+   expect((await f.call(s.customer,s.path)).json()).toMatchObject({sourceGrantId:s.startInput.grantId,canClarify:true});
+   const revoked=await f.call(s.customer,`${s.base}/${s.startInput.grantId}/revoke`,'POST',{expectedMaterialsRevision:1,clientKey:randomUUID()});
+   expect(revoked.statusCode,revoked.body).toBe(200);
+   expect((await f.call(s.customer,s.path)).json()).toMatchObject({latest:sent.review.latest,canClarify:false,canAccept:true});
+   expect(await f.materialPreview(s.customer,s.base,{kind:'recording',recordingId:alternate.id},2)).toMatchObject({available:false});
+ });
  it('accepts once and leaves a usable new-practice link to the original recording',async()=>{
    const s=await setup(),sent=await deliver(s),input={expectedRevision:sent.review.revision,clientKey:randomUUID()};
    const response=await f.call(s.customer,`${s.path}/accept`,'POST',input);expect(response.statusCode,response.body).toBe(200);

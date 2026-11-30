@@ -147,11 +147,16 @@ function ReviewDetails({
         )}
       </p>
       <p>Esta avaliação é de autoria do mentor contratado e não consome créditos de IA.</p>
-      {review.workStartedAt && !['completed', 'removed'].includes(review.state) && (
+      {(review.state === 'in_progress' || review.state === 'in_revision') && (
         <p>
-          A gravação usada nesta avaliação já foi definida. Revogar seu acesso interrompe o trabalho e
-          encaminha o atendimento para tratamento; substituir o arquivo não transfere esta avaliação para
-          outra gravação.
+          A avaliação usa a gravação autorizada no início do trabalho. Revogar o acesso interrompe o
+          trabalho e encaminha o atendimento para tratamento.
+        </p>
+      )}
+      {review.state === 'delivered' && review.canClarify && (
+        <p>
+          O esclarecimento usa a gravação original. Se você revogar o acesso, a versão entregue continua
+          disponível para consulta e aceite.
         </p>
       )}
       {review.deliveryDueAt && (

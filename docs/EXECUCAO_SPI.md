@@ -263,6 +263,8 @@ O Chromium verificou 24 critérios da AV11 com dados sintéticos e nenhum erro d
 
 A primeira revisão Codex apontou que era possível iniciar com cobertura inferior à janela da entrega e que linhas vazias do rascunho podiam impedir sua publicação. As correções mantêm o estorno pré-trabalho quando a cobertura é insuficiente e normalizam as listas antes de salvar e entregar. Passaram 31 testes focados e uma nova rodada Chromium com as duas regressões verificadas entre API, banco e interface.
 
+A segunda revisão apontou a substituição da gravação durante a janela de esclarecimento. A correção preserva a concessão original durante a janela e mantém a revogação explícita. Após revogar, o cliente consegue consultar e aceitar a versão entregue. Passaram 44 testes focados e os 24 critérios do Chromium. As suítes locais completas das duas primeiras rodadas passaram com 921 e 923 testes, respectivamente.
+
 Passaram lint, tipos, build, CSP, verificação de insumos e FFmpeg. O ensaio de banco aplicou as migrações 001–031 e verificou papel restrito, autoria e imutabilidade do relatório, outbox, restauração e rotação. Revisões independentes examinaram checkout, pagamentos, retenção, concessão, entrega e interface. A resolução operacional de casos parciais e o transporte externo das notificações permanecem posteriores.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
