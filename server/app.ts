@@ -9,6 +9,8 @@ import { registerIdentity } from './auth.js';
 import { registerPasswordIdentity } from './password-identity-routes.js';
 import type { PasswordProvider } from './passwords.js';
 import { registerMarketplaceAccess } from './marketplace-access.js';
+import { registerMentorAssets } from './mentor-assets.js';
+import { registerMentorProfiles } from './mentor-profile-routes.js';
 import { registerOrganizations } from './organizations.js';
 import { registerEducation } from './education.js';
 import { registerCredits } from './credits.js';
@@ -89,6 +91,8 @@ export async function createApp(options: AppOptions = {}) {
   await registerPasswordIdentity(app, options.passwordProvider);
   await registerMarketplaceAccess(app);
   await registerOrganizations(app);
+  await registerMentorAssets(app);
+  await registerMentorProfiles(app);
   await registerEducation(app);
   await registerCredits(app);
   await registerCourses(app);

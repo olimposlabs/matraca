@@ -13,7 +13,7 @@ Entre com e-mail e senha. Contas antigas sem senha usam “Esqueci minha senha�
 5. Depois da avaliação, abra o relatório, selecione um trecho indicado e confira a posição do player. Hoje permite retomar a última avaliação livre ou diagnóstica e distingue relatório removido de relatório disponível. Consulte Evolução para comparar tentativas e Conta → Minha carteira para ver o débito. A cobrança considera a duração verificada e arredonda para o minuto seguinte quando há fração.
 6. Edite o objetivo em Hoje e confira que uma nova prática usa a versão atual. Se outra aba tiver alterado o rascunho, a tela mantém sua edição e informa o conflito. “Recarregar e descartar esta edição” recupera o estado salvo. As gravações anteriores conservam o próprio texto.
 
-A opção de encontrar um mentor conserva a intenção e apresenta os três formatos previstos: aula particular, avaliação humana de gravação e mentoria com plano. As contratações ainda não estão abertas nesta fase. Quem se cadastra somente como mentor recebe a visão geral da conta; isso não concede área de aluno, acesso a materiais de clientes ou habilitação para vender serviços.
+A opção de encontrar um mentor conserva a intenção e apresenta aula particular, avaliação humana de gravação e mentoria com plano. A página Mentores mostra perfis aprovados e as áreas de atuação declaradas. As contratações seguem fechadas nesta fase.
 
 Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avaliações, conquistas, carteira, loja e troca de senha. Para experimentar um curso, use Conta → Minha jornada ou Meus cursos, leia uma aula, complete o checklist e confira o limite da atividade antes de gravar. Para experimentar uma compra, use Conta → Loja e simule o pagamento; confirme a matrícula ou os créditos no portal. Com `aluno2@matraca.test`, há uma compra incluída pelo seed de exemplos. A entrada direta não substitui os vínculos escolares existentes.
 
@@ -23,6 +23,14 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 2. Abra os modelos de prática, escolha uma situação e consulte roteiro, duração sugerida e pontos a observar. Use o estúdio para experimentar a fala ou crie uma tarefa para lembrar o que quer praticar. Tarefas próprias aceitam prazo, andamento e autorrelato.
 3. Em uma gravação ou avaliação concluída, use “Gravar nova tentativa” para começar outra gravação ligada à primeira. Em um relatório disponível, “Definir meu próximo foco” abre uma tarefa para escrever o que quer exercitar. Para pedir outra avaliação, confira a duração, o limite e o consumo antes de confirmar.
 4. Em Evolução, filtre por objetivo. Compare gravações feitas em contexto compatível. Relatórios removidos continuam identificáveis no histórico. A revisão semanal mostra as gravações salvas, avaliações concluídas por provedor e tarefas que você marcou como concluídas, com a janela no horário de São Paulo.
+
+## Mentor avulso e curadoria
+
+1. Cadastre-se como mentor no Matraca, confirme o código e entre com senha. Se já tem uma conta de cliente, abra Conta e ative o perfil de mentor com a senha atual. Quem usa os dois perfis alterna entre a área de cliente e a área de mentor pela navegação da mesma conta.
+2. Em Meu perfil, salve um rascunho com nome profissional, apresentação, especialidades, idiomas, formatos e áreas de atuação. A experiência declarada é opcional. Confira a prévia pública e mantenha contatos privados, dados de clientes e documentos fora desses campos.
+3. A foto é opcional. Adicione até três imagens de comprovação, se necessário, e salve o rascunho para vinculá-las. Use JPEG, PNG ou WebP estático de até 2 MiB. A operação pode abrir comprovações somente durante a análise. O prazo de acesso aos arquivos é de 30 dias a partir do envio.
+4. Envie o rascunho para análise. Você pode retirar a submissão para editar ou acompanhar a decisão e o motivo no histórico. Após a aprovação, consulte o perfil no diretório. Uma nova submissão mantém a última versão aprovada visível enquanto a candidatura continuar aprovada.
+5. No backoffice, abra a fila de mentores, confira a revisão enviada e registre o motivo da aprovação, devolução ou suspensão. A aprovação é uma revisão do perfil. A suspensão tira o perfil e a foto do diretório. Para reabrir, a operação registra a decisão e o mentor envia o perfil novamente.
 
 ## Escola, professores e aluno parceiro
 

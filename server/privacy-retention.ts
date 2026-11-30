@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg';
 import { mailboxRoot } from './auth.js';
 import type { Database } from './db.js';
 import { cancelEvaluationInTransaction } from './evaluation/worker.js';
+import { dueMentorAsset, retireMentorAssets } from './mentor-asset-retention.js';
 import { subjectOfSensitiveEvent } from './sensitive-access.js';
 import type { LocalStorage } from './storage.js';
 
@@ -123,6 +124,21 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   const passwordCredentials = credentials.map(row => row.user_id);
   const identityChallenges = challenges.map(row => row.id);
   const mentorApplications = applications.map(row => row.user_id);
+  const mentorAssetRows = (await client.query<{id:string;retired_at:Date|null;expires_at:Date|null}>(`
+    SELECT id,retired_at,expires_at FROM mentor_assets a
+    WHERE a.removed_at IS NULL AND ($1::uuid IS NULL OR a.org_id=$1) AND ($2::uuid IS NULL OR a.user_id=$2)
+      AND ($1::uuid IS NOT NULL OR ${dueMentorAsset}) ORDER BY id`, parameters)).rows;
+  const mentorProfiles = scope.orgId ? (await client.query<{user_id:string;revision:number;review_status:string}>(
+    'SELECT user_id,revision,review_status FROM mentor_profiles WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY user_id',
+    parameters)).rows : [];
+  const mentorProfileEvents = scope.orgId ? await ids(`SELECT id FROM mentor_profile_events
+    WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY id`) : [];
+  const mentorAssetAccess = await ids(`SELECT id::text AS id FROM mentor_asset_access_events
+    WHERE ($1::uuid IS NOT NULL OR occurred_at<=now()-interval '90 days')
+      AND ($1::uuid IS NULL OR target_org_id=$1) AND ($2::uuid IS NULL OR target_user_id=$2)
+    ORDER BY id`);
+  const mentorAssets = mentorAssetRows.map(row => row.id);
+
   // Current goals/preferences are account profile data. Only explicit erasure removes them.
   const goals = scope.orgId ? (await client.query<{id:string;revision:number}>(
     'SELECT id,revision FROM practice_goals WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY id',parameters,
@@ -161,11 +177,12 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       AND (response<>'' OR snapshot->>'title' IS DISTINCT FROM 'Conteúdo removido' OR snapshot->>'description' IS DISTINCT FROM '')
     ORDER BY id`);
   const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history,
-    passwordCredentials, identityChallenges, mentorApplications, practiceGoals, clientOnboarding, goalRecordings,
+    passwordCredentials, identityChallenges, mentorApplications, mentorAssets, mentorProfileEvents, mentorAssetAccess,
+    practiceGoals, clientOnboarding, goalRecordings,
     practiceRoutines,practiceTasks,practiceTaskEvents,practiceRecordings };
   const fingerprint = createHash('sha256').update(JSON.stringify([
     namespace.database, namespace.schema, storage.root, scope.orgId, scope.studentId, scope.userId, users, selection,
-    credentials, challenges, applications, goals, onboarding, goalLinks,routines,tasks,taskEvents,practiceLinks,
+    credentials, challenges, applications, mentorAssetRows, mentorProfiles, goals, onboarding, goalLinks,routines,tasks,taskEvents,practiceLinks,
   ])).digest('hex');
   return {
     ...selection, userIds: users.map(user => user.id),
@@ -174,7 +191,8 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       pendingRequests: pending.length, contexts: contexts.length, recordingMetadata: metadata.length,
       authTokens: tokens.length, sessions: sessions.length, accessEvents: access.length,
       passwordCredentials: passwordCredentials.length, identityChallenges: identityChallenges.length,
-      mentorApplications: mentorApplications.length,
+      mentorApplications: mentorApplications.length, mentorProfiles: mentorProfiles.length, mentorAssets: mentorAssets.length,
+      mentorProfileEvents: mentorProfileEvents.length, mentorAssetAccessEvents: mentorAssetAccess.length,
       practiceGoals: practiceGoals.length, clientOnboarding: clientOnboarding.length, linkedGoalRecordings: goalRecordings.length,
       practiceRoutines:practiceRoutines.length,practiceTasks:practiceTasks.length,practiceTaskEvents:practiceTaskEvents.length,
       linkedPracticeRecordings:practiceRecordings.length,
@@ -247,6 +265,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
   for (const item of manifest.pending) await db.transaction(client => cancelEvaluationInTransaction(client,
     { requestId: item.id, orgId: item.org_id, studentId: item.student_id }, 'Retenção da gravação'));
   const recordingsRemoved = await retireMedia(db, manifest.media, storage);
+  const mentorAssetsRemoved = await retireMentorAssets(db, storage, manifest.mentorAssets, !!scope.orgId);
   for (const path of manifest.files) {
     await unlink(path).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
   }
@@ -262,10 +281,16 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     await client.query(`DELETE FROM identity_challenges WHERE id=ANY($1::uuid[])
       AND ($2::boolean OR expires_at<=clock_timestamp()-interval '24 hours')`, [manifest.identityChallenges, !!scope.orgId]);
     await client.query('DELETE FROM sensitive_access_events WHERE id=ANY($1::bigint[])', [manifest.access]);
+    await client.query('DELETE FROM mentor_asset_access_events WHERE id=ANY($1::bigint[])', [manifest.mentorAssetAccess]);
     await redactMentoring(client, manifest);
     await client.query(`UPDATE recordings SET filename='midia-removida',objective='Conteúdo removido',probe='{}'
       WHERE id=ANY($1::uuid[]) AND media_removed_at IS NOT NULL`, [manifest.metadata]);
     if (scope.orgId) {
+      const account = filters(scope);
+      await client.query('DELETE FROM mentor_profile_proofs WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2)', account);
+      await client.query('DELETE FROM mentor_profiles WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2)', account);
+      await client.query('DELETE FROM mentor_profile_events WHERE id=ANY($1::uuid[])', [manifest.mentorProfileEvents]);
+      await client.query('DELETE FROM mentor_assets WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2)', account);
       await client.query(`UPDATE recordings SET previous_recording_id=NULL,practice_task_id=NULL,practice_task_revision=NULL
         WHERE org_id=$1 AND id=ANY($2::uuid[])`,[scope.orgId,manifest.practiceRecordings]);
       await client.query(`DELETE FROM practice_task_events WHERE org_id=$1 AND (task_id::text||':'||revision)=ANY($2::text[])`,
@@ -287,7 +312,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
         profile='{}',privacy_erased_at=now() WHERE id=ANY($1::uuid[]) AND privacy_erased_at IS NULL`, [manifest.userIds]);
     }
   });
-  return { recordingsRemoved };
+  return { recordingsRemoved, ...(mentorAssetsRemoved ? { mentorAssetsRemoved } : {}) };
 }
 
 export async function applyPrivacy(db: Database, storage: LocalStorage, scope: PrivacyScope, confirmed: string) {

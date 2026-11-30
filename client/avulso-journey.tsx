@@ -73,7 +73,7 @@ function TodayContent() {
   </section>;
 }
 function HumanHelp() {
-  return <section className="avulso-human-help"><Users size={24} aria-hidden="true" /><div><span className="eyebrow">AJUDA PARA O SEU OBJETIVO</span><h2>Existem formas diferentes de acompanhar você.</h2><p>Aula particular para preparar uma ocasião, avaliação humana de uma gravação ou mentoria com um plano de desenvolvimento.</p><p>As contratações de mentores ainda não estão abertas. Seu objetivo fica salvo; você pode continuar praticando enquanto isso.</p></div></section>;
+  return <section className="avulso-human-help"><Users size={24} aria-hidden="true" /><div><span className="eyebrow">AJUDA PARA O SEU OBJETIVO</span><h2>Existem formas diferentes de acompanhar você.</h2><p>Aula particular para preparar uma ocasião, avaliação humana de uma gravação ou mentoria com um plano de desenvolvimento.</p><p>As contratações de mentores ainda não estão abertas. Seu objetivo fica salvo; você pode continuar praticando enquanto isso.</p><Link className="avulso-inline-link" to="/mentors">Conhecer os perfis aprovados<ArrowRight size={15} aria-hidden="true" /></Link></div></section>;
 }
 
 export function OnboardingPage() { return <ClientArea><OnboardingContent /></ClientArea>; }
@@ -143,6 +143,7 @@ function AccountContent() {
   const { org, user } = useAuth();
   if (!org || !user) return null;
   const links = [
+    [user.roles.includes('mentor') ? '/mentor' : '/account/profiles?enable=mentor', user.roles.includes('mentor') ? 'Área de mentor' : 'Quero ser mentor', 'Sua experiência profissional na mesma conta.'],
     ['/app/onboarding?step=goal', 'Meu objetivo', 'Edite seu objetivo e suas preferências.'],
     ['/app/routine', 'Minha rotina', 'Frequência, tarefas próprias e autorrelatos.'],
     ['/app/practice-models', 'Modelos de prática', 'Situações para preparar sua próxima fala.'],
