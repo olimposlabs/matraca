@@ -10,6 +10,7 @@ import { testDatabaseUrl } from '../server/local-database-config.js';
 import { createDatabase } from '../server/db.js';
 import { DEFAULT_BRANDING } from '../server/organizations.js';
 import { seedCourses } from './seed-courses.js';
+import { firstPasswordLogin, redactIdentitySecrets } from './password-ui-fixture.js';
 
 // Run after npm run build. Only bootstrap identities and the published Matraca base are fixtures.
 // Partner, contract, branding, copied course, school, staff and classes are created through the UI.
@@ -22,7 +23,7 @@ const control = createDatabase(databaseUrl);
 const scopedUrl = new URL(databaseUrl); scopedUrl.searchParams.set('options', `-c search_path=${schema}`);
 const db = createDatabase(scopedUrl.toString());
 const centralHost = 'backoffice.matraca.localhost';
-const slug = `jornadas-${randomUUID().slice(0, 8)}`;
+const slug = 'jornadas-e2e';
 const partnerHost = `${slug}.matraca.localhost`;
 const centralBase = `http://${centralHost}:${port}`, partnerBase = `http://${partnerHost}:${port}`;
 const resultFile = resolve('.data/phase14-partner-results.json');
@@ -48,18 +49,7 @@ try {
     const context = await browser!.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     const page = await context.newPage(); page.on('pageerror', error => pageErrors.push(error.message));
     const base = `http://${host}:${port}`;
-    await page.goto(`${base}/login`);
-    await page.getByLabel('Seu e-mail', { exact: true }).fill(email);
-    const delivery = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/auth/request'));
-    await page.getByRole('button', { name: 'Receber link de acesso', exact: true }).click();
-    assert.equal((await delivery).status(), 202);
-    const folder = join(temporary, 'mailbox', orgId);
-    const messages = await Promise.all((await readdir(folder)).map(async file => JSON.parse(await readFile(join(folder, file), 'utf8')) as { to: string; link: string }));
-    const message = messages.find(item => item.to === email); assert.ok(message);
-    const link = new URL(message.link); assert.equal(link.hostname, host); link.port = String(port);
-    await page.goto(link.toString());
-    await page.getByRole('button', { name: 'Confirmar entrada', exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/${host === centralHost ? 'backoffice' : 'app(?:/journey)?'}$`));
+    await firstPasswordLogin(page, base, email, join(temporary, 'mailbox'));
     const session = await context.request.get(`${base}/api/auth/session`); assert.equal(session.status(), 200);
     assert.equal((await session.json()).org.id, orgId);
     return page;
@@ -278,12 +268,13 @@ try {
   const copied = (await db.query('SELECT source_course_id,draft FROM courses WHERE org_id=$1 AND id=$2', [orgId, courseId])).rows[0];
   assert.equal(copied.source_course_id, baseCourseId); assert.equal(copied.draft.modules.flatMap((module: { units: unknown[] }) => module.units).length, 48);
   assert.deepEqual(pageErrors, []);
-  const result = { journeys: ['J06', 'J07', 'J09'], observedAt: new Date().toISOString(), browser: 'Chromium', port, bootstrapFixtures: ['backoffice and Matraca organizations', 'operator identity', 'published full Matraca base course'], ui: ['magic-link logins for operator/admin/manager/teacher/student', 'partner, hostname and administrator creation', 'contract preview and publication', 'partner branding publication and same-origin logo previews after reload', 'independent 48-unit base copy and publication', 'school creation', 'manager delegation', 'teacher pending gate, certification and approval', 'school creates student and two classes', 'same student enrolled in both classes', 'approved teacher assigned to both classes and sees student', 'student sees both classes and retained closed-class history', 'administrator transfers student to second school', 'former school and teacher immediately lose student access', 'distinct destination manager sees retained class and school history'], assertions: { activeEnrollmentsBeforeClosure: 2, closedClassEnrollmentStates: enrollmentStates, finalEnrollmentStates: transferredStates, formerTeacherMentoring: 403, formerManagerMentoring: 403, destinationManagerMentoring: 200, identityAndWalletPreserved: true, copiedUnits: 48, pageErrors: pageErrors.length, unauthorizedSchoolCreation: 403, studentBackofficeAccess: 403 }, externalMocks: ['private local email delivery; no proof of email ownership'], cleanup: 'isolated schema and private temporary storage removed in finally' };
+  const result = { journeys: ['J06', 'J07', 'J09'], observedAt: new Date().toISOString(), browser: 'Chromium', port, bootstrapFixtures: ['backoffice and Matraca organizations', 'operator identity', 'published full Matraca base course'], ui: ['first password by recovery and password logins for operator/admin/manager/teacher/student', 'partner, hostname and administrator creation', 'contract preview and publication', 'partner branding publication and same-origin logo previews after reload', 'independent 48-unit base copy and publication', 'school creation', 'manager delegation', 'teacher pending gate, certification and approval', 'school creates student and two classes', 'same student enrolled in both classes', 'approved teacher assigned to both classes and sees student', 'student sees both classes and retained closed-class history', 'administrator transfers student to second school', 'former school and teacher immediately lose student access', 'distinct destination manager sees retained class and school history'], assertions: { activeEnrollmentsBeforeClosure: 2, closedClassEnrollmentStates: enrollmentStates, finalEnrollmentStates: transferredStates, formerTeacherMentoring: 403, formerManagerMentoring: 403, destinationManagerMentoring: 200, identityAndWalletPreserved: true, copiedUnits: 48, pageErrors: pageErrors.length, unauthorizedSchoolCreation: 403, studentBackofficeAccess: 403 }, externalMocks: ['private local email delivery; no proof of email ownership'], cleanup: 'isolated schema and private temporary storage removed in finally' };
   await writeFile(resultFile, `${JSON.stringify(result, null, 2)}\n`);
   console.log(JSON.stringify({ passed: true, journeys: result.journeys, resultFile, assertions: result.assertions }));
 } catch (error) {
-  if (browser) for (const [index, context] of browser.contexts().entries()) { const page = context.pages().at(-1); if (page) await page.screenshot({ path: resolve(`.data/phase14-partner-failure-${index}.png`), fullPage: true }).catch(() => undefined); }
-  throw error;
+  if (browser) for (const [index, context] of browser.contexts().entries()) { const page = context.pages().at(-1); if (page) await page.screenshot({ path: resolve(`.data/phase14-partner-failure-${index}.png`), fullPage: true, mask: [page.locator('input')] }).catch(() => undefined); }
+  process.stderr.write(redactIdentitySecrets(error instanceof Error ? error.message : String(error)) + '\n');
+  process.exitCode = 1;
 } finally {
   await browser?.close(); await app?.close(); await db.close();
   await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); await control.close(); await rm(temporary, { recursive: true, force: true });

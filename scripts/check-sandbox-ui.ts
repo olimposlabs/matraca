@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect, type Page } from '@playwright/test';
 import { sandboxPaths } from './sandbox-paths.js';
+import { firstPasswordLogin, redactIdentitySecrets } from './password-ui-fixture.js';
 
 const port = 3020;
-const name = `persist_${randomUUID().slice(0, 8)}`;
+const runnerName = process.env.GITHUB_ACTIONS === 'true' ? process.env.MATRACA_E2E_SANDBOX_NAME : undefined;
+const name = runnerName ?? `persist_${randomUUID().slice(0, 8)}`;
 const { storage: folder, domainSuffix } = sandboxPaths(name);
 const legacy = resolve('.data', 'sandboxes', name);
 const legacyMarker = resolve(legacy, 'preserve.txt');
@@ -49,26 +51,7 @@ async function stop() {
 }
 
 async function login(page: Page, base: string, email: string) {
-  await page.goto(`${base}/login`);
-  await page.getByRole('textbox', { name: /e-mail/i }).fill(email);
-  await page.getByRole('button', { name: 'Receber link de acesso' }).click();
-  await expect.poll(async () => {
-    try { return (await readdir(mailbox)).length; } catch { return 0; }
-  }).toBeGreaterThan(0);
-  const hostname = new URL(base).hostname;
-  let link = '';
-  await expect.poll(async () => {
-    for (const org of await readdir(mailbox)) {
-      for (const name of await readdir(resolve(mailbox, org))) {
-        const message = JSON.parse(await readFile(resolve(mailbox, org, name), 'utf8'));
-        if (message.hostname === hostname && message.to === email) link = message.link;
-      }
-    }
-    return Boolean(link);
-  }).toBe(true);
-  await page.goto(link);
-  await page.getByRole('button', { name: 'Confirmar entrada', exact: true }).click();
-  await expect(page).toHaveURL(/\/(app(?:\/journey)?|backoffice)$/);
+  await firstPasswordLogin(page, base, email, mailbox);
 }
 
 async function data(page: Page, base: string, endpoint: string) {
@@ -281,8 +264,9 @@ try {
   assert.equal(await readFile(legacyMarker, 'utf8'), 'histórico sintético');
   process.stdout.write('J05, J08, J10, J11 e J19: diagnóstico, mentoria com nova tentativa, isolamento, persistência e reset verificados.\n');
 } catch (error) {
-  process.stderr.write(output);
-  throw error;
+  process.stderr.write(redactIdentitySecrets(output));
+  process.stderr.write(redactIdentitySecrets(error instanceof Error ? error.message : String(error)) + '\n');
+  process.exitCode = 1;
 } finally {
   await browser.close();
   await stop();

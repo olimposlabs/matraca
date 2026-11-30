@@ -48,7 +48,7 @@ export function passwordResetToken(mail: PasswordMail) {
 
 /** Only synthetic identities, a dedicated PostgreSQL schema and private temporary mail. */
 export async function createPasswordFixture(options: {
-  passwordProvider?: PasswordProvider;
+  passwordProvider?: PasswordProvider; host?: string;
 } = {}) {
   const schema = `password_test_${randomUUID().replaceAll('-', '')}`;
   const base = testDatabaseUrl(), control = createDatabase(base), url = new URL(base);
@@ -65,8 +65,8 @@ export async function createPasswordFixture(options: {
     finally { await control.close(); await rm(root, { recursive: true, force: true }); }
   }
 
-  async function tenant(kind: 'matraca' | 'partner' | 'backoffice' = 'matraca'): Promise<PasswordTenant> {
-    const orgId = randomUUID(), slug = `password-${randomUUID()}`, host = `${slug}.localhost`;
+  async function tenant(kind: 'matraca' | 'partner' | 'backoffice' = 'matraca', hostname?: string): Promise<PasswordTenant> {
+    const orgId = randomUUID(), slug = `password-${randomUUID()}`, host = hostname ?? `${slug}.localhost`;
     await db.query("INSERT INTO orgs(id,slug,name,kind) VALUES($1,$2,'Identidade sintética',$3)", [orgId, slug, kind]);
     await db.query('INSERT INTO domains(hostname,org_id) VALUES($1,$2)', [host, orgId]);
     return { orgId, host };
@@ -79,7 +79,7 @@ export async function createPasswordFixture(options: {
     for (const file of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
       await db.query(await readFile(new URL(file, migrations), 'utf8'));
     }
-    const org = await tenant();
+    const org = await tenant('matraca', options.host);
     app = await createApp({ databaseUrl: url.href, storageRoot: join(root, 'objects'),
       passwordProvider: options.passwordProvider });
 
