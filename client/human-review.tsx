@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { MarketplaceOrder } from '../server/marketplace-order-contract';
 import type {
@@ -24,6 +24,16 @@ const states = {
   completed: 'Avaliação aceita',
   removed: 'Conteúdo indisponível',
 };
+const attentionMessages: Record<string, string> = {
+  material_unavailable:
+    'O material não está acessível. Confira a autorização e a disponibilidade antes de continuar.',
+  content_unavailable: 'O conteúdo desta avaliação não está mais disponível.',
+  insufficient_material_window:
+    'O prazo restante da autorização não cobre a entrega e o esclarecimento. Este atendimento precisa de tratamento.',
+  delivery_overdue: 'O prazo de entrega terminou. Este atendimento precisa de tratamento.',
+  clarification_overdue:
+    'O prazo para responder ao esclarecimento terminou. Este atendimento precisa de tratamento.',
+};
 const time = (us: number) =>
   `${Math.floor(us / 60_000_000)}:${Math.floor((us / 1_000_000) % 60)
     .toString()
@@ -39,7 +49,7 @@ export function HumanReview({ order, orderChanged }: { order: MarketplaceOrder; 
     return null;
   return (
     <Review
-      key={`${order.id}:${order.status}:${order.revision}:${order.cancellationPending}:${user.id}`}
+      key={`${order.id}:${order.status}:${order.cancellationPending}:${user.id}`}
       orderId={order.id}
       orderChanged={orderChanged}
     />
@@ -131,12 +141,19 @@ function ReviewDetails({
         <strong>{states[review.state]}</strong>.{' '}
         {review.attentionReason && (
           <span>
-            Este atendimento precisa de atenção. Confira a autorização e a disponibilidade dos materiais antes
-            de continuar.
+            {attentionMessages[review.attentionReason] ??
+              'Este atendimento precisa de atenção. Atualize o pedido para conferir seu estado.'}
           </span>
         )}
       </p>
       <p>Esta avaliação é de autoria do mentor contratado e não consome créditos de IA.</p>
+      {review.workStartedAt && !['completed', 'removed'].includes(review.state) && (
+        <p>
+          A gravação usada nesta avaliação já foi definida. Revogar seu acesso interrompe o trabalho e
+          encaminha o atendimento para tratamento; substituir o arquivo não transfere esta avaliação para
+          outra gravação.
+        </p>
+      )}
       {review.deliveryDueAt && (
         <p>Prazo da entrega: {mentorDate(review.deliveryDueAt)} (horário de São Paulo).</p>
       )}
@@ -248,6 +265,7 @@ function ReviewDetails({
                 Sua dúvida ou ajuste solicitado
                 <textarea
                   aria-label="Sua dúvida ou ajuste solicitado"
+                  autoFocus
                   value={clarification}
                   onChange={(event) => setClarification(event.target.value)}
                   maxLength={2000}
@@ -287,14 +305,16 @@ function ReviewDetails({
           )}
         </section>
       )}
-      {review.nextPracticePath && (
-        <Link className="button button-primary" to={review.nextPracticePath}>
-          Praticar a partir desta avaliação
-        </Link>
-      )}
-      <button className="button button-secondary" disabled={pending || dirty} onClick={refresh}>
-        Atualizar avaliação humana
-      </button>
+      <div className="avulso-actions">
+        {review.nextPracticePath && (
+          <Link className="button button-primary" to={review.nextPracticePath}>
+            Praticar a partir desta avaliação
+          </Link>
+        )}
+        <button className="button button-secondary" disabled={pending || dirty} onClick={refresh}>
+          Atualizar avaliação humana
+        </button>
+      </div>
       {dirty && <p>Salve ou descarte as alterações locais antes de atualizar.</p>}
     </>
   );
@@ -321,6 +341,14 @@ function ReviewEditor({
   const busy = useRef(false),
     key = useCommandKey(),
     dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const heading = useRef<HTMLHeadingElement>(null),
+    previewHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  useEffect(() => {
+    if (preview) previewHeading.current?.focus();
+  }, [preview]);
   function change(next: HumanReviewDocument) {
     setDraft(next);
     dirtyChanged(JSON.stringify(next) !== JSON.stringify(initial));
@@ -377,7 +405,9 @@ function ReviewEditor({
   }
   return (
     <section className="avulso-card human-review-editor">
-      <h3>Rascunho privado da avaliação</h3>
+      <h3 ref={heading} tabIndex={-1}>
+        Rascunho privado da avaliação
+      </h3>
       <p>
         O cliente só recebe a versão que você entregar. Registre evidência insuficiente quando não puder
         sustentar uma nota.
@@ -463,7 +493,7 @@ function ReviewEditor({
                       type="number"
                       min={0}
                       max={context.durationSeconds}
-                      step="0.1"
+                      step="0.000001"
                       value={segment.startUs / 1_000_000}
                       onChange={(event) =>
                         observation(index, {
@@ -483,7 +513,7 @@ function ReviewEditor({
                       type="number"
                       min={0.000001}
                       max={context.durationSeconds}
-                      step="0.1"
+                      step="0.000001"
                       value={segment.endUs / 1_000_000}
                       onChange={(event) =>
                         observation(index, {
@@ -530,7 +560,11 @@ function ReviewEditor({
                     observation(index, {
                       evidence: [
                         ...item.evidence,
-                        { startUs: 0, endUs: Math.min(1, context.durationSeconds) * 1_000_000, label: '' },
+                        {
+                          startUs: 0,
+                          endUs: Math.round(Math.min(1, context.durationSeconds) * 1_000_000),
+                          label: '',
+                        },
                       ],
                     })
                   }
@@ -582,7 +616,9 @@ function ReviewEditor({
       </div>
       {preview && (
         <section className="request-notice">
-          <h4>Confira a versão a entregar</h4>
+          <h4 ref={previewHeading} tabIndex={-1}>
+            Confira a versão a entregar
+          </h4>
           <ReviewContent document={draft} context={context} />
           <label className="human-review-confirm">
             <input

@@ -155,7 +155,15 @@ function OrderDetails({
     cancelKey = useCommandKey(),
     paymentKey = useRef<string | null>(null);
   const cancellationNeedsReview =
-    value.viewer !== 'operator' && value.events.some((event) => event.kind === 'work_started');
+    value.viewer !== 'mentor' && value.events.some((event) => event.kind === 'work_started');
+  async function refreshAfterServiceCommand() {
+    try {
+      const result = await apiJson<{ order: MarketplaceOrder }>(path);
+      setValue((current) => (result.order.revision >= current.revision ? result.order : current));
+    } catch (cause) {
+      setError(mentorError(cause));
+    }
+  }
   async function simulate() {
     if (busy.current || !value.canSimulate) return;
     busy.current = true;
@@ -219,7 +227,11 @@ function OrderDetails({
   return (
     <>
       <section className="avulso-card service-order-status" aria-label="Situação do pedido">
-        <h2>{serviceOrderStates[value.status]}</h2>
+        <h2>
+          {value.status === 'awaiting_inputs' && value.events.some((event) => event.kind === 'work_started')
+            ? 'Pagamento confirmado'
+            : serviceOrderStates[value.status]}
+        </h2>
         <p>
           Pagamento: <strong>{servicePaymentStates[value.paymentStatus]}</strong>.
         </p>
@@ -236,8 +248,9 @@ function OrderDetails({
         )}
         {value.status === 'awaiting_inputs' && (
           <p>
-            O pagamento não comprova entrega nem concede acesso a gravações. O envio de insumos ainda depende
-            da etapa específica do serviço.
+            {value.events.some((event) => event.kind === 'work_started')
+              ? 'Acompanhe abaixo a avaliação e suas entregas. O pagamento e o andamento do atendimento são registrados separadamente.'
+              : 'O pagamento não comprova entrega nem concede acesso a gravações. Escolha os materiais e confirme a autorização específica deste serviço.'}
           </p>
         )}
         {value.cancellationReason && <p>{serviceCancellationReasons[value.cancellationReason]}</p>}
@@ -256,8 +269,13 @@ function OrderDetails({
           {notice}
         </p>
       )}
-      <ServiceMaterials order={value} />
-      <HumanReview order={value} orderChanged={reload} />
+      <ServiceMaterials
+        order={value}
+        orderChanged={
+          value.serviceType === 'human_review' ? () => void refreshAfterServiceCommand() : undefined
+        }
+      />
+      <HumanReview order={value} orderChanged={() => void refreshAfterServiceCommand()} />
       <ServiceMoney finance={value.finance} />
       {value.documentState === 'available' && value.document ? (
         <OfferDocument document={value.document} availabilityNote="terms" />
