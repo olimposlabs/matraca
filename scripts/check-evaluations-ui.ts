@@ -47,9 +47,9 @@ try {
   browser = await chromium.launch({ channel: 'chromium', headless: true });
   const context = await browser.newContext({ viewport: { width: 1366, height: 950 }, reducedMotion: 'reduce' });
   await context.addCookies([{ name: 'matraca_session', value: token, url: base, httpOnly: true, sameSite: 'Lax' }]);
-  const page = await context.newPage();
   const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
+  context.on('page', opened => opened.on('pageerror', error => errors.push(error.message)));
+  let page = await context.newPage();
   const objective = 'Apresentar uma proposta com clareza.';
   await page.goto(`${base}/app/recordings`);
   await page.getByLabel('Objetivo', { exact: true }).fill(objective);
@@ -89,6 +89,8 @@ try {
 
   await stopWorker();
   stopWorker = undefined;
+  // Release media connections before stopping the mock server. The context keeps the session cookie.
+  await page.close();
   await app.close();
   const limits = { requests: 5, minutes: 10, calls: 30 };
   await db.query(`INSERT INTO live_evaluation_policies(org_id,enabled,organization_limits,student_limits,revision,include_experience)
@@ -97,6 +99,8 @@ try {
   // No real worker or transport is started. The browser exercises admission and cancellation.
   app = await createApp({ databaseUrl: url.toString(), storageRoot: join(temp, 'objects'), evaluationProvider: 'openai', liveLimits: limits });
   await app.listen({ host: '127.0.0.1', port: 3008 });
+  page = await context.newPage();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${base}/app/recordings`);
   const capabilitiesUrl = '**/api/evaluation-capabilities';
   let availabilityRequests = 0;

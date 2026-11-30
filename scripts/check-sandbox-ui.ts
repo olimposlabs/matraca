@@ -5,7 +5,7 @@ import { mkdir, readFile, readdir, rmdir, unlink, writeFile } from 'node:fs/prom
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { chromium, expect, type Page } from '@playwright/test';
+import { chromium, expect, type BrowserContext, type Page, type Request, type Response } from '@playwright/test';
 import { nextMonth } from '../server/billing-preview.js';
 import type { EvaluationCriterion, EvaluationReport } from '../server/evaluation/provider.js';
 import { sandboxPaths } from './sandbox-paths.js';
@@ -65,6 +65,20 @@ async function data(page: Page, base: string, endpoint: string) {
 }
 
 async function openSnapshotPage(page: Page, url: string, endpoint: string, stage: string) {
+  const destination = new URL(url);
+  const expectedPaths = new Set([destination.pathname, '/api/context', '/api/auth/session', endpoint]);
+  const traffic: { path: string; status: number | 'failed' }[] = [];
+  let observed = 0;
+  function record(resource: string, status: number | 'failed') {
+    const { origin, pathname } = new URL(resource);
+    if (origin !== destination.origin || (!expectedPaths.has(pathname) && !pathname.startsWith('/assets/'))) return;
+    observed++;
+    traffic.push({ path: pathname, status });
+    if (traffic.length > 20) traffic.shift();
+  }
+  const onResponse = (response: Response) => record(response.url(), response.status());
+  const onRequestFailed = (request: Request) => record(request.url(), 'failed');
+
   async function waitForGet(path: string) {
     const resource = new URL(path, url).href;
     const response = await page.waitForResponse(candidate => candidate.url() === resource
@@ -75,13 +89,24 @@ async function openSnapshotPage(page: Page, url: string, endpoint: string, stage
     return response;
   }
 
-  const [, response] = await Promise.all([
-    waitForGet('/api/auth/session'),
-    waitForGet(endpoint),
-    page.url() === url ? page.reload({ waitUntil: 'domcontentloaded' }) : page.goto(url, { waitUntil: 'domcontentloaded' }),
-  ]);
-  await expect(page, stage).toHaveURL(url);
-  return response.json();
+  async function navigate() {
+    const document = await page.goto(url, { waitUntil: 'domcontentloaded' });
+    assert.equal(document?.status(), 200, `${stage}: documento ${destination.pathname}`);
+    assert.ok(document?.headers()['content-type']?.startsWith('text/html'), `${stage}: documento HTML ${destination.pathname}`);
+  }
+
+  page.on('response', onResponse);
+  page.on('requestfailed', onRequestFailed);
+  try {
+    const [, response] = await Promise.all([waitForGet('/api/auth/session'), waitForGet(endpoint), navigate()]);
+    await expect(page, stage).toHaveURL(url);
+    return await response.json().catch(() => { throw new Error(`${stage}: GET ${endpoint} retornou JSON inválido.`); });
+  } catch (error) {
+    throw new Error(`${error instanceof Error ? error.message : stage}\nTráfego observado (${observed}): ${JSON.stringify(traffic)}`, { cause: error });
+  } finally {
+    page.off('response', onResponse);
+    page.off('requestfailed', onRequestFailed);
+  }
 }
 
 async function assess(page: Page, url: string, objective: string) {
@@ -109,9 +134,11 @@ try {
   const seedEvaluationPath = `/api/evaluations/${ids.evaluationId}`;
   await assert.rejects(run(process.execPath, [...command, 'reset', '--name', name, '--confirm', 'outro']), /confirme o nome exato/);
   await assert.rejects(run(process.execPath, [...command, ...reset]), /está em execução/);
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const viewport = { width: 390, height: 844 };
+  let context = await browser.newContext({ viewport });
   const errors: string[] = [];
-  context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+  const observeErrors = (target: BrowserContext) => target.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+  observeErrors(context);
   let directPage = await context.newPage();
   await directPage.goto(direct);
   const skipLink = directPage.getByRole('link', { name: 'Ir para o conteúdo' });
@@ -150,8 +177,11 @@ try {
     assert.equal(invoice.invoice.id, ids.invoiceId);
     const directAccount = await data(directPage, direct, '/api/auth/session');
     const partnerAccount = await data(partnerPage, partner, '/api/auth/session');
+    const officeAccount = await data(officePage, office, '/api/auth/session');
     const wallet = await data(directPage, direct, '/api/wallet');
     assert.notEqual(directAccount.user.id, partnerAccount.user.id);
+    assert.equal(officeAccount.org.kind, 'backoffice');
+    assert.ok(officeAccount.user.roles.includes('operator'));
     const { orgs } = await openSnapshotPage(officePage, `${office}/backoffice/billing`, '/api/backoffice/orgs', stage);
     assert.ok(orgs.some((org: { id: string; kind: string }) => org.id === partnerId && org.kind === 'partner'), stage);
     await expect(officePage.getByRole('heading', { name: 'Uma conta que faz sentido.', exact: true }), stage).toBeVisible();
@@ -164,7 +194,7 @@ try {
     for (const page of [directPage, partnerPage, officePage]) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     }
-    return { directAccount, partnerAccount, wallet, portal, order: orders.order, invoice: invoice.invoice, mediaHash };
+    return { directAccount, partnerAccount, officeAccount, wallet, portal, order: orders.order, invoice: invoice.invoice, mediaHash };
   }
 
   const administration = await browser.newContext();
@@ -179,20 +209,23 @@ try {
   assert.equal(pendingTeacher.teacherProfile.approvalStatus, 'pending');
   assert.deepEqual(pendingTeacher.schoolIds, []);
   const before = await snapshot('Antes de reiniciar o sandbox');
-  const sessionCookieFingerprint = async () => createHash('sha256').update(JSON.stringify(
-    (await context.cookies()).filter(cookie => cookie.name === 'matraca_session')
+  const sessionCookieFingerprint = async (target: BrowserContext) => createHash('sha256').update(JSON.stringify(
+    (await target.cookies()).filter(cookie => cookie.name === 'matraca_session')
       .sort((a, b) => a.domain.localeCompare(b.domain) || a.path.localeCompare(b.path)),
   )).digest('hex');
-  const cookiesBeforeRestart = await sessionCookieFingerprint();
-  // Preserve browser sessions, but discard documents/players attached to the stopped server.
-  await Promise.all([directPage.close(), partnerPage.close(), officePage.close()]);
+  const cookiesBeforeRestart = await sessionCookieFingerprint(context);
+  const storageState = await context.storageState();
+  // Reuse the session in a fresh network context after restarting the service.
+  await context.close();
   await stop();
   assert.equal(await fetch(`${direct}/api/health`).then(() => true, () => false), false);
   await start(false);
+  context = await browser.newContext({ viewport, storageState });
+  observeErrors(context);
+  assert.equal(await sessionCookieFingerprint(context), cookiesBeforeRestart, 'O novo contexto conserva as sessões do navegador');
   directPage = await context.newPage();
   partnerPage = await context.newPage();
   officePage = await context.newPage();
-  assert.equal(await sessionCookieFingerprint(), cookiesBeforeRestart, 'Reabrir abas conserva as sessões do navegador');
   const after = await snapshot('Depois de reiniciar o sandbox');
   assert.deepEqual(after, before);
 
