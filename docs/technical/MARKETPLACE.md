@@ -29,7 +29,7 @@ Resposta:
   },
   "mentorApplication": null,
   "services": {
-    "private_lesson": false,
+    "private_lesson": true,
     "human_review": true,
     "development_mentoring": false
   }
@@ -42,7 +42,7 @@ Resposta:
 
 `MARKETPLACE_SERVICES` é imutável e definido no servidor. Não lê flags de `org.settings`, perfil, query ou corpo de requisição. `assertMarketplaceServiceAvailable(service)` rejeita tipos desconhecidos e qualquer serviço desligado com `403`. Comandos futuros devem usar esse guard além de sessão, papel, contrato e consentimento.
 
-A AV11 habilita avaliação humana. Os gates de aula e mentoria com plano pertencem a AV12 e AV13. Cada habilitação atualiza o contrato, os testes e o registro de execução. A aprovação comercial de uma oferta respeita a disponibilidade do serviço no servidor.
+A AV11 habilita avaliação humana e a AV12 habilita aula particular. O gate de mentoria com plano pertence à AV13. Cada habilitação atualiza o contrato, os testes e o registro de execução. A aprovação comercial de uma oferta respeita a disponibilidade do serviço no servidor.
 
 ## AV06 — perfil profissional e aprovação
 
@@ -164,6 +164,24 @@ O cancelamento anterior ao início e o cancelamento voluntário pelo mentor mant
 | `POST /clarification`, `POST /accept` | Solicitação de ajuste ou aceite pelo cliente do pedido |
 
 Os comandos exigem revisão esperada e chave idempotente. A outbox local registra entrega, esclarecimento e aceite. O transporte externo de notificações e o tratamento financeiro de casos parciais ficam para as fases de operação.
+
+## AV12 — agenda e aula particular
+
+Cada mentor tem uma agenda com fuso IANA, faixas semanais, exceções por data, antecedência mínima e intervalos antes e depois do encontro. A exceção substitui as faixas da data e pode fechar o dia. O checkout lista horários de acordo com a duração congelada na oferta ou proposta, a agenda atual, os intervalos e a ocupação de todos os encontros daquele mentor. Horas locais inexistentes ficam fora da lista. Horas repetidas usam instantes UTC distintos, com o deslocamento de fuso disponível na seleção.
+
+A confirmação do pedido reserva o horário por até 15 minutos, limitado pelo início do encontro e pelo prazo da seleção da proposta. O servidor revalida sob a trava da agenda. A aprovação do pagamento confirma a reserva e inicializa a aula na mesma transação. Aprovação tardia registra captura e estorno simulados, sem recuperar o horário. A remarcação cria uma nova reserva temporária para a contraparte aceitar. A confirmação troca o horário, retira o destino anterior e agenda os lembretes da nova reserva. A recusa ou expiração mantém o horário anterior.
+
+| Família HTTP | Operação |
+| --- | --- |
+| `GET/PUT /api/marketplace/me/calendar` | Disponibilidade própria do mentor com revisão esperada |
+| `POST /api/marketplace/me/orders/slots` | Horários disponíveis para a origem exata do checkout |
+| `POST /api/marketplace/me/orders/preview` e criação | Prévia por horário e reserva atômica no pedido |
+| `/api/marketplace/orders/:id/booking` | Reserva, horários de remarcação, convite, aceite e recusa |
+| `/api/marketplace/orders/:id/lesson` | Destino, declarações de presença, resumo do mentor e aceite do cliente |
+
+A aula online aceita link HTTPS informado pelo mentor. A presencial usa endereço informado pelo mentor. A tela revalida o destino privado ao voltar à aba e durante a consulta da aula. O lembrete é registrado localmente com referência ao encontro. Depois do horário, cada parte pode registrar o que observou. Duas confirmações de realização liberam o resumo e a próxima prática. Um relato de ausência abre encaminhamento e relatos divergentes ficam registrados para a operação. O aceite do resumo encerra novas autorizações de material para aquela aula. As que já foram concedidas mantêm suas condições e continuam revogáveis.
+
+O cliente pode cancelar com estorno integral simulado até o limite de 24 horas antes do início, inclusive. A versão `marketplace-payment-private-lesson-v1` vincula a regra ao snapshot financeiro aceito. Depois desse limite, a operação recebe o motivo e o horário de abertura do caso com os movimentos preservados. O cancelamento voluntário do mentor pode reverter integralmente um encontro ainda sem realização. O comando exige o modo de cancelamento consultado e a reserva quando ela está visível. A interface reconfirma quando esses dados mudam. As decisões operacionais e a liquidação permanecem no escopo da AV15.
 
 ## Invariantes aprovadas para as fases seguintes
 

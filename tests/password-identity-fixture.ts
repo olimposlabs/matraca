@@ -50,6 +50,7 @@ export function passwordResetToken(mail: PasswordMail) {
 export async function createPasswordFixture(options: {
   passwordProvider?: PasswordProvider; host?: string;
   marketplaceCheckoutFixture?: AppOptions['marketplaceCheckoutFixture'];
+  marketplaceClockFixture?: AppOptions['marketplaceClockFixture'];
 } = {}) {
   const schema = `password_test_${randomUUID().replaceAll('-', '')}`;
   const base = testDatabaseUrl(), control = createDatabase(base), url = new URL(base);
@@ -82,7 +83,8 @@ export async function createPasswordFixture(options: {
     }
     const org = await tenant('matraca', options.host);
     app = await createApp({ databaseUrl: url.href, storageRoot: join(root, 'objects'),
-      passwordProvider: options.passwordProvider, marketplaceCheckoutFixture: options.marketplaceCheckoutFixture });
+      passwordProvider: options.passwordProvider, marketplaceCheckoutFixture: options.marketplaceCheckoutFixture,
+      marketplaceClockFixture: options.marketplaceClockFixture });
 
     async function seedUser(input: {
       org?: PasswordTenant; email?: string; name?: string; roles?: string[];

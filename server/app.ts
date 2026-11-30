@@ -9,6 +9,10 @@ import { registerIdentity } from './auth.js';
 import { registerPasswordIdentity } from './password-identity-routes.js';
 import type { PasswordProvider } from './passwords.js';
 import { marketplaceCheckoutServices, registerMarketplaceAccess } from './marketplace-access.js';
+import { createMarketplaceCalendarClock, type MarketplaceClockFixture } from './marketplace-calendar-clock.js';
+import { registerMarketplaceCalendar } from './marketplace-calendar-routes.js';
+import { registerMarketplacePrivateLessonRoutes } from './marketplace-private-lesson-routes.js';
+import { mayRescheduleMarketplacePrivateLessonTx, syncMarketplacePrivateLessonBookingTx } from './marketplace-private-lessons.js';
 import type { MarketplaceCheckoutFixture } from './marketplace-order-contract.js';
 import { registerMentorAssets } from './mentor-assets.js';
 import { registerMentorProfiles } from './mentor-profile-routes.js';
@@ -60,6 +64,7 @@ export interface AppOptions {
   allowEarlySandboxClose?: SandboxCloseGuard;
   /** Explicit service availability and payment simulation for isolated checkout tests. */
   marketplaceCheckoutFixture?: MarketplaceCheckoutFixture;
+  marketplaceClockFixture?: MarketplaceClockFixture;
 }
 
 export async function createApp(options: AppOptions = {}) {
@@ -107,6 +112,7 @@ export async function createApp(options: AppOptions = {}) {
   await registerIdentity(app);
   await registerPasswordIdentity(app, options.passwordProvider);
   const checkoutServices = marketplaceCheckoutServices(options.marketplaceCheckoutFixture);
+  const calendarClock = createMarketplaceCalendarClock(options.marketplaceClockFixture);
   await registerMarketplaceAccess(app, checkoutServices);
   await registerOrganizations(app);
   await registerMentorAssets(app);
@@ -117,7 +123,13 @@ export async function createApp(options: AppOptions = {}) {
   await registerMarketplaceProposals(app);
   await registerMarketplaceConversations(app);
   await registerMarketplaceReports(app);
-  await registerMarketplaceOrders(app, checkoutServices, options.marketplaceCheckoutFixture);
+  await registerMarketplaceOrders(app, checkoutServices, calendarClock, options.marketplaceCheckoutFixture);
+  await registerMarketplaceCalendar(app, {
+    services: checkoutServices, clock: calendarClock, canRematch: mayRescheduleMarketplacePrivateLessonTx,
+    onConfirmedRematch: async (client, order, booking) =>
+      syncMarketplacePrivateLessonBookingTx(client, order, booking, await calendarClock(client)),
+  });
+  await registerMarketplacePrivateLessonRoutes(app, calendarClock);
   await registerMarketplaceMaterialCommands(app, checkoutServices);
   await registerMarketplaceMaterialReads(app, checkoutServices);
   await registerMarketplaceHumanReviewRoutes(app, checkoutServices);

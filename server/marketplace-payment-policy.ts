@@ -1,17 +1,24 @@
+import type { MarketplaceService } from './marketplace-access.js';
 import type { MoneySnapshot, MarketplaceCheckoutFixture, MarketplacePaymentInput, MarketplacePaymentOutcome } from './marketplace-order-contract.js';
 
 export const MARKETPLACE_PAYMENT_POLICY_VERSION = 'marketplace-payment-demo-v1' as const;
+const privateLessonPolicyVersion = 'marketplace-payment-private-lesson-v1';
 export const MARKETPLACE_COMMISSION_BPS = 1000;
 const maximumGrossCents = 100_000_000;
 
+export function marketplacePrivateLessonRefundHours(policyVersion: string): number | null {
+  return policyVersion === privateLessonPolicyVersion ? 24 : null;
+}
+
 /** Integer half-up: no floating-point percentage is ever persisted in the ledger. */
-export function marketplaceMoneySnapshot(grossCents: number): MoneySnapshot {
+export function marketplaceMoneySnapshot(grossCents: number, service?: MarketplaceService): MoneySnapshot {
   if (!Number.isSafeInteger(grossCents) || grossCents < 1 || grossCents > maximumGrossCents) {
     throw new Error('O valor do serviço deve ser informado em centavos válidos.');
   }
   const commissionCents = Number((BigInt(grossCents) * BigInt(MARKETPLACE_COMMISSION_BPS) + 5000n) / 10000n);
+  const policyVersion = service === 'private_lesson' ? privateLessonPolicyVersion : MARKETPLACE_PAYMENT_POLICY_VERSION;
   return { currency: 'BRL', grossCents, commissionBps: MARKETPLACE_COMMISSION_BPS,
-    commissionCents, mentorCents: grossCents - commissionCents, policyVersion: MARKETPLACE_PAYMENT_POLICY_VERSION };
+    commissionCents, mentorCents: grossCents - commissionCents, policyVersion };
 }
 
 /** Validate the frozen snapshot without substituting the current pricing policy. */

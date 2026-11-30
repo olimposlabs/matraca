@@ -9,10 +9,11 @@ import type { OwnRequest } from '../server/marketplace-requests.js';
 import type { MarketplaceProposal,ProposalPreview } from '../server/marketplace-proposals.js';
 import type { CheckoutSource,CheckoutPreview,CheckoutConfirm,MarketplaceOrder,MarketplaceCheckoutFixture } from '../server/marketplace-order-contract.js';
 import type { MarketplaceService } from '../server/marketplace-access.js';
+import type { MarketplaceClockFixture } from '../server/marketplace-calendar-clock.js';
 
 export const ownOrders='/api/marketplace/me/orders',orders='/api/marketplace/orders';
-export async function createMarketplaceOrderFixture(fixture:MarketplaceCheckoutFixture|false={services:allServices}) {
- const f=await createMentorProfileFixture(fixture?{marketplaceCheckoutFixture:fixture}:{});
+export async function createMarketplaceOrderFixture(fixture:MarketplaceCheckoutFixture|false={services:allServices}, marketplaceClockFixture?:MarketplaceClockFixture) {
+ const f=await createMentorProfileFixture({...(fixture?{marketplaceCheckoutFixture:fixture}:{}),marketplaceClockFixture});
  async function setup() {
    const org=await f.tenant(),operator=await f.actor('backoffice',['operator']);
    async function person(roles:string[]) {
@@ -31,13 +32,14 @@ export async function createMarketplaceOrderFixture(fixture:MarketplaceCheckoutF
    const response=await f.call(mentor,`/api/marketplace/me/offers/${draft.id}/publish`,'POST',{expectedRevision:draft.revision,policyVersion:preview.policyVersion});
    expect(response.statusCode,response.body).toBe(200);return response.json<{offer:OwnOffer}>().offer;
  }
- async function selection(customer:JourneyActor,mentor:JourneyActor) {
-   const draft={...newRequestDraft('human_review'),title:'Pedido sintético de avaliação',objective:'Quero uma avaliação humana da clareza da minha fala.',language:'Português',privateNotes:'SEGREDO_PRIVADO_DO_CLIENTE'};
+ async function selection(customer:JourneyActor,mentor:JourneyActor,service:MarketplaceService='human_review') {
+   const draft={...newRequestDraft(service),title:'Pedido sintético de atendimento',objective:'Quero melhorar a clareza da minha fala.',language:'Português',
+     availability:service==='human_review'?[]:[{weekday:1,period:'morning' as const}],privateNotes:'SEGREDO_PRIVADO_DO_CLIENTE'};
    let response=await f.call(customer,'/api/marketplace/me/requests','POST',{clientKey:randomUUID(),draft});
    expect(response.statusCode,response.body).toBe(201);let request=response.json<OwnRequest>();
    response=await f.call(customer,`/api/marketplace/me/requests/${request.id}/publish`,'POST',{expectedRevision:request.revision,previewConfirmed:true});
    expect(response.statusCode,response.body).toBe(200);request=response.json<OwnRequest>();
-   const proposalInput={expectedRequestVersion:request.published!.version,draft:completeOffer(),validForHours:12};
+   const proposalInput={expectedRequestVersion:request.published!.version,draft:completeOffer(service),validForHours:12};
    const pre=(await f.call(mentor,`/api/marketplace/requests/${request.id}/proposals/preview`,'POST',proposalInput)).json<ProposalPreview>();
    response=await f.call(mentor,`/api/marketplace/requests/${request.id}/proposals`,'POST',{...proposalInput,clientKey:randomUUID(),policyVersion:pre.policyVersion});
    expect(response.statusCode,response.body).toBe(201);const proposal=response.json<{proposal:MarketplaceProposal}>().proposal;
@@ -48,12 +50,12 @@ export async function createMarketplaceOrderFixture(fixture:MarketplaceCheckoutF
    const source:CheckoutSource={kind:'selection',requestId:request.id,selectionId:held.selection.id,proposalId:proposal.id,proposalVersion:proposal.version,requestRevision:held.requestRevision};
    return {source,request,proposal,held};
  }
- async function preview(customer:JourneyActor,source:CheckoutSource) {
-   const response=await f.call(customer,`${ownOrders}/preview`,'POST',{source});
+ async function preview(customer:JourneyActor,source:CheckoutSource,startsAt?:string) {
+   const response=await f.call(customer,`${ownOrders}/preview`,'POST',{source,startsAt});
    expect(response.statusCode,response.body).toBe(200);return response.json<CheckoutPreview>();
  }
- async function create(customer:JourneyActor,source:CheckoutSource) {
-   const pre=await preview(customer,source),payload:CheckoutConfirm={source,previewFingerprint:pre.previewFingerprint,clientKey:randomUUID(),termsConfirmed:true};
+ async function create(customer:JourneyActor,source:CheckoutSource,startsAt?:string) {
+   const pre=await preview(customer,source,startsAt),payload:CheckoutConfirm={source,startsAt,previewFingerprint:pre.previewFingerprint,clientKey:randomUUID(),termsConfirmed:true};
    const response=await f.call(customer,ownOrders,'POST',payload);expect(response.statusCode,response.body).toBe(201);
    return {order:response.json<{order:MarketplaceOrder}>().order,payload,preview:pre};
  }

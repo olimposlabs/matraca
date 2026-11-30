@@ -27,7 +27,7 @@ describe('AV07 ofertas próprias, versões e publicação',()=>{
     expect(published.published?.document).toMatchObject({serviceType:service,currency:'BRL',priceCents:10000,policyVersion:'marketplace-demo-v1'});
     expect(published.published?.document.terms.length).toBeGreaterThan(0);
     const capabilities=(await f.call(user,'/api/marketplace/capabilities')).json();
-    expect(capabilities.services).toEqual({ private_lesson: false, human_review: true, development_mentoring: false });
+    expect(capabilities.services).toEqual({ private_lesson: true, human_review: true, development_mentoring: false });
     expect(capabilities.capabilities).toMatchObject({publishOffers:true,submitProposals:true,contractServices:false,accessClientMaterials:false});
     expect((await f.db.query('SELECT 1 FROM wallets WHERE user_id=$1',[user.userId])).rowCount).toBe(0);
     expect((await f.db.query('SELECT 1 FROM evaluation_requests WHERE student_id=$1',[user.userId])).rowCount).toBe(0);

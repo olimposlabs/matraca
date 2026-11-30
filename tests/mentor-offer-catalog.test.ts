@@ -66,7 +66,7 @@ describe('AV07: catálogo, filtros e fronteiras do marketplace', () => {
     return response.json<{ offer: OfferHead }>().offer;
   }
 
-  it('apresenta versões publicadas em BRL e habilita somente avaliação humana', async () => {
+  it('apresenta versões publicadas em BRL e habilita avaliação humana e aula particular', async () => {
     const { mentor } = await approvedMentor();
     const lessons = await publish(mentor, await create(mentor, complete('private_lesson', 'Treino de conversa', 18000)));
     const review = await publish(mentor, await create(mentor, complete('human_review', 'Análise humana', 9500)));
@@ -76,7 +76,7 @@ describe('AV07: catálogo, filtros e fronteiras do marketplace', () => {
     expect(page).toMatchObject({ page: 1, pageSize: 20, hasMore: false });
     expect(page.offers.map(offer => offer.id)).toEqual([review.id, lessons.id, program.id]);
     for (const offer of page.offers) {
-      expect(offer.canContract).toBe(offer.document.serviceType === 'human_review');
+      expect(offer.canContract).toBe(offer.document.serviceType !== 'development_mentoring');
       expect(offer.document.currency).toBe('BRL');
       expect(offer.version).toBe(1);
       expect(offer.mentor).toEqual({ mentorId: mentor.userId, displayName: professional.displayName, avatarUrl: null });
@@ -91,7 +91,7 @@ describe('AV07: catálogo, filtros e fronteiras do marketplace', () => {
       mentor: true, mentorApproved: true, publishOffers: true, submitProposals: true,
       contractServices: false, accessClientMaterials: false,
     });
-    expect(capability.services).toEqual({ private_lesson: false, human_review: true, development_mentoring: false });
+    expect(capability.services).toEqual({ private_lesson: true, human_review: true, development_mentoring: false });
     expect((await f.db.query('SELECT 1 FROM wallets WHERE user_id=$1', [mentor.userId])).rowCount).toBe(0);
   });
 

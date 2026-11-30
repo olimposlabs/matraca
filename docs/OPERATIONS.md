@@ -71,6 +71,8 @@ Autorizada em 24/11/2026: `npm run dev:openai`, ou `EVALUATION_PROVIDER=openai` 
 | Pedidos de ajuda, versões, propostas, mensagens e decisões | Até 365 dias da criação do pedido | Encerrar a visibilidade na data limite e excluir o agregado na retenção. Republicar preserva o horizonte do pedido |
 | Documento e origem de pedido de serviço | Até 365 dias da criação do pedido, limitado pelo horizonte da demanda de origem | Apagar condições copiadas, desvincular as versões e preservar comprovantes. Encerrar ou estornar pedidos ainda sem trabalho. Em avaliação humana iniciada, preservar a captura e encaminhar trabalho incompleto à operação |
 | Avaliação humana avulsa, entregas e notificações | Mesmo horizonte do pedido | Apagar contexto, rascunho, versões, esclarecimento, comandos e outbox. Preservar o início do trabalho e o encaminhamento operacional no comprovante mínimo |
+| Reserva, aula particular e lembretes | Mesmo horizonte do pedido | Remover reservas, destino, presença, resumo, comandos e outbox. Aula realizada e casos próximos ou contestados preservam a captura e a referência operacional mínima |
+| Agenda recorrente e exceções do mentor | Enquanto disponíveis no perfil | Apagar na remoção da conta do mentor ou do tenant |
 | Trilha de leituras sensíveis, inclusive arquivos profissionais e contexto de denúncias | 90 dias | Excluir registros fora da janela |
 | Cópias operacionais novas | Até 30 dias | Inventariar no ambiente, proteger e expirar por tarefa de backup do operador |
 

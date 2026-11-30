@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type { MarketplaceService } from './marketplace-access.js';
+import { marketplaceBookingStartsAtSchema, marketplaceSlotSearchSchema, type MarketplaceBooking, type MarketplaceSlot } from './marketplace-calendar-contract.js';
+import type { PrivateLessonCase } from './marketplace-private-lesson-contract.js';
 import type { PublishedOfferDocument } from './mentor-offer-schema.js';
 
 const version = z.number().int().min(1).max(2_147_483_647);
@@ -10,7 +12,8 @@ export const checkoutSourceSchema = z.discriminatedUnion('kind', [
     proposalVersion: version, requestRevision: version,
   }).strict(),
 ]);
-export const checkoutPreviewSchema = z.object({ source: checkoutSourceSchema }).strict();
+export const checkoutPreviewSchema = z.object({ source: checkoutSourceSchema, startsAt: marketplaceBookingStartsAtSchema.optional() }).strict();
+export const checkoutSlotSearchSchema = marketplaceSlotSearchSchema.extend({ source: checkoutSourceSchema });
 export const checkoutConfirmSchema = checkoutPreviewSchema.extend({
   previewFingerprint: z.string().regex(/^[0-9a-f]{64}$/u),
   clientKey: z.uuid(),
@@ -23,10 +26,18 @@ export const marketplaceOrderListSchema = z.object({
   side: z.enum(['client', 'mentor']).optional(),
 }).strict();
 export const simulateMarketplacePaymentSchema = z.object({ eventId: z.uuid() }).strict();
-export const cancelMarketplaceOrderSchema = z.object({ clientKey: z.uuid(), expectedRevision: version }).strict();
+const cancellationMode = z.enum(['void', 'full_refund', 'operational']);
+export const cancelMarketplaceOrderSchema = z.object({
+  clientKey: z.uuid(), expectedRevision: version, expectedBookingId: z.uuid().optional(),
+  expectedCancellationMode: cancellationMode.optional(),
+}).strict();
 
 export type CheckoutSource = z.infer<typeof checkoutSourceSchema>;
+export type CheckoutPreviewInput = z.infer<typeof checkoutPreviewSchema>;
+export type CheckoutSlotSearch = z.infer<typeof checkoutSlotSearchSchema>;
 export type CheckoutConfirm = z.infer<typeof checkoutConfirmSchema>;
+export type CancelMarketplaceOrder = z.infer<typeof cancelMarketplaceOrderSchema>;
+export type MarketplaceCancellationMode = z.infer<typeof cancellationMode>;
 export type MarketplaceOrderList = z.infer<typeof marketplaceOrderListSchema>;
 export type MarketplaceOrderViewer = 'client' | 'mentor' | 'operator';
 export type OrderStatus = 'awaiting_payment' | 'awaiting_inputs' | 'cancelled';
@@ -35,7 +46,7 @@ export type MarketplacePaymentOutcome = 'pending' | 'approved' | 'declined' | 'c
 export type OrderCancellationReason =
   | 'client_cancelled' | 'mentor_cancelled' | 'operator_cancelled' | 'payment_declined'
   | 'payment_cancelled' | 'checkout_expired' | 'selection_unavailable' | 'mentor_ineligible'
-  | 'pair_blocked' | 'service_unavailable' | 'privacy_removed' | 'material_unavailable';
+  | 'pair_blocked' | 'service_unavailable' | 'privacy_removed' | 'material_unavailable' | 'booking_unavailable';
 
 export interface MoneySnapshot {
   currency: 'BRL';
@@ -53,6 +64,7 @@ export interface CheckoutPreview {
   document: PublishedOfferDocument;
   finance: MoneySnapshot;
   checkoutExpiresAt: string | null;
+  bookingSlot: MarketplaceSlot | null;
   serverNow: string;
   simulated: true;
 }
@@ -81,6 +93,9 @@ export interface MarketplaceOrder {
   finance: MoneySnapshot;
   cancellationReason: OrderCancellationReason | null;
   cancellationPending: boolean;
+  cancellationMode: MarketplaceCancellationMode | null;
+  booking: MarketplaceBooking | null;
+  lessonCase: PrivateLessonCase | null;
   checkoutExpiresAt: string;
   serverNow: string;
   createdAt: string;
@@ -110,6 +125,8 @@ export interface MarketplaceCheckoutFixture {
   services: readonly MarketplaceService[];
   /** Exercise the standard recording prerequisite even if the fixture enables checkout. */
   requireHumanReviewMedia?: true;
+  /** Exercise the standard slot prerequisite even if the fixture enables checkout. */
+  requirePrivateLessonBooking?: true;
   paymentOutcome?: (input: Readonly<MarketplacePaymentInput>) => MarketplacePaymentOutcome | Promise<MarketplacePaymentOutcome>;
 }
 

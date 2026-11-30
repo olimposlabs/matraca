@@ -11,6 +11,11 @@ import { requireRuntimeDatabase } from '../server/db-runtime.js';
 import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import { marketplaceMoneySnapshot } from '../server/marketplace-payment-policy.js';
 import { settleMarketplacePayment } from '../server/marketplace-payments.js';
+import { saveMarketplaceCalendarTx } from '../server/marketplace-calendars.js';
+import { confirmMarketplaceBookingHoldTx, insertMarketplaceBookingHoldTx, readAdmissibleMarketplaceBookingHoldTx } from '../server/marketplace-bookings.js';
+import { applyMarketplacePaymentEffect } from '../server/marketplace-order-transitions.js';
+import type { MarketplaceOrderRow } from '../server/marketplace-order-scope.js';
+import { initializeMarketplacePrivateLessonTx, openMarketplacePrivateLessonCaseTx } from '../server/marketplace-private-lessons.js';
 import { startPostgresCluster } from './db-start.js';
 import { localDatabaseConnection, localDatabaseNames } from '../server/local-database-config.js';
 import { provisionLocalDatabase } from './provision-local-db.js';
@@ -87,6 +92,15 @@ async function checkRuntimeTables(db: Database) {
     await client.query('SAVEPOINT immutable_offer_version_probe');
     await assert.rejects(() => client.query('UPDATE mentor_offer_versions SET price_cents=100 WHERE offer_id=$1', [offerId]), { code: '23514' });
     await client.query('ROLLBACK TO SAVEPOINT immutable_offer_version_probe');
+    const lessonOfferId = randomUUID();
+    await client.query(`INSERT INTO mentor_offers(id,org_id,mentor_id,service_type,draft,client_key,fingerprint)
+      VALUES($1,$2,$3,'private_lesson','{"serviceType":"private_lesson"}',$4,$5)`,
+    [lessonOfferId, orgId, userId, randomUUID(), offerFingerprint]);
+    await client.query(`INSERT INTO mentor_offer_versions(org_id,offer_id,mentor_id,version,source_draft_revision,profile_published_revision,
+      title,description,currency,price_cents,language,format,capacity,data)
+      VALUES($1,$2,$3,1,1,1,'Aula de ensaio','Descrição sintética da aula particular.','BRL',8000,'Português','online',1,'{}')`,
+    [orgId, lessonOfferId, userId]);
+    await client.query("UPDATE mentor_offers SET revision=revision+1,status='published',published_version=1 WHERE id=$1", [lessonOfferId]);
 
     await client.query("UPDATE mentor_applications SET status='suspended' WHERE user_id=$1", [userId]);
     assert.equal((await client.query('SELECT status FROM mentor_applications WHERE user_id=$1', [userId])).rows[0].status, 'suspended');
@@ -232,6 +246,53 @@ async function checkRuntimeTables(db: Database) {
     await client.query('SAVEPOINT order_ledger_probe');
     await assert.rejects(() => client.query('DELETE FROM marketplace_money_entries WHERE order_id=$1', [orderId]), { code: '23514' });
     await client.query('ROLLBACK TO SAVEPOINT order_ledger_probe');
+    const calendar = await saveMarketplaceCalendarTx(client, orgId, userId, {
+      expectedRevision: 0, timeZone: 'UTC', weekly: [{ weekday: 1, startMinute: 0, endMinute: 1440 }],
+      exceptions: [], minNoticeMinutes: 0, bufferBeforeMinutes: 5, bufferAfterMinutes: 5,
+    });
+    assert.equal(calendar.revision, 1);
+    const lessonMoney = marketplaceMoneySnapshot(8000, 'private_lesson');
+    const lessonOrder = (await client.query<MarketplaceOrderRow>(`INSERT INTO marketplace_orders
+      (org_id,client_id,mentor_id,service_type,source_kind,offer_id,offer_version,currency,
+       gross_cents,commission_bps,commission_cents,mentor_cents,policy_version,client_key,fingerprint,
+       checkout_expires_at,content_expires_at)
+      VALUES($1,$2,$3,'private_lesson','offer',$4,1,'BRL',$5,$6,$7,$8,$9,$10,$11,
+        clock_timestamp()+interval '15 minutes',clock_timestamp()+interval '365 days') RETURNING *`,
+    [orgId, clientId, userId, lessonOfferId, lessonMoney.grossCents, lessonMoney.commissionBps,
+      lessonMoney.commissionCents, lessonMoney.mentorCents, lessonMoney.policyVersion, randomUUID(), offerFingerprint])).rows[0];
+    await client.query('INSERT INTO marketplace_payments(org_id,order_id) VALUES($1,$2)', [orgId, lessonOrder.id]);
+    await client.query(`INSERT INTO marketplace_order_documents(org_id,order_id,document)
+      VALUES($1,$2,'{"serviceType":"private_lesson","priceCents":8000}')`, [orgId, lessonOrder.id]);
+    const nextMonday = new Date(lessonOrder.created_at);
+    nextMonday.setUTCDate(nextMonday.getUTCDate() + ((8 - nextMonday.getUTCDay()) % 7 || 7));
+    nextMonday.setUTCHours(12, 0, 0, 0);
+    const endsAt = new Date(nextMonday.getTime() + 30 * 60_000);
+    const held = await insertMarketplaceBookingHoldTx(client, lessonOrder, {
+      slot: { startsAt: nextMonday.toISOString(), endsAt: endsAt.toISOString(), timeZone: calendar.timeZone },
+      calendarRevision: calendar.revision, busyStartsAt: new Date(nextMonday.getTime() - 5 * 60_000),
+      busyEndsAt: new Date(endsAt.getTime() + 5 * 60_000),
+    }, lessonOrder.created_at);
+    assert.equal(held.status, 'held');
+    const approvedAt = (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
+    const currentHold = await readAdmissibleMarketplaceBookingHoldTx(client, orgId, lessonOrder.id, approvedAt);
+    assert.ok(currentHold);
+    const lessonCapture = await settleMarketplacePayment(client, {
+      ...receipt, orderId: lessonOrder.id, eventId: randomUUID(), action: 'simulate',
+      outcome: 'approved', orderStatus: 'awaiting_payment',
+    }, async () => true);
+    const confirmed = await confirmMarketplaceBookingHoldTx(client, currentHold, approvedAt);
+    await applyMarketplacePaymentEffect(client, lessonOrder, lessonCapture.effect, receipt.actor, null);
+    await initializeMarketplacePrivateLessonTx(client, lessonOrder, confirmed, approvedAt);
+    assert.equal((await client.query('SELECT count(*)::int AS total FROM marketplace_private_lesson_outbox WHERE order_id=$1 AND booking_id=$2',
+      [lessonOrder.id, confirmed.id])).rows[0].total, 2);
+    await client.query('SAVEPOINT booking_immutable_probe');
+    await assert.rejects(() => client.query("UPDATE marketplace_bookings SET starts_at=starts_at+interval '1 minute' WHERE id=$1",
+      [confirmed.id]), { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT booking_immutable_probe');
+    await openMarketplacePrivateLessonCaseTx(client, lessonOrder, { reason: 'late_cancellation', actor: 'client' });
+    assert.deepEqual((await client.query(`SELECT p.status,c.reason FROM marketplace_payments p
+      JOIN marketplace_private_lesson_cases c USING(org_id,order_id) WHERE order_id=$1`, [lessonOrder.id])).rows[0],
+    { status: 'approved', reason: 'late_cancellation' });
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });

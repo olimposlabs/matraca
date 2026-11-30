@@ -22,8 +22,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; fechamento PR #67, merge `c3afa4a`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
 | AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; fechamento PR #71, merge `3111403`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
 | AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; fechamento PR #73, merge `37349cb`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
-| AV11 | Concluída tecnicamente | PR #75, merge `5d61652`; CI/revisões e smoke de 90 regressões mais Chromium |
-| AV12–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV11 | Concluída tecnicamente | PR #75, merge `5d61652`; fechamento PR #76, merge `9d3c56d`; CI/revisões e smoke de 90 regressões mais Chromium |
+| AV12 | Em implementação | Base `9d3c56d`, agenda e aula particular |
+| AV13–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -274,6 +275,16 @@ A [PR #75](https://github.com/olimposlabs/matraca/pull/75) integrou o head `a7b9
 No merge passaram 90 regressões em doze arquivos e 24 verificações Chromium com dados sintéticos e zero erros de página. O smoke cobriu contratação normal, áudio e vídeo autorizados, escopos, consentimento, autoria, esclarecimento e cancelamento, retenção e conciliação de pagamento. O merge acionou [CI](https://github.com/olimposlabs/matraca/actions/runs/46525150954) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46525150908) na main. Deploy não aplicável. Homologação manual posterior.
 
 Na AV14, atualizar a ação de esclarecimento imediatamente após o cliente revogar a gravação de uma entrega. A avaliação pode manter o botão até ser atualizada. O servidor revalida o acesso no comando e impede o esclarecimento sem concessão vigente. A versão entregue segue disponível para consulta e aceite.
+
+O [fechamento PR #76](https://github.com/olimposlabs/matraca/pull/76) integrou em `9d3c56d1129318422cd0f88e2aa70397efd4bcf1`. O head `e7bc30aa5d1c134394162dabe7c5b25e4c6388c7` passou em [validate](https://github.com/olimposlabs/matraca/actions/runs/46525440950), revisão independente e [Codex](https://github.com/olimposlabs/matraca/pull/76#issuecomment-7293646214). A árvore integrada coincide com o head validado. Passaram na main o [CI funcional](https://github.com/olimposlabs/matraca/actions/runs/46525150954), o [Business E2E funcional](https://github.com/olimposlabs/matraca/actions/runs/46525150908) e o [CI de fechamento](https://github.com/olimposlabs/matraca/actions/runs/46526497562).
+
+#### AV12 — baseline e fronteiras
+
+Branch `codex/av12-private-lesson`, base `9d3c56d1129318422cd0f88e2aa70397efd4bcf1`. Escopo AM18–AM20, AM24, AM26 e AM31 para agenda e aula particular. Disponibilidade recorrente e exceções usam o fuso IANA do mentor. O checkout por oferta e proposta reserva capacidade temporariamente, confirma o horário com pagamento válido e compensa aprovações tardias. O mesmo inventário de horário será reutilizado em encontros da AV13.
+
+A remarcação precisa de aceite da contraparte e conserva o horário anterior até confirmar o novo. O horário passado não comprova realização. O fluxo de aula deve manter destino privado, lembretes locais, declarações de presença, ausência contestável, resumo com autoria e aceite explícito. Preservar a regra de estorno integral da janela de 24 horas e direcionar exceções para a operação. Homologação manual e provedores reais seguem posteriores.
+
+Validar disputa por horário, troca de proposta, replay, expiração, fuso e horário repetido ou inexistente, remarcação, acesso privado, presença e cancelamento nos dois caminhos. A reversão suspende novas reservas de aula e mantém consultas, cancelamentos seguros e agenda já confirmada. Avaliação humana, jornadas escolares e comprovantes existentes permanecem no escopo de regressão.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

@@ -196,7 +196,7 @@ try {
     await expect(page).toHaveURL(`${base}/mentor/offers/${created.id}`);
     await expect(page.getByText('Visível no catálogo', { exact: true })).toBeVisible();
     const published = await publicOffer(created.id);
-    assert.equal(published.canContract, type === 'human_review');
+    assert.equal(published.canContract, type !== 'development_mentoring');
     assert.equal(
       published.document.priceCents,
       type === 'private_lesson' ? 20000 : type === 'human_review' ? 14990 : 90000,
@@ -247,7 +247,7 @@ try {
   await expect(
     visitor.getByRole('heading', { level: 1, name: 'Aula para apresentação', exact: true }),
   ).toBeVisible();
-  await expect(visitor.getByText('Contratação ainda indisponível.', { exact: true })).toBeVisible();
+  await expect(visitor.getByRole('link', { name: 'Entrar como cliente para continuar', exact: true })).toBeVisible();
   await expect(visitor.getByRole('button', { name: /Contratar|Comprar|Pagar/ })).toHaveCount(0);
 
   const lesson = ids.private_lesson;
@@ -333,7 +333,7 @@ try {
   assert.equal(capabilities.capabilities.contractServices, false);
   assert.equal(capabilities.capabilities.submitProposals, true);
   assert.equal(capabilities.capabilities.accessClientMaterials, false);
-  assert.deepEqual(capabilities.services, { private_lesson: false, human_review: true, development_mentoring: false });
+  assert.deepEqual(capabilities.services, { private_lesson: true, human_review: true, development_mentoring: false });
   assert.equal(
     (await db.query('SELECT count(*)::int AS total FROM wallet_entries WHERE user_id=$1', [mentor.userId]))
       .rows[0].total,

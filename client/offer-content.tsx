@@ -48,13 +48,13 @@ export function OfferRealm({ children }: { children: ReactNode }) {
     </section>
   );
 }
-export function OfferAvailabilityNote({ closed = true }: { closed?: boolean }) {
+export function OfferAvailabilityNote({ closed = false }: { closed?: boolean }) {
   return (
     <div className="offer-availability-note">
       {closed && <strong>Contratação ainda indisponível.</strong>}
       <p>
-        O preço em reais é do serviço humano. Créditos de avaliação por IA são separados. Disponibilidade e
-        capacidade são declarações do mentor, sem reserva de vaga ou agenda.
+        O preço em reais é do serviço humano. Créditos de avaliação por IA são separados. Os horários
+        disponíveis de aula particular aparecem na contratação.
       </p>
     </div>
   );

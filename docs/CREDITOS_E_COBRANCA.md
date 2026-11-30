@@ -66,6 +66,8 @@ A AV09 congela bruto, comissão, líquido do mentor e versão da política no pe
 
 A avaliação humana usa pagamento simulado separado da carteira de IA. Em trabalho iniciado, o cancelamento solicitado pelo cliente ou pela operação encaminha o pedido para decisão operacional e conserva os movimentos. O cancelamento voluntário pelo mentor e o cancelamento anterior ao início usam estorno integral simulado. [Avaliação humana](technical/MARKETPLACE.md#av11--avaliação-humana-avulsa)
 
+A aula particular confirma o horário com a captura simulada e congela a política de cancelamento no comprovante. O cancelamento do cliente com 24 horas ou mais de antecedência reverte integralmente a captura. Abaixo de 24 horas e em caso de ausência ou contestação, a operação recebe o caso com os lançamentos preservados. [Agenda e aula particular](technical/MARKETPLACE.md#av12--agenda-e-aula-particular)
+
 ## Créditos extras no white label
 
 O administrador da organização poderá conceder ou adquirir créditos adicionais para alunos específicos. A organização definirá se cada escola também poderá realizar essas operações de forma independente ou se a atribuição ficará centralizada no administrador.

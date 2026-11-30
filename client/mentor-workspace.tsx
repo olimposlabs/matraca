@@ -65,13 +65,13 @@ function MentorHome() {
               <h2>Serviços e clientes</h2>
               <p>
                 Prepare ofertas de aulas particulares, avaliação humana de gravações e mentoria com plano de
-                desenvolvimento. A publicação exige perfil aprovado; a contratação ainda está fechada.
+                desenvolvimento. A publicação exige perfil aprovado.
               </p>
               <p>A candidatura não concede acesso aos materiais de clientes.</p>
               <Link className="button button-primary" to="/mentor/offers">
                 Gerenciar minhas ofertas
               </Link>
-              <div className="avulso-actions"><Link to="/mentor/requests">Conhecer pedidos de ajuda</Link><Link to="/mentor/proposals">Acompanhar minhas propostas</Link></div>
+              <div className="avulso-actions"><Link to="/mentor/calendar">Configurar disponibilidade</Link><Link to="/mentor/requests">Conhecer pedidos de ajuda</Link><Link to="/mentor/proposals">Acompanhar minhas propostas</Link></div>
             </article>
           </div>
         </>

@@ -77,7 +77,7 @@ async function currentView(db:PoolClient,scope:MarketplaceParticipantsScope,orde
  }
  const principal=views.find(g=>g.kind==='recording'&&!g.revokedAt),state=principal?.available?'ready':principal||eligibility.reason?'blocked':'missing';
  return {viewer:scope.actorSide,materialsRevision:revision,state,reason:principal?.reason??eligibility.reason,
-   grants:scope.actorSide==='operator'?[]:views,canGrant:clientCanChange(scope)&&!eligibility.reason,canRevoke,serverNow:eligibility.serverNow.toISOString()};
+   grants:scope.actorSide==='operator'?[]:views,canGrant:clientCanChange(scope)&&eligibility.canIssueGrant,canRevoke,serverNow:eligibility.serverNow.toISOString()};
 }
 export async function listMarketplaceMaterials(request:FastifyRequest,id:string,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES,options:{allowOperator?:boolean}={}) {
  return withMarketplaceOrder(request,id,{write:false,...options},(db,scope,order)=>currentView(db,scope,order,services));
@@ -86,7 +86,7 @@ async function previewTx(db:PoolClient,scope:MarketplaceParticipantsScope,order:
  if(!clientCanChange(scope)) throw forbidden();
  const revision=await materialRevision(db,order);if(revision!==input.expectedMaterialsRevision) throw conflict();
  const grants=await lockGrants(db,order),eligibility=await materialOrderEligibility(db,scope,order,services);
- let reason=eligibility.reason,expiresAt:Date|null=null,coverageUntil:Date|null=null;
+ let reason=eligibility.canIssueGrant?null:eligibility.reason??'order_unavailable',expiresAt:Date|null=null,coverageUntil:Date|null=null;
  let parent:GrantRow|undefined;
  if(input.resource.kind==='recording'&&!reason&&await usesRecordingGrant(db,order)) reason='order_unavailable';
  if(input.resource.kind==='evaluation_report') {

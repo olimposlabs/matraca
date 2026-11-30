@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type {
   MarketplaceOrder,
@@ -13,6 +13,8 @@ import { OfferDocument, offerMoney } from './offer-content';
 import { useCommandKey } from './proposal-conversation';
 import { ServiceMaterials } from './service-materials';
 import { HumanReview } from './human-review';
+import { lessonCaseLabels, PrivateLesson } from './private-lesson';
+import { BookingTime, bookingDate } from './service-slots';
 import {
   ServiceArea,
   ServiceMoney,
@@ -82,6 +84,7 @@ function Orders({ side }: { side: MarketplaceOrderViewer }) {
                 </p>
                 <p className="offer-price">{offerMoney(order.finance.grossCents)}</p>
                 <p>Criado em {mentorDate(order.createdAt)}.</p>
+                {order.booking?.status === 'confirmed' && <p>Encontro <BookingTime slot={order.booking} />.</p>}
                 {order.documentState === 'removed' && (
                   <p>O conteúdo comercial não está mais disponível. O comprovante numérico foi preservado.</p>
                 )}
@@ -154,18 +157,25 @@ function OrderDetails({
   const [confirming, setConfirming] = useState<string | null>(null),
     cancelKey = useCommandKey(),
     paymentKey = useRef<string | null>(null);
-  const cancellationNeedsReview =
-    value.viewer !== 'mentor' && value.events.some((event) => event.kind === 'work_started');
-  async function refreshAfterServiceCommand() {
+  const refreshSequence = useRef(0);
+  const isLesson = value.serviceType === 'private_lesson';
+  const booking = value.booking;
+  const cancellationNeedsReview = value.cancellationMode === 'operational';
+  const cancellationIntent = JSON.stringify([value.id, value.revision, booking?.id, value.cancellationMode]);
+  const refreshAfterServiceCommand = useCallback(async () => {
+    const refreshId = ++refreshSequence.current;
     try {
       const result = await apiJson<{ order: MarketplaceOrder }>(path);
-      setValue((current) => (result.order.revision >= current.revision ? result.order : current));
+      if (refreshId === refreshSequence.current) {
+        setValue((current) => (result.order.revision >= current.revision ? result.order : current));
+      }
     } catch (cause) {
-      setError(mentorError(cause));
+      if (refreshId === refreshSequence.current) setError(mentorError(cause));
     }
-  }
+  }, [path]);
   async function simulate() {
     if (busy.current || !value.canSimulate) return;
+    refreshSequence.current++;
     busy.current = true;
     setPending(true);
     setError(null);
@@ -181,7 +191,9 @@ function OrderDetails({
       setConfirming(null);
       setNotice(
         result.order.status === 'awaiting_inputs'
-          ? 'Pagamento simulado aprovado. O pedido aguarda insumos; nenhum material foi compartilhado.'
+          ? result.order.booking?.status === 'confirmed'
+            ? 'Pagamento simulado aprovado. O horário da aula foi confirmado.'
+            : 'Pagamento simulado aprovado. O pedido aguarda insumos; nenhum material foi compartilhado.'
           : result.order.status === 'cancelled'
             ? 'A simulação terminou com o pedido cancelado. Confira a situação do pagamento.'
             : 'Pagamento simulado ainda pendente. Você pode consultar este pedido novamente.',
@@ -194,8 +206,14 @@ function OrderDetails({
     }
   }
   async function cancel() {
-    if (busy.current || !value.canCancel || confirming !== `${value.id}:${value.revision}`) return;
-    const payload = { expectedRevision: value.revision };
+    if (busy.current || !value.canCancel || confirming !== cancellationIntent) return;
+    const payload = {
+      expectedRevision: value.revision,
+      ...(isLesson && value.cancellationMode ? {
+        expectedCancellationMode: value.cancellationMode, ...(booking ? { expectedBookingId: booking.id } : {}),
+      } : {}),
+    };
+    refreshSequence.current++;
     busy.current = true;
     setPending(true);
     setError(null);
@@ -228,7 +246,8 @@ function OrderDetails({
     <>
       <section className="avulso-card service-order-status" aria-label="Situação do pedido">
         <h2>
-          {value.status === 'awaiting_inputs' && value.events.some((event) => event.kind === 'work_started')
+          {value.status === 'awaiting_inputs' && (booking?.status === 'confirmed'
+            || value.events.some((event) => event.kind === 'work_started'))
             ? 'Pagamento confirmado'
             : serviceOrderStates[value.status]}
         </h2>
@@ -240,20 +259,32 @@ function OrderDetails({
           {value.source.kind === 'offer' ? 'oferta direta' : 'proposta selecionada'}.
         </p>
         <p>Criado em {mentorDate(value.createdAt)}.</p>
+        {booking && (
+          <p>
+            {booking.status === 'held' ? 'Horário reservado temporariamente' :
+              booking.status === 'confirmed' ? 'Encontro confirmado' : 'Horário deste pedido'}
+            {' · '}<BookingTime slot={booking} />.
+            {booking.status === 'expired' && <> A reserva expirou. Escolha outro horário na origem do pedido.</>}
+          </p>
+        )}
         {value.status === 'awaiting_payment' && (
           <p>
-            Prazo de confirmação: {mentorDate(value.checkoutExpiresAt)} (horário de São Paulo). Atualizar a
-            página não renova o prazo.
+            Prazo de confirmação {booking?.holdExpiresAt
+              ? bookingDate(booking.holdExpiresAt, booking.timeZone)
+              : mentorDate(value.checkoutExpiresAt) + ' (horário de São Paulo)'}. Atualizar a página não renova o prazo.
           </p>
         )}
         {value.status === 'awaiting_inputs' && (
           <p>
-            {value.events.some((event) => event.kind === 'work_started')
+            {isLesson && booking
+              ? 'Consulte no pedido as informações privadas do encontro e o andamento da aula.'
+              : value.events.some((event) => event.kind === 'work_started')
               ? 'Acompanhe abaixo a avaliação e suas entregas. O pagamento e o andamento do atendimento são registrados separadamente.'
               : 'O pagamento não comprova entrega nem concede acesso a gravações. Escolha os materiais e confirme a autorização específica deste serviço.'}
           </p>
         )}
         {value.cancellationReason && <p>{serviceCancellationReasons[value.cancellationReason]}</p>}
+        {isLesson && value.lessonCase && <p>Ocorrência da aula · {lessonCaseLabels[value.lessonCase.reason]}.</p>}
         {value.cancellationPending && (
           <p>
             Há uma solicitação de cancelamento em análise pela operação. Ela não confirma reembolso nem
@@ -272,10 +303,11 @@ function OrderDetails({
       <ServiceMaterials
         order={value}
         orderChanged={
-          value.serviceType === 'human_review' ? () => void refreshAfterServiceCommand() : undefined
+          value.serviceType === 'human_review' ? refreshAfterServiceCommand : undefined
         }
       />
-      <HumanReview order={value} orderChanged={() => void refreshAfterServiceCommand()} />
+      <HumanReview order={value} orderChanged={refreshAfterServiceCommand} />
+      <PrivateLesson order={value} orderChanged={refreshAfterServiceCommand} />
       <ServiceMoney finance={value.finance} />
       {value.documentState === 'available' && value.document ? (
         <OfferDocument document={value.document} availabilityNote="terms" />
@@ -297,7 +329,7 @@ function OrderDetails({
           <button
             className="button button-secondary"
             disabled={pending}
-            onClick={() => setConfirming(`${value.id}:${value.revision}`)}
+            onClick={() => setConfirming(cancellationIntent)}
           >
             {cancellationNeedsReview ? 'Solicitar cancelamento do serviço' : 'Cancelar pedido de serviço'}
           </button>
@@ -311,8 +343,10 @@ function OrderDetails({
           <h2 id="service-cancel-title">Confirmar cancelamento</h2>
           <p>
             {cancellationNeedsReview
-              ? 'O trabalho já foi iniciado. Sua solicitação será enviada à operação para avaliar o cancelamento e os valores; não haverá reembolso automático por este comando.'
-              : value.paymentStatus === 'approved'
+              ? isLesson
+                ? 'O prazo de estorno integral terminou. A operação vai avaliar o cancelamento e os valores.'
+                : 'O trabalho já foi iniciado. Sua solicitação será enviada à operação para avaliar o cancelamento e os valores; não haverá reembolso automático por este comando.'
+              : value.cancellationMode === 'full_refund'
                 ? 'O cancelamento encerra este pedido e registra reembolso integral dos valores congelados na simulação.'
                 : 'O cancelamento encerra este pedido. Um resultado tardio não deverá reativá-lo.'}{' '}
             A ação não apaga o comprovante.
@@ -328,7 +362,7 @@ function OrderDetails({
             </button>
             <button
               className="button button-primary"
-              disabled={pending || conflict || confirming !== `${value.id}:${value.revision}`}
+              disabled={pending || conflict || confirming !== cancellationIntent}
               onClick={() => void cancel()}
             >
               {cancellationNeedsReview
