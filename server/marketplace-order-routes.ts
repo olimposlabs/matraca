@@ -70,8 +70,11 @@ async function simulate(
     assertMarketplaceServiceAvailable(row.service_type, services);
     const order = await readMarketplaceOrderTx(client, scope, orderId, services);
     if (!order.canSimulate || !order.document) throw new MarketplaceOrderError(409, 'O checkout não aguarda um novo pagamento.');
-    if (requireReviewMedia && !await hasMarketplaceReviewRecording(client, request.server.storage, scope, order.document, row.content_expires_at)) {
-      throw missingMarketplaceReviewRecording();
+    if (requireReviewMedia && order.document.serviceType === 'human_review') {
+      if (!await hasMarketplaceReviewRecording(client, request.server.storage, scope, order.document, row.content_expires_at)) {
+        throw missingMarketplaceReviewRecording();
+      }
+      if (await marketplaceOrderAdmission(client, scope, row, services)) throw orderConflict();
     }
     return { row, actor: scope.actor, document: order.document };
   });
@@ -88,9 +91,10 @@ async function simulate(
       money: orderMoney(row), orderStatus: row.status, actor,
     }, async () => {
       reason = await marketplaceOrderAdmission(client, scope, row, services);
-      if (!reason && requireReviewMedia && outcome === 'approved'
-        && !await hasMarketplaceReviewRecording(client, request.server.storage, scope, started.document, row.content_expires_at)) {
-        reason = 'material_unavailable';
+      if (!reason && requireReviewMedia && outcome === 'approved' && started.document.serviceType === 'human_review') {
+        const ready = await hasMarketplaceReviewRecording(client, request.server.storage, scope, started.document, row.content_expires_at);
+        // Recheck the checkout clock after querying storage. A late approval is compensated.
+        reason = await marketplaceOrderAdmission(client, scope, row, services) ?? (ready ? null : 'material_unavailable');
       }
       if (!reason && outcome === 'approved' && row.request_id && row.selection_id
         && !await convertMarketplaceSelection(client, row.org_id, row.request_id, row.selection_id)) {
