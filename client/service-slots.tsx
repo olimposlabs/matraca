@@ -60,6 +60,7 @@ export function ServiceSlotPicker({
   const [error, setError] = useState<string | null>(null);
   const [day, setDay] = useState('');
   const name = useId();
+  const dayId = name + '-day';
 
   useEffect(() => {
     const controller = new AbortController();
@@ -117,12 +118,12 @@ export function ServiceSlotPicker({
           <p className="avulso-muted">Fuso da agenda <strong>{view.timeZone}</strong></p>
           {slots.length ? (
             <>
-              <label>
-                Dia do encontro
-                <select value={shownDay} onChange={(event) => { setDay(event.target.value); onSelect(null); }}>
+              <div className="booking-day-choice">
+                <label htmlFor={dayId}>Dia do encontro</label>
+                <select id={dayId} value={shownDay} onChange={(event) => { setDay(event.target.value); onSelect(null); }}>
                   {[...slotDays.keys()].map((date) => <option key={date} value={date}>{dayLabel(date)}</option>)}
                 </select>
-              </label>
+              </div>
               <div className="booking-slot-list">
                 {slots.map((slot) => (
                   <label className="booking-slot-option" key={slot.startsAt}>

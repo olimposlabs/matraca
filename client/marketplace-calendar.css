@@ -30,6 +30,7 @@
 
 .booking-calendar-editor label,
 .booking-picker label,
+.booking-day-choice,
 .booking-panel label {
   display: grid;
   gap: 6px;
