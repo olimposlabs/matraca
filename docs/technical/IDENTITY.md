@@ -72,6 +72,8 @@ O teste de compatibilidade em Node 24.22.3/macOS ARM64 confirmou o binário da d
 | `POST /api/auth/forgot-password` | `{email}`; resposta 202 genérica e emissão condicional de recuperação |
 | `POST /api/auth/reset-password` | `{token,password}`; redefine e revoga acessos, sem criar sessão |
 | `POST /api/auth/change-password` | `{currentPassword,newPassword}` com sessão; exige senha atual e revoga acessos anteriores |
+| `POST /api/auth/enable-mentor` | `{currentPassword}` com sessão de cliente ou mentor Matraca. Adiciona `mentor` à identidade elegível e prepara candidatura em rascunho |
+| `POST /api/auth/enable-client` | `{currentPassword}` com sessão de cliente ou mentor Matraca. Adiciona `student` à identidade elegível e usa a concessão inicial existente |
 
 Cadastro só cria usuário e credencial após prova válida; mentor também recebe candidatura `draft`. Isso não aprova mentor nem cria carteira. Cadastro repetido não substitui senha, nome ou papéis de conta existente. Emissões de código respondem 202 com mensagem genérica e identificador opaco, inclusive quando a identidade não é elegível. Código e token nunca aparecem na resposta HTTP.
 
@@ -84,6 +86,12 @@ A computação cara ocorre fora da transação; a escrita revalida organização
 As mensagens novas ficam em `mailbox/{orgId}/{challengeId}.json`, com permissões privadas e campos comuns de destinatário/validade. Código é usado somente para cadastro/convite; link somente para recuperação. Falha de gravação reverte a emissão e falha posterior de commit remove o arquivo criado; um arquivo órfão após encerramento abrupto não representa autorização válida. O transporte continua local/simulado.
 
 A retenção remove desafios e arquivos 24 horas após a expiração. Credenciais não expiram por idade: são eliminadas em remoção explícita de conta/organização. O manifesto inclui revisões e challenges por usuário ou destinatário anterior à desidentificação, cobrindo cadastro pendente. `--user` inclui mentor sem papel aluno; `--student` mantém a seleção antiga. A candidatura mínima passa a suspensa e não permite recuperar acesso.
+
+## Conta dupla no Matraca
+
+Os comandos de ativação compartilham a cota durável de dez tentativas por conta em quinze minutos entre os aliases da mesma organização e preservam o limite de origem. O servidor verifica a senha pelo provedor Argon2id existente e revalida credencial, identidade, host, sessão e estados de privacidade na transação. Cliente ou mentor podem ativar a outra área. A candidatura existente conserva seu estado e um papel mentor removido pela operação exige revisão da operação para ser restaurado.
+
+Uma elevação revoga as sessões anteriores e emite cookie host-only. A resposta contém o destino `/mentor` ou `/app/today`. Uma capacidade já presente devolve o mesmo destino após confirmar a senha atual, sem emitir cookie novo. A aplicação usa somente navegação para alternar entre dois perfis ativos. A ativação de cliente usa a chave de crédito inicial já existente, preserva créditos prévios e não altera a elegibilidade da OpenAI.
 
 ## Validação
 

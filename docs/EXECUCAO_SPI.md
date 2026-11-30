@@ -16,8 +16,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV02 | Concluída tecnicamente | PR #40, merge `48cd5ac`; fechamento PR #41, merge `7e274f1`; CI/revisões verdes e 84 regressões pós-merge |
 | AV03 | Concluída tecnicamente | PR #42, merge `62a1e74`; fechamento PR #43, merge `003da73`; CI/revisões e smoke pós-merge |
 | AV04 | Concluída tecnicamente | PR #45, merge `7bb3893`; fechamento PR #47, merge `7de5b6c`; CI/revisões e smoke pós-merge |
-| AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
-| AV06–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; fechamento PR #50, merge `bedc046`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
+| AV06 | Validação técnica | Base `bedc046`, segundo perfil, curadoria, publicação e arquivos profissionais |
+| AV07–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -108,6 +109,20 @@ O primeiro ciclo Codex da PR #49 apontou dois P2. O atalho de tarefa enviava uma
 A [PR #49](https://github.com/olimposlabs/matraca/pull/49) foi integrada em `17cc82e7797ddb2ab81713c9cb1f1fa88ab7c544`, após [CI `46461620349`](https://github.com/olimposlabs/matraca/actions/runs/46461620349) com 548 testes e [Business E2E `46461620629`](https://github.com/olimposlabs/matraca/actions/runs/46461620629) com treze roteiros no head `3663e4bcafffceac560537d2b1b8fbdf83102e3a`. A revisão independente e o [segundo ciclo Codex](https://github.com/olimposlabs/matraca/pull/49#issuecomment-7284426170) não deixaram achados pendentes. A árvore integrada difere da revisada apenas pelo registro da RB01 da [PR #48](https://github.com/olimposlabs/matraca/pull/48), preservado no merge.
 
 No commit integrado, passaram 72 regressões em sete arquivos de testes, com rotina, tarefas, insights, semana, gravações, migração de identidade e privacidade. O smoke Chromium da AV05 passou no mesmo checkout. Os workflows da main [CI `46463150444`](https://github.com/olimposlabs/matraca/actions/runs/46463150444) e [Business E2E `46463150103`](https://github.com/olimposlabs/matraca/actions/runs/46463150103) ficaram em acompanhamento. Os workflows efetivos não têm deploy. A homologação manual permanece posterior.
+
+O [fechamento PR #50](https://github.com/olimposlabs/matraca/pull/50) foi integrado em `bedc04600eae12d99394b10bf80f9f2eb3a2dcae`. A [CI `46463458690`](https://github.com/olimposlabs/matraca/actions/runs/46463458690), o [Codex](https://github.com/olimposlabs/matraca/pull/50#issuecomment-7284890476) e a revisão independente aprovaram o head `af801bf97eca9c74c10ac71cee3be2ab17793bed`. A árvore integrada é igual à revisada. A [CI `46463150444`](https://github.com/olimposlabs/matraca/actions/runs/46463150444) e o [Business E2E `46463150103`](https://github.com/olimposlabs/matraca/actions/runs/46463150103) do merge funcional passaram na main. A [CI terminal `46464088435`](https://github.com/olimposlabs/matraca/actions/runs/46464088435) do fechamento também passou.
+
+#### AV06 — baseline e fronteiras
+
+Branch `codex/av06-mentor-profile`, base `bedc04600eae12d99394b10bf80f9f2eb3a2dcae`. Escopo: ativação do segundo perfil avulso com senha atual, perfil profissional privado retomável, submissão por revisão, fila do operador, decisão auditada, publicação e suspensão. Cadastro público de cliente e mentor continua separado e usa a mesma identidade em cada organização. Alternar área não cria conta, crédito ou sessão.
+
+Aceite AM02, AM12–AM13 e AM28–AM30 aplicado ao perfil e à comprovação. Mentor pendente não publica; professor escolar conserva seus papéis; conta dupla mantém identidade, credencial, carteira e histórico. A revisão em análise fica congelada e o visitante vê apenas a projeção aprovada vigente. Suspender remove a descoberta pública e preserva o perfil de cliente em uma conta dupla. Perfil aprovado significa revisão do cadastro pelo operador, sem certificação. Nenhum serviço fica contratável nesta fase; ofertas, pedidos e acesso a materiais do cliente entram nas fases previstas.
+
+Fotos e comprovações entram no mesmo inventário, cotas, reserva e reconciliação de uploads do piloto. Validar dono, host, versões, tipo de imagem, sanitização, prazo de prova, expurgo e revogação concorrente. Riscos: promoção de papel por payload, decisão sobre revisão desatualizada, exposição de prova ou perfil suspenso, sessões antigas com novos poderes e bytes fora do inventário. Rollback oculta a área profissional, fecha novas submissões, decisões e publicação, conserva a migração e os dados e mantém os três serviços indisponíveis. Homologação manual permanece posterior.
+
+Em Node 24, passaram 624 testes em 46 arquivos. Os 76 novos incluem ativação por senha, sessões concorrentes, revisão auditada, fila de reapresentações, autorização de fotos e comprovações, inventário, expiração de prova e expurgo de mentor sem papel de aluno. A migração 025 passou em banco descartável, com o papel restrito antes e depois de restauração e rotação. O teste de dependências concluiu com zero advisories e o Gitleaks sem alertas.
+
+No roteiro Chromium da AV06 passaram cadastro de mentor, edição e reserva de revisão, correção solicitada pelo operador, acesso privado à foto e prova em análise, perfil público aprovado, manutenção do snapshot durante nova revisão, suspensão e conta dupla com revogação da sessão anterior. Os roteiros de senha da AV03, jornada direta da AV04 e rotina da AV05 passaram no build integrado. A suíte passa a agrupar quatorze roteiros. Build, tipos, lint e CSP passaram. Homologação manual posterior.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

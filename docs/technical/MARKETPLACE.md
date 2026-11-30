@@ -4,11 +4,11 @@ O [plano AV01–AV17](../PLANO_AVULSO_MARKETPLACE.md) foi aprovado em 30/11/2026
 
 ## AV01 — identidade e capacidades
 
-`mentor` é um papel da identidade Matraca, sem equivalência com `teacher`, gestor ou administrador escolar. Uma pessoa pode ter `student` e `mentor` na mesma identidade. O crédito inicial continua condicionado ao papel aluno e ao evento idempotente existente; acrescentar mentor não cria carteira nem repete benefício. A autenticação e o cadastro ainda usam o mecanismo anterior nesta fase; sua substituição está em AV02–AV03.
+`mentor` é um papel da identidade Matraca, sem equivalência com `teacher`, gestor ou administrador escolar. Uma pessoa pode ter `student` e `mentor` na mesma identidade. O crédito inicial continua condicionado ao papel aluno e ao evento idempotente existente; acrescentar mentor não cria carteira nem repete benefício. A entrada por senha e o cadastro separado foram introduzidos na AV02–AV03. A AV06 acrescenta comandos de ativação da segunda capacidade avulsa.
 
 A migração `020_marketplace_foundation.sql` amplia a constraint de papéis e impede inserir/mover mentor para organização parceira ou backoffice. Também impede mudar o tipo de organização enquanto ela tiver identidades de mentor. Não cria usuários, vínculos, carteiras, ofertas ou pedidos. Nenhuma rota escolar passa a aceitar mentor por essa alteração.
 
-`mentor_applications` tem chave `(org_id,user_id)`, referência composta à identidade, `status`, `revision`, `created_at` e `updated_at`. Status possíveis: `draft`, `pending`, `approved`, `rejected`, `suspended`. O gatilho exige identidade de mentor no Matraca fora de expurgo; permite suspender registro histórico após retirada de papel/remoção, sem restaurar capacidade. O perfil profissional e os comandos auditados de candidatura/aprovação serão acrescentados na AV06; AV01 não oferece mutação HTTP dessa tabela.
+`mentor_applications` tem chave `(org_id,user_id)`, referência composta à identidade, `status`, `revision`, `created_at` e `updated_at`. Status possíveis: `draft`, `pending`, `approved`, `rejected`, `suspended`. O gatilho exige identidade de mentor no Matraca fora de expurgo; permite suspender registro histórico após retirada de papel/remoção, sem restaurar capacidade. A AV06 mantém essa candidatura e registra o conteúdo do perfil, as revisões e as decisões em tabelas próprias.
 
 ### Consulta HTTP
 
@@ -36,13 +36,38 @@ Resposta:
 }
 ```
 
-`client` deriva do papel `student` corrente; `mentor` deriva do papel `mentor` corrente. `mentorApproved` exige papel e candidatura aprovada. Sem papel, uma candidatura antiga não aparece nem concede capacidade. Mesmo candidatura aprovada não autoriza ofertas, propostas, contratação ou mídia nesta fase.
+`client` deriva do papel `student` corrente; `mentor` deriva do papel `mentor` corrente. `mentorApproved` exige papel e candidatura aprovada. Sem papel, uma candidatura antiga não aparece nem concede capacidade. A aprovação permite a publicação do perfil profissional. Os gates de oferta, proposta, contratação e acesso a materiais de clientes permanecem fechados nesta fase.
 
 ### Disponibilidade dos serviços
 
 `MARKETPLACE_SERVICES` é imutável e definido no servidor. Não lê flags de `org.settings`, perfil, query ou corpo de requisição. `assertMarketplaceServiceAvailable(service)` rejeita tipos desconhecidos e qualquer serviço desligado com `403`. Comandos futuros devem usar esse guard além de sessão, papel, contrato e consentimento.
 
 A avaliação humana só será habilitada com AV11; aula, com AV12; mentoria com plano, com AV13. A aprovação comercial de uma oferta não pode antecipar esse gate técnico. Cada habilitação deve modificar o contrato, acrescentar seus testes e registrar evidências da fase correspondente.
+
+## AV06 — perfil profissional e aprovação
+
+A conta Matraca habilita o segundo perfil com confirmação da senha atual. A elevação de capacidade emite uma nova sessão. A navegação entre áreas ativas usa a identidade existente. Professor institucional conserva o seu papel. [Contrato de identidade](IDENTITY.md#conta-dupla-no-matraca)
+
+| Entrada | Ator e efeito |
+| --- | --- |
+| `GET /api/marketplace/me/mentor-profile` e `/history` | Mentor lê rascunho, candidatura, versão publicada elegível, metadados dos próprios anexos e histórico |
+| `PUT /api/marketplace/me/mentor-profile` | Salva rascunho, `avatarAssetId` opcional e até três `proofAssetIds`, com `expectedRevision` |
+| `POST /api/marketplace/me/mentor-profile/submit` e `/withdraw` | Envia ou retira a revisão atual, com as revisões do perfil e da candidatura |
+| `GET /api/marketplace/mentors` e `/:id` | Leitura pública em host Matraca. Lista limitada por página, ordenada por publicação recente e ID |
+| `GET /api/backoffice/marketplace/mentor-profiles`, `/:userId` e `/:userId/history` | Operador consulta fila paginada, detalhe e histórico |
+| `POST /api/backoffice/marketplace/mentor-profiles/:userId/decisions` | Operador usa as duas revisões e informa motivo para aprovar, devolver, suspender ou reabrir |
+
+A submissão exige nome profissional, apresentação de ao menos vinte caracteres, especialidades, idiomas, formatos e áreas de atuação. A submissão congela a revisão até retirada ou decisão. Rejeição, nova edição e reapresentação não substituem um snapshot aprovado enquanto a candidatura continuar aprovada. Suspensão encerra a análise e esconde perfil e foto. A reabertura leva a candidatura a rascunho e exige nova submissão e aprovação. As decisões são históricas, com ator e escopo separados. A aprovação revisa a apresentação do perfil.
+
+O DTO público projeta o ID profissional, nome, apresentação, especialidades, idiomas, experiência declarada, formatos, áreas de atuação e URL da foto aprovada. A lista e o detalhe usam a elegibilidade atual. Contatos da conta, provas, motivos, dados de clientes e chaves de armazenamento ficam em respostas privadas ou no servidor, conforme o papel. Os três tipos declarados ajudam a entender a área do mentor. Disponibilidade, ofertas e filtros de serviço pertencem à AV07.
+
+### Fotos e comprovações
+
+- `POST /api/marketplace/me/mentor-assets?kind=avatar|proof` recebe multipart com um campo `file` e devolve `201` com metadados. O upload cria um arquivo sem vínculo. Somente salvar o rascunho com a revisão atual associa a imagem ao perfil.
+- `GET /api/marketplace/me/mentor-assets/:assetId` serve o arquivo ao dono, com validade atual. `DELETE` aposenta e remove um arquivo sem referência. Arquivo em rascunho ou snapshot precisa ser desvinculado antes da exclusão.
+- `GET /api/marketplace/mentors/:id/avatar` serve a foto da publicação elegível. `GET /api/backoffice/marketplace/mentor-profiles/:userId/assets/:assetId` serve a foto e as provas vinculadas à submissão corrente em análise e registra o acesso em janelas de dez minutos.
+- As respostas binárias usam WebP, `no-store` e `nosniff`. JPEG, PNG e WebP estáticos de até 2 MiB e 4096 pixels por dimensão passam por validação e recodificação sem metadados. O limite de decodificação é 16 milhões de pixels. A foto resultante tem até 1024 pixels por dimensão e a comprovação até 2048, preservando a proporção.
+- A S03 reserva capacidade antes de ler multipart, contabiliza bytes normalizados e exclui resíduos de envio sem commit. A retenção remove arquivos já gravados sem vínculo após 24 horas e comprovações após 30 dias. O acesso da comprovação expira no prazo mesmo antes da limpeza. A trilha de acesso dura até 90 dias. Expurgo de conta ou organização elimina o perfil, arquivos, motivos e acessos abrangidos. [Operação local](../OPERATIONS.md#retenção-e-remoção-local)
 
 ## Invariantes aprovadas para as fases seguintes
 

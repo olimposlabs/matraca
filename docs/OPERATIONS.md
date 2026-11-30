@@ -62,7 +62,9 @@ Autorizada em 24/11/2026: `npm run dev:openai`, ou `EVALUATION_PROVIDER=openai` 
 | Links, códigos e arquivos da caixa local | 24 h após a expiração | Remover arquivos, tokens e challenges expirados, inclusive cadastros ainda sem usuário |
 | Credenciais por senha | Até remoção explícita da conta/organização | Excluir PHC e metadados; nunca preservar senha padrão ou recuperar a credencial removida |
 | Relatório, contexto, objetivo, arquivos internos de metadados e conteúdo de mentoria | 365 dias | Remover o conteúdo e conservar as referências pedagógicas e financeiras |
-| Trilha de leituras sensíveis | 90 dias | Excluir registros fora da janela |
+| Foto profissional | Enquanto vinculada ao rascunho ou à versão publicada | Retirar bytes de arquivos sem vínculo após 24 h ou solicitar exclusão de um arquivo sem vínculo |
+| Comprovações profissionais | 30 dias do envio | Bloquear leitura na expiração e excluir os bytes na retenção. Arquivos sem vínculo entram na limpeza após 24 h |
+| Trilha de leituras sensíveis, inclusive fotos e comprovações em análise | 90 dias | Excluir registros fora da janela |
 | Cópias operacionais novas | Até 30 dias | Inventariar no ambiente, proteger e expirar por tarefa de backup do operador |
 
 Execute a simulação diária no perfil local com a configuração do banco e do storage correspondente. O comando lê a seleção e exibe contagens e um hash, sem imprimir dados pessoais. O time operacional confirma a seleção antes de aplicar. O comando que altera os dados usa o papel de migração.
@@ -72,7 +74,7 @@ npm run privacy:retention
 npm run privacy:retention -- --apply <hash-da-simulação>
 ```
 
-Para pedido de remoção, use `--org <uuid>` nos dois comandos e acrescente `--student <uuid>` para selecionar um único aluno ou `--user <uuid>` para uma conta, inclusive mentor sem aluno. Os dois seletores individuais são mutuamente exclusivos; backoffice continua fora dessa rotina. A rotina suspende o escopo, encerra os pedidos em aberto, libera as reservas, apaga o conteúdo abrangido e desidentifica as contas. Preserva identificadores contábeis, recibos e movimentos. A remoção abrange os dados desta tabela, perfil local, credenciais e challenges por usuário ou e-mail anterior, incluindo pendências sem usuário criado. A candidatura mínima de mentor fica suspensa. A organização inteira exige confirmação da seleção, inclusive quando contém uma única escola.
+Para pedido de remoção, use `--org <uuid>` nos dois comandos e acrescente `--student <uuid>` para selecionar um único aluno ou `--user <uuid>` para uma conta, inclusive mentor sem aluno. Os dois seletores individuais são mutuamente exclusivos; backoffice continua fora dessa rotina. A rotina suspende o escopo, encerra os pedidos em aberto, libera as reservas, apaga o conteúdo abrangido e desidentifica as contas. Preserva identificadores contábeis, recibos e movimentos. A remoção abrange os dados desta tabela, perfil local, credenciais e challenges por usuário ou e-mail anterior, incluindo pendências sem usuário criado. A candidatura de mentor fica suspensa. A remoção apaga perfil, comprovações, foto, motivos registrados e acessos a arquivos profissionais do escopo. O resultado inclui a contagem de arquivos profissionais removidos quando houver. A organização inteira exige confirmação da seleção, inclusive quando contém uma única escola.
 
 Se a execução for interrompida, gere uma nova simulação para a mesma seleção. A mídia aposentada fica sem acesso e os objetos que faltam podem ser removidos na retomada. Mantenha cópias locais protegidas e teste a restauração sintética. Um backup anterior pode conter dados já removidos. Restaure-o isoladamente, reaplique as remoções registradas e só então retome acesso. O expurgo da mídia no aplicativo abrange o storage selecionado. Cópias legadas e o tratamento do provedor seguem seu próprio ciclo. [Retenção no provedor](technical/OPENAI.md#uso-custo-e-limitações)
 
