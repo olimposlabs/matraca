@@ -21,7 +21,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; fechamento PR #59, merge `07bb6c9`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
 | AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; fechamento PR #67, merge `c3afa4a`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
 | AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; fechamento PR #71, merge `3111403`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
-| AV10 | Em validação | Base `3111403`; insumos, concessões, revogação e retenção |
+| AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
 | AV11–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -233,6 +233,12 @@ Na árvore de código `967ffd2ba449ddc74d3766dafc2aeccae60660ad` passaram 887 te
 O Chromium da AV10 passou em 21 critérios sintéticos, sem erros de página. Exercitou prévia, confirmação independente de gravação e relatório, dois mentores, replay, cobertura temporal, GET/HEAD/Range, exportação, revogação em cascata e substituição. O Chromium da AV09 passou como regressão. Passaram lint, tipos, build, CSP e ensaio da migração 001–030 com runtime restrito, concessão, auditoria e lease antes e após restauração.
 
 A revisão cruzada e os testes corrigiram a revalidação do prazo depois de espera pela admissão de leitura ou auditoria. A rota explícita de HEAD conserva a extensão autorizada sem emitir corpo. Os testes de expurgo verificaram cancelamento de uma lease antes da remoção física e preservação do arquivo próprio quando o mentor é removido.
+
+#### AV10 — integração e smoke
+
+A [PR #72](https://github.com/olimposlabs/matraca/pull/72) integrou o head `cfb9e0946b6d9f1af71f4117a0fee1b7364913d1` em `ca6c1a2225fd124b4a05349831b47f2bca90798a`. Passaram [validate](https://github.com/olimposlabs/matraca/actions/runs/46500863721) com 887 testes, [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46500863393) com dezoito roteiros Linux, revisão independente e [Codex](https://github.com/olimposlabs/matraca/pull/72#issuecomment-7290198392) sem achados. A árvore `343798121becc573efb4e950cd5b80ae25aac256` coincide com o head validado.
+
+Passaram 77 regressões em oito arquivos e 21 verificações Chromium da AV10 no merge, com dados sintéticos e zero erros de página. O smoke inclui consentimento, leitura privada, relatório, retenção e regressões de gravação e pagamento. Os workflows da main [CI](https://github.com/olimposlabs/matraca/actions/runs/46502642886) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46502643004) ficaram em acompanhamento. Deploy não aplicável. Homologação manual posterior.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
