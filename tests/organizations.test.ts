@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { testPassword } from './password-identity-fixture.js';
 import { createApp } from '../server/app.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { createDatabase } from '../server/db.js';
@@ -127,16 +128,22 @@ describe('organizações, branding e publicação isolada', () => {
     expect(created.org.hostname).toBe(host);
     const context = await app.inject({ method: 'GET', url: '/api/context', headers: { host } });
     expect(context.json().org.id).toBe(created.org.id);
-    const linkRequest = await app.inject({ method: 'POST', url: '/api/auth/request', headers: { host, origin: `http://${host}`, 'x-matraca-request': '1' }, payload: { email } });
-    expect(linkRequest.statusCode).toBe(202);
+    const codeRequest = await app.inject({ method: 'POST', url: '/api/auth/request-invitation', headers: { host, origin: `http://${host}`, 'x-matraca-request': '1' }, payload: { email } });
+    expect(codeRequest.statusCode).toBe(202);
     const inbox = join(root, 'mailbox', created.org.id);
     const files = await readdir(inbox);
     expect(files.length).toBe(1);
     const mail = JSON.parse(await readFile(join(inbox, files[0]), 'utf8'));
-    const token = new URL(mail.link).searchParams.get('token');
-    const intent = linkRequest.cookies.find(item => item.name.startsWith('matraca_login_intent_'))!;
-    const consumed = await app.inject({ method: 'POST', url: '/api/auth/consume', payload: { token },
+    expect(mail.purpose).toBe('invitation');
+    expect(mail.link).toBeUndefined();
+    const intent = codeRequest.cookies.find(item => item.name.startsWith('matraca_verification_intent_'))!;
+    const activated = await app.inject({ method: 'POST', url: '/api/auth/activate-invitation',
+      payload: { challengeId:mail.challengeId,code:mail.code,password:testPassword },
       headers: { host, 'x-matraca-request': '1', cookie: `${intent.name}=${intent.value}` } });
+    expect(activated.statusCode,activated.body).toBe(204);
+    expect(activated.cookies.some(item=>item.name==='matraca_session')).toBe(false);
+    const consumed = await app.inject({ method:'POST',url:'/api/auth/login',headers:{host,'x-matraca-request':'1'},payload:{email,password:testPassword} });
+    expect(consumed.statusCode,consumed.body).toBe(200);
     expect(consumed.json().destination).toBe('/app');
     const session = consumed.cookies.find(item => item.name === 'matraca_session')!;
     const cookie = `${session.name}=${session.value}`;

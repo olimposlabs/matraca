@@ -13,7 +13,7 @@ import { seedId } from '../scripts/seed-id.js';
 import { createPasswordProvider } from '../server/passwords.js';
 import { passwordHeaders, passwordResetToken, testPassword, type PasswordMail } from './password-identity-fixture.js';
 
-it('upgrade 020→021 preserva acesso legado e históricos; primeira senha e seed não recriam a conta', async () => {
+it('upgrade 020→021→022 conserva dados e credenciais, revoga acesso antigo uma vez e não recria conta', async () => {
   const schema = `password_upgrade_${randomUUID().replaceAll('-', '')}`;
   const base = testDatabaseUrl(), control = createDatabase(base), url = new URL(base);
   url.searchParams.set('options', `-c search_path=${schema}`);
@@ -52,8 +52,55 @@ it('upgrade 020→021 preserva acesso legado e históricos; primeira senha e see
     expect((await db.query('SELECT user_id FROM password_credentials')).rowCount).toBe(0);
     expect((await db.query('SELECT id FROM identity_challenges')).rowCount).toBe(0);
 
-    app = await createApp({ databaseUrl: url.href, storageRoot: join(root, 'objects'), identityMode: 'password' });
+    // Preserve an AV02 credential and nonempty business history across the cutover.
+    const credentialUser = seedId('matraca:aluno2@matraca.test');
+    const encoded = await createPasswordProvider().hash(testPassword);
+    await db.query(`INSERT INTO password_credentials(org_id,user_id,password_hash,email_verified_at)
+      VALUES($1,$2,$3,clock_timestamp())`, [orgId,credentialUser,encoded]);
+    await db.query(`UPDATE users SET roles=ARRAY['student','mentor'] WHERE id=$1`, [credentialUser]);
+    await db.query('INSERT INTO mentor_applications(org_id,user_id) VALUES($1,$2)', [orgId,credentialUser]);
+    const mediaId=randomUUID(), objectKey=`${randomUUID()}.webm`, offerId=randomUUID(), orderId=randomUUID();
+    await db.query(`INSERT INTO recordings(id,org_id,student_id,object_key,filename,mime_type,byte_length,duration_us,
+      has_audio,has_video,container,probe,objective,purpose,scenario,maximum_seconds,source)
+      VALUES($1,$2,$3,$4,'fixture.webm','video/webm',16,1000000,true,true,'webm','{}','Prática sintética','free','audience',60,'upload')`,
+    [mediaId,orgId,userId,objectKey]);
+    await db.query(`INSERT INTO commerce_offers(id,org_id,title,kind,status,data,created_by)
+      VALUES($1,$2,'Compra sintética','credits','published','{}',$3)`, [offerId,orgId,userId]);
+    await db.query(`INSERT INTO commerce_orders(id,org_id,student_id,offer_id,client_key,fingerprint,status,amount_cents,credit_amount,snapshot,completed_at)
+      VALUES($1,$2,$3,$4,$5,'synthetic','paid',990,10,'{}',clock_timestamp())`, [orderId,orgId,userId,offerId,randomUUID()]);
+    const histories = async () => ({
+      users:(await db.query('SELECT * FROM users ORDER BY id')).rows,
+      credentials:(await db.query('SELECT * FROM password_credentials ORDER BY user_id')).rows,
+      candidacies:(await db.query('SELECT * FROM mentor_applications ORDER BY user_id')).rows,
+      wallets:(await db.query('SELECT * FROM wallets ORDER BY user_id')).rows,
+      entries:(await db.query('SELECT * FROM wallet_entries ORDER BY id')).rows,
+      recordings:(await db.query('SELECT * FROM recordings ORDER BY id')).rows,
+      orders:(await db.query('SELECT * FROM commerce_orders ORDER BY id')).rows,
+    });
+    const preserved = await histories();
+    // Build the runner ledger for the actual pre-cutover schema, then let the real runner apply 022.
+    await db.query('CREATE TABLE schema_migrations(name TEXT PRIMARY KEY,checksum TEXT NOT NULL,applied_at TIMESTAMPTZ NOT NULL DEFAULT now())');
+    for (const name of (await readdir(directory)).filter(name=>name.endsWith('.sql') && name<'022_password_cutover.sql').sort()) {
+      const sql=await readFile(new URL(name,directory),'utf8');
+      await db.query('INSERT INTO schema_migrations(name,checksum) VALUES($1,$2)',[name,createHash('sha256').update(sql).digest('hex')]);
+    }
+    const migrate=()=>promisify(execFile)('npm',['run','db:migrate'],{env});
+    await migrate();
+    expect(await histories()).toEqual(preserved);
+    expect((await db.query('SELECT id FROM auth_tokens WHERE used_at IS NULL')).rowCount).toBe(0);
+    expect((await db.query('SELECT id FROM sessions WHERE revoked_at IS NULL')).rowCount).toBe(0);
+    expect((await db.query("SELECT name FROM schema_migrations WHERE name='022_password_cutover.sql'")).rowCount).toBe(1);
+    const afterCutover=randomBytes(32).toString('base64url');
+    await db.query(`INSERT INTO sessions(org_id,user_id,hostname,token_hash,expires_at)
+      VALUES($1,$2,$3,$4,clock_timestamp()+interval '1 hour')`, [orgId,credentialUser,host,createHash('sha256').update(afterCutover).digest('hex')]);
+    await migrate();
+    expect((await db.query('SELECT id FROM sessions WHERE user_id=$1 AND revoked_at IS NULL',[credentialUser])).rowCount).toBe(1);
+    expect(await histories()).toEqual(preserved);
+
+    app = await createApp({ databaseUrl: url.href, storageRoot: join(root, 'objects') });
     const org = { orgId, host };
+    expect((await app.inject({method:'GET',url:'/api/auth/session',headers:{host,cookie:`matraca_session=${token}`}})).statusCode).toBe(401);
+    expect((await app.inject({method:'GET',url:'/api/auth/session',headers:{host,cookie:`matraca_session=${afterCutover}`}})).statusCode).toBe(200);
     const issued = await app.inject({ method: 'POST', url: '/api/auth/forgot-password', headers: passwordHeaders(org), payload: { email } });
     expect(issued.statusCode).toBe(202);
     const mailbox = join(root, 'mailbox', orgId), files = await readdir(mailbox);
@@ -73,7 +120,7 @@ it('upgrade 020→021 preserva acesso legado e históricos; primeira senha e see
     expect((await db.query('SELECT password_hash,revision,email_verified_at FROM password_credentials WHERE user_id=$1', [userId])).rows[0]).toEqual(credential);
     const afterSeed = await snapshot();
     expect({ wallets: afterSeed.wallets, entries: afterSeed.entries }).toEqual(financialBeforeSeed);
-    expect(afterSeed.users).toEqual(before.users);
+    expect(afterSeed.users).toEqual(preserved.users.map(({id,org_id,email,name,roles,status})=>({id,org_id,email,name,roles,status})));
     expect(afterSeed.schools).toEqual(before.schools);
     expect(afterSeed.teachers).toEqual(before.teachers);
   } finally {

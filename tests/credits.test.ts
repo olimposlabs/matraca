@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createPasswordProvider } from '../server/passwords.js';
+import { testPassword } from './password-identity-fixture.js';
 import { createApp } from '../server/app.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { createDatabase } from '../server/db.js';
@@ -125,22 +127,14 @@ describe('API de créditos, autorização e orçamento escolar', () => {
   it('login real concede diagnóstico uma única vez ao aluno', async () => {
     const admin = await tenant();
     const student = await person(admin, 'student');
-    const inbox = join(root, 'mailbox', admin.orgId);
-    let previous: string[] = [];
+    const hash = await createPasswordProvider().hash(testPassword);
+    await db.query(`INSERT INTO password_credentials(org_id,user_id,password_hash,email_verified_at)
+      VALUES($1,$2,$3,clock_timestamp())`, [student.orgId,student.userId,hash]);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const requested = await post(student, '/api/auth/request', { email: `${student.userId}@example.test` });
-      expect(requested.statusCode).toBe(202);
-      const files = await readdir(inbox);
-      const added = files.filter(file => !previous.includes(file));
-      expect(added.length).toBe(1);
-      const mail = JSON.parse(await readFile(join(inbox, added[0]), 'utf8'));
-      const link = new URL(mail.link);
-      const intent = requested.cookies.find(item => item.name.startsWith('matraca_login_intent_'))!;
-      const consumed = await app.inject({ method: 'POST', url: link.pathname, payload: { token: link.searchParams.get('token') },
-        headers: { host: student.host, cookie: `${intent.name}=${intent.value}`, 'x-matraca-request': '1' } });
-      expect(consumed.json().destination).toBe('/app');
+      const signed = await post(student, '/api/auth/login', { email: `${student.userId}@example.test`,password:testPassword });
+      expect(signed.statusCode,signed.body).toBe(200);
+      expect(signed.json().destination).toBe('/app');
       expect((await getWallet(db, student)).balance).toBe(1);
-      previous = files;
     }
     expect((await db.query("SELECT id FROM wallet_entries WHERE org_id=$1 AND user_id=$2 AND source='initial'", [student.orgId, student.userId])).rowCount).toBe(1);
   });

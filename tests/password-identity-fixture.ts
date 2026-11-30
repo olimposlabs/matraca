@@ -48,7 +48,7 @@ export function passwordResetToken(mail: PasswordMail) {
 
 /** Only synthetic identities, a dedicated PostgreSQL schema and private temporary mail. */
 export async function createPasswordFixture(options: {
-  identityMode?: 'legacy' | 'password'; passwordProvider?: PasswordProvider;
+  passwordProvider?: PasswordProvider;
 } = {}) {
   const schema = `password_test_${randomUUID().replaceAll('-', '')}`;
   const base = testDatabaseUrl(), control = createDatabase(base), url = new URL(base);
@@ -81,7 +81,7 @@ export async function createPasswordFixture(options: {
     }
     const org = await tenant();
     app = await createApp({ databaseUrl: url.href, storageRoot: join(root, 'objects'),
-      identityMode: options.identityMode ?? 'password', passwordProvider: options.passwordProvider });
+      passwordProvider: options.passwordProvider });
 
     async function seedUser(input: {
       org?: PasswordTenant; email?: string; name?: string; roles?: string[];
