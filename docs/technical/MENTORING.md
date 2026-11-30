@@ -1,6 +1,6 @@
 # Mentorias, revisão humana e plano individual — F10
 
-Estado: backend, interface e 21 testes PostgreSQL locais implementados. A integração global de rotas e a validação E2E estão pendentes. A validação feita pelo autor do módulo não substitui a revisão independente da fase.
+Estado: backend, interface e rotas escolares integrados. A fase 10 foi concluída com revisão independente, CI e validação de interface, conforme o [registro SPI](../EXECUCAO_SPI.md#fase-10). Os 21 testes citados abaixo são evidência histórica do módulo, não uma nova execução. A ampliação para mentores avulsos pertence ao [plano proposto AV01–AV17](../PLANO_AVULSO_MARKETPLACE.md); os contratos deste documento continuam sendo os da mentoria escolar.
 
 ## Permissões e integridade
 
@@ -45,9 +45,9 @@ O player usa `/api/recordings/:recordingId/media` a partir da avaliação consul
 
 ## Interface e integração
 
-`client/mentoring.tsx` exporta `MentoringPage` com `view='student'|'teacher'|'manage'`. O componente inclui seu próprio `AuthenticatedArea`; `mentoring.css` tem seletores próprios e usa as variáveis de branding existentes. Nenhuma edição global de `App.tsx` ou `auth.tsx` foi feita neste módulo.
+`client/mentoring.tsx` exporta `MentoringPage` com `view='student'|'teacher'|'manage'`. O componente inclui seu próprio `AuthenticatedArea`; `mentoring.css` tem seletores próprios e usa as variáveis de branding existentes. A integração de rotas está em `client/App.tsx` e a navegação por papel em `client/auth.tsx`.
 
-Rotas sugeridas para a integração: `/app/mentoring` com `view='student'`, `/teacher/mentoring` com `view='teacher'`, `/admin/mentoring` com `view='manage'`. Acrescentar os links na navegação correspondente ao papel, preservando o guard do servidor.
+Rotas integradas: `/app/mentoring` com `view='student'`, `/teacher/mentoring` com `view='teacher'`, `/admin/mentoring` com `view='manage'`. Os links respeitam a navegação por papel, com autorização efetiva no servidor.
 
 A tela de aluno abre seu próprio plano. Professor/gestor busca alunos autorizados e abre quatro seções paginadas: plano, mentorias, revisões humanas e avaliações. As permissões retornadas pelo backend determinam as ações. Formulários usam diálogo nativo com foco e bloqueio de fechamento durante envio. Conflito de revisão preserva os campos locais e oferece recarga explícita; respostas digitadas são mantidas na recarga.
 
@@ -59,7 +59,7 @@ Migração `010_mentoring.sql`: `mentoring_sessions`, `human_reviews`, `individu
 
 `tests/mentoring.test.ts`: **21 testes passaram** em schema e armazenamento exclusivos, sem alterar demonstração. Cobrem painel/escopo, idempotência concorrente, append-only, correção de mentoria, critério/tempo/modalidade, conservação do relatório IA e saldo, progresso/resposta do aluno, CAS concorrente, papéis cumulativos, referências cruzadas, transferência, quatro revogações e três cenários de revogação durante espera. TypeScript e lint passaram.
 
-Fixtures de avaliações são sintéticas e válidas para o contrato de persistência; não afirmam medir oratória real. O módulo não cria nova avaliação, nova cobrança ou prêmio. A integração da jornada F09 e a validação visual/E2E, revisão independente, CI e SHA final permanecem pendentes.
+Fixtures de avaliações são sintéticas e válidas para o contrato de persistência; não afirmam medir oratória real. O módulo não cria nova avaliação, nova cobrança ou prêmio. A integração, a revisão e os SHAs finais da fase estão registrados no [histórico de execução](../EXECUCAO_SPI.md#fase-10); a validação de interface abaixo descreve a evidência daquela entrega. A homologação manual do fundador permanece separada e pendente no roteiro final.
 
 
 ## Validação de interface

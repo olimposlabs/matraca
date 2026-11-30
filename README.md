@@ -39,12 +39,13 @@ npm run pilot:sandbox -- start --name revisao --port 5174 --examples
 
 O primeiro comando adiciona catálogo, compra simulada de aluno avulso, contrato, uma aula concluída com gravação e mentoria na escola parceira. O segundo cria um ambiente separado e também fecha uma competência de exemplo com relógio financeiro avançado. Para praticar um fechamento desde o início, omita `--examples` e configure o contrato na interface. Consulte a seção de sandbox para a caixa de e-mail e o reset. [Operações locais](docs/OPERATIONS.md)
 
-A gravação, o progresso, a carteira, os pedidos e as faturas são persistidos. O feedback da IA, as transações financeiras e o e-mail são simulações locais. AWS e pipeline de deploy ficam para uma etapa posterior.
+A gravação, o progresso, a carteira, os pedidos e as faturas são persistidos. O modo padrão usa feedback de IA simulado; o modo OpenAI real exige a configuração, as autorizações e os consentimentos descritos no contrato de avaliação. As transações financeiras e o e-mail continuam simulados. AWS e pipeline de deploy ficam para uma etapa posterior.
 
 ## Documentação
 
 - [Roteiro do fundador](docs/GUIA_DO_PILOTO.md)
 - [Plano e registro SPI](docs/EXECUCAO_SPI.md)
+- [Proposta SPI da jornada avulsa e marketplace de mentores](docs/PLANO_AVULSO_MARKETPLACE.md)
 - [Plano de ensino](docs/PLANO_DE_ENSINO.md)
 - [Créditos e faturamento](docs/CREDITOS_E_COBRANCA.md)
 - [Arquitetura](docs/ARCHITECTURE.md)
