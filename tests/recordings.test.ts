@@ -311,6 +311,25 @@ describe('gravações privadas e upload real', () => {
     } finally { pending.request.destroy(); }
   });
 
+  it('mantém praticável uma tarefa cuja meta ainda é um rascunho', async () => {
+    const student = await actor('student', randomUUID(), 'matraca');
+    const goalId = await goal(student, 'Objetivo anterior.');
+    await db.query('UPDATE practice_goals SET objective=NULL,revision=2 WHERE id=$1', [goalId]);
+    const practiceTaskId = await practiceTask(student, { goalId });
+    const path = `/api/recordings/options?purpose=free&practiceTaskId=${practiceTaskId}`;
+    expect((await get(student, `${path}&goalId=${goalId}`)).statusCode).toBe(409);
+    const options = await get(student, path);
+    expect(options.statusCode).toBe(200);
+    expect(options.json()).toMatchObject({ suggestedObjective: 'Preparar o pedido final.',
+      practice: { task: { id: practiceTaskId, revision: 1 } } });
+    expect(options.json().goal).toBeUndefined();
+    const uploaded = await upload(student, { purpose: 'free', source: 'upload', practiceTaskId, practiceTaskRevision: 1 });
+    expect(uploaded.statusCode).toBe(201);
+    expect(uploaded.json().recording.objective).toBe('Preparar o pedido final.');
+    expect((await db.query('SELECT goal_id,practice_task_id FROM recordings WHERE id=$1', [uploaded.json().recording.id])).rows[0])
+      .toEqual({ goal_id: null, practice_task_id: practiceTaskId });
+  });
+
   it('não reaproveita o texto removido da tentativa anterior durante a transmissão', async () => {
     const student = await actor('student', randomUUID(), 'matraca');
     const first = await upload(student);

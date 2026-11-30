@@ -100,6 +100,21 @@ try {
   await expect(page.getByLabel('Objetivo', { exact: true })).toHaveValue('Explicar um ponto e propor um próximo passo em uma reunião.');
   assert.equal((await db.query('SELECT count(*)::int AS total FROM recordings WHERE student_id=$1', [learner.userId])).rows[0].total, 0);
 
+  step = 'tarefa com objetivo em rascunho usa o título sugerido';
+  const draftGoalResponse = await page.request.post(`${base}/api/me/goals`, { headers: { origin: base, 'x-matraca-request': '1' }, data: { clientKey: crypto.randomUUID(), objective: null, situation: 'Ainda estou preparando o contexto' } });
+  assert.equal(draftGoalResponse.status(), 201); const draftGoal = (await draftGoalResponse.json()).goal;
+  await page.goto(`${base}/app/routine?new=1`);
+  await page.getByLabel('Título da tarefa', { exact: true }).fill('Organizar o começo da minha fala');
+  await page.getByLabel('Objetivo vinculado', { exact: true }).selectOption(draftGoal.id);
+  const draftTask = (await (await action(page, '/api/me/practice-tasks', 'POST', 'Salvar tarefa', 201)).json()).task;
+  await expect(page.locator('.practice-task-list article')).toHaveCount(3);
+  const draftCard = page.locator('.practice-task-list article').filter({ has: page.getByRole('heading', { name: draftTask.title, exact: true }) });
+  await expect(draftCard.getByRole('link', { name: 'Praticar esta tarefa', exact: true })).toHaveAttribute('href', `/app/recordings?practiceTaskId=${draftTask.id}`);
+  await draftCard.getByRole('link', { name: 'Praticar esta tarefa', exact: true }).click();
+  await expect(page).toHaveURL(`${base}/app/recordings?practiceTaskId=${draftTask.id}`);
+  await expect(page.getByLabel('Objetivo', { exact: true })).toHaveValue(draftTask.title);
+  await expect(page.getByText(`Tarefa: ${draftTask.title}`, { exact: true })).toBeVisible();
+
   step = 'gravação real e avaliação simulada vinculadas';
   const media = join(fixture.root, 'av05-fala.wav');
   await promisify(execFile)(ffmpeg.path, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=16000:duration=2', '-c:a', 'pcm_s16le', media]);
@@ -150,7 +165,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 }); await expect(page.getByRole('heading', { name: 'Revisão da semana', exact: true })).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await mkdir(resolve('.data'), { recursive: true }); await page.screenshot({ path: resolve('.data/av05-weekly-mobile.png'), fullPage: true });
-  await page.goto(`${base}/app/routine`); await expect(page.locator('.practice-task-list article')).toHaveCount(3); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await page.screenshot({ path: resolve('.data/av05-routine-mobile.png'), fullPage: true });
+  await page.goto(`${base}/app/routine`); await expect(page.locator('.practice-task-list article')).toHaveCount(4); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await page.screenshot({ path: resolve('.data/av05-routine-mobile.png'), fullPage: true });
   await page.route('**/api/me/weekly-review', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Indisponível"}' }));
   await page.goto(`${base}/app/weekly-review`); await expect(page.getByRole('alert')).toBeVisible(); await expect(page.getByTestId('weekly-recordings')).toHaveCount(0); await page.unroute('**/api/me/weekly-review');
 
@@ -161,8 +176,8 @@ try {
   await expect(partnerPage.getByRole('heading', { name: 'Veja o que muda a cada tentativa.', exact: true })).toBeVisible(); await expect(partnerPage.getByRole('link', { name: 'Minhas turmas', exact: true })).toBeVisible();
   assert.equal((await partnerPage.request.get(`${partnerBase}/api/me/routine`)).status(), 403);
   await partnerPage.goto(`${partnerBase}/app/routine`); await expect(partnerPage).toHaveURL(`${partnerBase}/app/journey`);
-  await partnerContext.close(); assert.deepEqual(pageErrors, []); assert.equal((await tasks()).length, 3);
-  await writeFile(artifact, JSON.stringify({ ok: true, phase: 'AV05', head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), recordedAt: new Date().toISOString(), syntheticOnly: true, browser: 'Chromium', routineResume: true, tasksSelfReported: true, concurrentEditPreserved: true, templateExplicit: true, realMediaAttempts: 2, failedEvaluationReleased: true, goalAndPreviousLinked: true, comparableDistinctRecordings: true, removedReportHistory: true, weeklySeparated: true, partnerPreserved: true, keyboard: true, pageErrors, screenshots: ['av05-weekly-mobile.png', 'av05-routine-mobile.png'] }, null, 2));
+  await partnerContext.close(); assert.deepEqual(pageErrors, []); assert.equal((await tasks()).length, 4);
+  await writeFile(artifact, JSON.stringify({ ok: true, phase: 'AV05', head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), recordedAt: new Date().toISOString(), syntheticOnly: true, browser: 'Chromium', routineResume: true, tasksSelfReported: true, concurrentEditPreserved: true, templateExplicit: true, draftGoalTaskFallback: true, realMediaAttempts: 2, failedEvaluationReleased: true, goalAndPreviousLinked: true, comparableDistinctRecordings: true, removedReportHistory: true, weeklySeparated: true, partnerPreserved: true, keyboard: true, pageErrors, screenshots: ['av05-weekly-mobile.png', 'av05-routine-mobile.png'] }, null, 2));
   process.stdout.write('AV05: rotina, tarefas próprias, modelos, repetição, falha, evolução, retenção, revisão semanal e parceiro passaram.\n');
   await context.close();
 } catch (cause) {

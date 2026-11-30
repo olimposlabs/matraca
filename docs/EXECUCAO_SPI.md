@@ -103,6 +103,8 @@ Em Node 24, passaram 547 testes em 41 arquivos, além de lint, tipos, build, CSP
 
 Na revisão cruzada, a leitura passou a separar vídeo com áudio e vídeo silencioso e a deduplicar avaliações da mesma gravação no comparativo. A história completa permanece consultável. Foram corrigidos a herança da meta no foco originado de relatório e o tratamento de revisão explícita na gravação quando a meta é inferida. O teste verifica que uma revisão antiga retorna conflito sem deixar mídia.
 
+O primeiro ciclo Codex da PR #49 apontou dois P2. O atalho de tarefa enviava uma meta em rascunho como requisito e a evolução direta ocultava grupos de cursos já existentes. O atalho passa apenas o identificador da tarefa e o estúdio pode usar o título quando a meta estiver em branco. “Comparar atividades de curso” abre a visualização educacional anterior. Passaram 548 testes locais após as correções, o Chromium da AV05 com a meta em branco e o curso completo com acesso aos grupos do curso.
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.

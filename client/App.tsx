@@ -45,6 +45,7 @@ const OnboardingPage = lazy(() => import('./avulso-journey').then(page => ({ def
 const ClientAccountPage = lazy(() => import('./avulso-journey').then(page => ({ default: page.ClientAccountPage })));
 const JourneyPage = lazy(() => import('./journey').then(page => ({ default: page.JourneyPage })));
 const EvolutionPage = lazy(() => import('./goal-evolution').then(page => ({ default: page.ClientEvolutionPage })));
+const CourseEvolutionPage = lazy(() => import('./journey').then(page => ({ default: page.EvolutionPage })));
 const PracticeRoutinePage = lazy(() => import('./practice-routine').then(page => ({ default: page.PracticeRoutinePage })));
 const PracticeModelsPage = lazy(() => import('./practice-routine').then(page => ({ default: page.PracticeModelsPage })));
 const WeeklyReviewPage = lazy(() => import('./practice-routine').then(page => ({ default: page.WeeklyReviewPage })));
@@ -308,6 +309,7 @@ function AppShell() {
       '/account': 'Minha conta — Matraca',
       '/app/journey': 'Minha jornada — Matraca',
       '/app/evolution': 'Minha evolução — Matraca',
+      '/app/evolution/courses': 'Evolução das atividades de curso — Matraca',
       '/app/routine': 'Minha rotina — Matraca',
       '/app/practice-models': 'Modelos de prática — Matraca',
       '/app/weekly-review': 'Revisão da semana — Matraca',
@@ -366,6 +368,7 @@ function AppShell() {
             <Route path="/account" element={<ClientAccountPage />} />
             <Route path="/app/journey" element={<JourneyPage />} />
             <Route path="/app/evolution" element={<EvolutionPage />} />
+            <Route path="/app/evolution/courses" element={<CourseEvolutionPage />} />
             <Route path="/app/routine" element={<PracticeRoutinePage />} />
             <Route path="/app/practice-models" element={<PracticeModelsPage />} />
             <Route path="/app/weekly-review" element={<WeeklyReviewPage />} />

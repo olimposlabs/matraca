@@ -56,6 +56,8 @@ Uma gravação livre ou diagnóstica pode receber `previousRecordingId` para rep
 
 A evolução avulsa separa avaliações pela meta e revisão, modalidade, provedor, rubrica, finalidade, cenário e objetivo da gravação. As modalidades distinguem áudio, vídeo com áudio e vídeo sem áudio. O comparativo exige gravações distintas compatíveis na mesma página e usa a avaliação compatível mais recente de cada gravação. Todas as avaliações continuam no histórico, inclusive quando a reavaliação falha. Critério sem evidência fica sem nota. O histórico identifica relatórios removidos sem recompor rubrica, resultados ou foco. O autorrelato vem da tarefa própria. A autoria de acompanhamento escolar continua em seu módulo. Os serviços de mentores serão ligados nas fases de entrega humana.
 
+Em Evolução, “Comparar atividades de curso” leva a `/app/evolution/courses`, que conserva a visualização educacional e os grupos anteriores. Começar a prática de uma tarefa usa a meta própria quando ela está pronta. Se a meta ainda estiver em rascunho, o estúdio abre com a orientação da tarefa.
+
 A migração 024 conserva gravações antigas sem vínculos novos e acrescenta referências compostas de tarefa e tentativa anterior. Rotinas, tarefas e seus eventos entram no manifesto de remoção explícita. Antes de excluir as tarefas, o expurgo desassocia as gravações do escopo. As referências não ampliam prazos de mídia ou relatório. Pausas, reaberturas e repetições preservam os eventos existentes.
 
 ## Jornada escolar e progresso
