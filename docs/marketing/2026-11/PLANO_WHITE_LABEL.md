@@ -6,7 +6,7 @@ Proposta de trabalho de 25/11/2026, ampliada para equipes comerciais. O objetivo
 
 **Mensagem central:** “Seu método pode continuar entre os encontros.”
 
-**Explicação:** “Conheça o piloto white label do Matraca para organizar práticas de comunicação, critérios e acompanhamento sob a marca da sua organização.” A main `2a7b728` possui integração real OpenAI, com teste técnico documentado em 24/11/2026 sobre mídia sintética. Qualidade pedagógica e homologação humana continuam pendentes. Para esta biblioteca, a demonstração editorial usa provedor simulado e deve ser identificada assim. Uma sessão real pode ser preparada em ambiente autorizado, distinguindo resultados reais de exemplos simulados.
+**Explicação:** “Conheça o piloto white label do Matraca para organizar práticas de comunicação, critérios e acompanhamento sob a marca da sua organização.” O ensaio técnico de OpenAI real com mídia sintética em 24/11/2026 consta na referência histórica `2a7b728`. Para o retrato vigente da demonstração, consulte o [estado do piloto para o pitch](../../../README.md#estado-do-piloto-para-o-pitch). Qualidade pedagógica e homologação humana continuam pendentes. Para esta biblioteca, a demonstração editorial usa provedor simulado e deve ser identificada assim. Uma sessão real pode ser preparada em ambiente autorizado, distinguindo resultados reais de exemplos simulados.
 
 O comprador institucional procura resolver um problema de programa: continuidade de prática, organização de evidências, consistência entre unidades, experiência do aluno e governança de consumo. O aluno procura desenvolver sua fala. O marketing B2B precisa mostrar as duas perspectivas e comprovar o encaixe operacional antes de discutir expansão.
 

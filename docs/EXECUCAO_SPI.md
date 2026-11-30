@@ -238,7 +238,13 @@ A revisão cruzada e os testes corrigiram a revalidação do prazo depois de esp
 
 A [PR #72](https://github.com/olimposlabs/matraca/pull/72) integrou o head `cfb9e0946b6d9f1af71f4117a0fee1b7364913d1` em `ca6c1a2225fd124b4a05349831b47f2bca90798a`. Passaram [validate](https://github.com/olimposlabs/matraca/actions/runs/46500863721) com 887 testes, [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46500863393) com dezoito roteiros Linux, revisão independente e [Codex](https://github.com/olimposlabs/matraca/pull/72#issuecomment-7290198392) sem achados. A árvore `343798121becc573efb4e950cd5b80ae25aac256` coincide com o head validado.
 
-Passaram 77 regressões em oito arquivos e 21 verificações Chromium da AV10 no merge, com dados sintéticos e zero erros de página. O smoke inclui consentimento, leitura privada, relatório, retenção e regressões de gravação e pagamento. Os workflows da main [CI](https://github.com/olimposlabs/matraca/actions/runs/46502642886) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46502643004) ficaram em acompanhamento. Deploy não aplicável. Homologação manual posterior.
+Passaram 77 regressões em oito arquivos e 21 verificações Chromium da AV10 no merge, com dados sintéticos e zero erros de página. O smoke inclui consentimento, leitura privada, relatório, retenção e regressões de gravação e pagamento. A [CI](https://github.com/olimposlabs/matraca/actions/runs/46502642886) e o [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46502643004) passaram na main. O fechamento documental foi integrado em `37349cb6b88f8012b5eaa88d6c729c709ba66eee`. Sem deploy. [PR #73](https://github.com/olimposlabs/matraca/pull/73) · [CI do fechamento](https://github.com/olimposlabs/matraca/actions/runs/46503916898)
+
+### Aceite local e documentação do pitch · 30/11/2026
+
+O fundador solicitou o sandbox da versão atual para sua rodada manual e a atualização das fontes do pitch. No checkout `37349cb6b88f8012b5eaa88d6c729c709ba66eee`, o sandbox `aceite_final` aplicou o seed e as migrações, compilou o frontend e iniciou os três portais na porta 5182, com IA, e-mail e pagamentos simulados. O Chromium confirmou as telas de entrada, o login e a sessão de aluno avulso, gestor escolar e operador do backoffice. As credenciais de demonstração ficam somente no ambiente local.
+
+A preparação verificou acesso e papéis. A homologação das jornadas, a avaliação pedagógica do feedback e a rodada em celular permanecem pendentes. [Estado do piloto para o pitch](../README.md#estado-do-piloto-para-o-pitch) · [Roteiro de aceite](technical/PILOT_ACCEPTANCE.md#homologação-manual-consolidada)
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

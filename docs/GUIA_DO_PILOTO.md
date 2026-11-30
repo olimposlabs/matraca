@@ -2,7 +2,7 @@
 
 ## Acesso
 
-Entre com e-mail e senha. Contas antigas sem senha usam “Esqueci minha senha”; no terminal, consulte `npm run inbox -- --email EMAIL --host HOST`, abra a recuperação e defina a senha, depois entre. Novos clientes e mentores confirmam cadastro por código, e convites escolares têm ativação por código. Nenhum código ou link de recuperação entra automaticamente na conta. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md)
+Entre com e-mail e senha. Para a primeira entrada numa conta de demonstração sem senha, use “Esqueci minha senha”, abra a recuperação da caixa local, defina a senha e faça login. Novos clientes e mentores confirmam o cadastro por código. Convites escolares têm ativação por código. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md) · [Caixa de e-mail do sandbox](OPERATIONS.md#sandbox-com-dados-separados)
 
 ## Cliente avulso
 
@@ -46,6 +46,8 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 3. De volta ao pedido, compare preço, prazo e entregas das propostas. Se você publicar outra versão do resumo, uma proposta anterior precisa ser atualizada antes de entrar na seleção. Selecione uma proposta por até quinze minutos ou libere a escolha antes do prazo. A seleção nesta etapa não cria compra.
 4. Abra **Pessoas bloqueadas** na navegação de cliente ou mentor para desfazer um bloqueio que você fez. A opção continua disponível quando a conversa deixa de existir.
 5. No backoffice, abra as denúncias do marketplace. Confira o contexto disponível do caso aberto e registre a decisão. É possível ocultar a mensagem denunciada ao resolver o caso.
+
+O checkout simulado e a autorização de gravação ou relatório por pedido foram validados em roteiros automatizados com dados isolados. Na demonstração padrão, é possível percorrer catálogo, pedidos, propostas e seleção. A avaliação humana, a aula particular e a mentoria com plano dependem das liberações AV11, AV12 e AV13. A mentoria escolar abaixo é uma jornada ativa do parceiro. [Estado do marketplace](technical/MARKETPLACE.md#disponibilidade-dos-serviços)
 
 ## Escola, professores e aluno parceiro
 
