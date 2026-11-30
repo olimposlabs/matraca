@@ -251,14 +251,15 @@ async function checkRuntimeTables(db: Database) {
       exceptions: [], minNoticeMinutes: 0, bufferBeforeMinutes: 5, bufferAfterMinutes: 5,
     });
     assert.equal(calendar.revision, 1);
+    const lessonMoney = marketplaceMoneySnapshot(8000, 'private_lesson');
     const lessonOrder = (await client.query<MarketplaceOrderRow>(`INSERT INTO marketplace_orders
       (org_id,client_id,mentor_id,service_type,source_kind,offer_id,offer_version,currency,
        gross_cents,commission_bps,commission_cents,mentor_cents,policy_version,client_key,fingerprint,
        checkout_expires_at,content_expires_at)
       VALUES($1,$2,$3,'private_lesson','offer',$4,1,'BRL',$5,$6,$7,$8,$9,$10,$11,
         clock_timestamp()+interval '15 minutes',clock_timestamp()+interval '365 days') RETURNING *`,
-    [orgId, clientId, userId, lessonOfferId, money.grossCents, money.commissionBps,
-      money.commissionCents, money.mentorCents, money.policyVersion, randomUUID(), offerFingerprint])).rows[0];
+    [orgId, clientId, userId, lessonOfferId, lessonMoney.grossCents, lessonMoney.commissionBps,
+      lessonMoney.commissionCents, lessonMoney.mentorCents, lessonMoney.policyVersion, randomUUID(), offerFingerprint])).rows[0];
     await client.query('INSERT INTO marketplace_payments(org_id,order_id) VALUES($1,$2)', [orgId, lessonOrder.id]);
     await client.query(`INSERT INTO marketplace_order_documents(org_id,order_id,document)
       VALUES($1,$2,'{"serviceType":"private_lesson","priceCents":8000}')`, [orgId, lessonOrder.id]);

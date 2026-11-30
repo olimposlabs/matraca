@@ -12,12 +12,12 @@ import {
 import { listMarketplaceSlotsTx, lockMarketplaceCalendarTx, quoteMarketplaceSlotTx, type MarketplaceCalendarTarget } from './marketplace-calendars.js';
 import { hasMarketplacePrivateLessonOccurredTx, readMarketplacePrivateLessonCaseTx } from './marketplace-private-lessons.js';
 import { publishedOfferDocumentSchema } from './mentor-offer-schema.js';
-import { marketplaceMoneySnapshot } from './marketplace-payment-policy.js';
+import { marketplaceMoneySnapshot, marketplacePrivateLessonRefundHours } from './marketplace-payment-policy.js';
 import { hasMarketplaceReviewRecording, missingMarketplaceReviewRecording } from './marketplace-review-checkout.js';
 import { cancelMarketplaceOrderTx } from './marketplace-order-transitions.js';
 import { withMarketplaceCheckout,withMarketplaceOrder,readMarketplaceCheckoutSource,marketplaceOrderAdmission,orderMoney,orderMissing,orderConflict,
   type MarketplaceCheckoutSource,type MarketplaceOrderRow } from './marketplace-order-scope.js';
-import { MARKETPLACE_PRIVATE_LESSON_REFUND_HOURS,MarketplaceOrderError,type CheckoutConfirm,type CheckoutPreview,type CheckoutPreviewInput,type CheckoutSlotSearch,type MarketplaceOrder,
+import { MarketplaceOrderError,type CheckoutConfirm,type CheckoutPreview,type CheckoutPreviewInput,type CheckoutSlotSearch,type MarketplaceOrder,
   type MarketplaceOrderPage,type MarketplaceOrderList,type MarketplaceCancellationMode,type OrderStatus,type PaymentStatus } from './marketplace-order-contract.js';
 
 export interface MarketplaceOrderRuntime {
@@ -49,7 +49,7 @@ async function checkoutSlotQuote(client: PoolClient, scope: MarketplaceParticipa
 }
 
 function previewView(source: MarketplaceCheckoutSource, quote?: SlotQuote, now = source.serverNow): CheckoutPreview {
-  const finance = marketplaceMoneySnapshot(source.document.priceCents);
+  const finance = marketplaceMoneySnapshot(source.document.priceCents, source.document.serviceType);
   const previewFingerprint = hash({ source: source.source, document: source.document, finance, ...(quote ? { booking: quote } : {}) });
   return { source: source.source, previewFingerprint, mentorLabel: source.mentorLabel, document: source.document, finance,
     checkoutExpiresAt: source.checkoutExpiresAt?.toISOString() ?? null,
@@ -80,8 +80,9 @@ async function cancellationMode(client: PoolClient, scope: MarketplaceParticipan
   if (row.human_review_work_started_at && scope.actorSide !== 'mentor') return 'operational';
   if (row.service_type === 'private_lesson' && (booking || requireLessonBooking)) {
     if (await hasMarketplacePrivateLessonOccurredTx(client, row.org_id, row.id)) return null;
-    if (booking?.status !== 'confirmed') return 'operational';
-    const refundDeadline = Date.parse(booking.startsAt) - MARKETPLACE_PRIVATE_LESSON_REFUND_HOURS * 3_600_000;
+    const refundHours = marketplacePrivateLessonRefundHours(row.policy_version);
+    if (booking?.status !== 'confirmed' || refundHours === null) return 'operational';
+    const refundDeadline = Date.parse(booking.startsAt) - refundHours * 3_600_000;
     if (scope.actorSide !== 'mentor' && now.getTime() > refundDeadline) return 'operational';
   }
   return 'full_refund';
@@ -114,7 +115,7 @@ export async function readMarketplaceOrderTx(client:PoolClient,scope:Marketplace
  return {id:row.id,viewer:scope.actorSide,serviceType:row.service_type,status:row.status,paymentStatus:row.payment_status,revision:row.revision,
    source,document,documentState:document?'available':'removed',finance:orderMoney(row),cancellationReason:row.cancellation_reason,
    cancellationPending:!!row.human_review_cancellation_pending_at||lessonCase?.reason==='late_cancellation'||lessonCase?.reason==='privacy_removed',
-   cancellationMode:cancel,booking,
+   cancellationMode:cancel,booking,lessonCase:orderAccess?lessonCase:null,
    checkoutExpiresAt:row.checkout_expires_at.toISOString(),serverNow:now.toISOString(),createdAt:row.created_at.toISOString(),
    contractedAt:row.contracted_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null,
    canSimulate:scope.actorSide==='client'&&row.status==='awaiting_payment'&&row.payment_status==='pending'

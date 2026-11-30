@@ -66,6 +66,7 @@ describe('Checkout e conservação do horário da aula particular', () => {
     expect(slots.some(slot => slot.startsAt === startsAt && slot.timeZone === 'UTC')).toBe(true);
     const bootstrap = await f.preview(customer, first);
     expect(bootstrap.bookingSlot).toBeNull();
+    expect(bootstrap.finance.policyVersion).toBe('marketplace-payment-private-lesson-v1');
     expect((await f.call(customer, ownOrders, 'POST', {
       source: first, clientKey: randomUUID(), termsConfirmed: true, previewFingerprint: bootstrap.previewFingerprint,
     })).statusCode).toBe(409);
@@ -78,6 +79,7 @@ describe('Checkout e conservação do horário da aula particular', () => {
     const held = results[winner].json<{ order: MarketplaceOrder }>().order;
     expect(held.booking).toMatchObject({ status: 'held', startsAt, holdExpiresAt: held.checkoutExpiresAt });
     const paid = await approve([customer, stranger][winner], held);
+    expect(paid.finance).toEqual(bootstrap.finance);
     expect((await f.db.query('SELECT 1 FROM marketplace_private_lesson_outbox WHERE order_id=$1 AND kind=$2', [paid.id, 'reminder'])).rowCount).toBe(2);
   });
 
@@ -104,7 +106,7 @@ describe('Checkout e conservação do horário da aula particular', () => {
   });
 
   it('estorna no limite exato de 24h e encaminha o primeiro instante posterior uma única vez', async () => {
-    const { customer, mentor } = await setup();
+    const { customer, mentor, operator } = await setup();
     const source = await offer(mentor), startsAt = inHours(49), cutoff = Date.parse(startsAt) - 24 * hour;
     const first = await approve(customer, (await f.create(customer, source, startsAt)).order);
     fixedNow = cutoff - 1;
@@ -125,11 +127,23 @@ describe('Checkout e conservação do horário da aula particular', () => {
     const payload = { clientKey: randomUUID(), expectedRevision: second.revision, expectedBookingId: second.booking!.id };
     const cancel = (expectedCancellationMode: string) =>
       f.call(customer, `${orders}/${second.id}/cancel`, 'POST', { ...payload, expectedCancellationMode });
+    expect((await f.call(customer, `${orders}/${second.id}/cancel`, 'POST', {
+      clientKey: payload.clientKey, expectedRevision: payload.expectedRevision, expectedCancellationMode: 'operational',
+    })).statusCode).toBe(409);
+    expect((await f.call(customer, `${orders}/${second.id}/cancel`, 'POST', payload)).statusCode).toBe(409);
+    expect((await f.call(customer, `${orders}/${second.id}/cancel`, 'POST', {
+      ...payload, expectedBookingId: first.booking!.id, expectedCancellationMode: 'operational',
+    })).statusCode).toBe(409);
     expect((await cancel('full_refund')).statusCode).toBe(409);
     const operational = await cancel('operational');
     expect(operational.statusCode, operational.body).toBe(200);
     expect(operational.json().order).toMatchObject({ paymentStatus: 'approved', cancellationPending: true, canCancel: false });
     expect((await cancel('operational')).json().replay).toBe(true);
+    const backoffice = await f.call(operator, `/api/backoffice/marketplace/orders/${second.id}`);
+    expect(backoffice.statusCode, backoffice.body).toBe(200);
+    expect(backoffice.json().order).toMatchObject({
+      document: null, paymentStatus: 'approved', lessonCase: { reason: 'late_cancellation', openedAt: new Date(fixedNow).toISOString() },
+    });
     expect((await f.db.query('SELECT kind FROM marketplace_money_entries WHERE order_id=$1', [second.id])).rows).toEqual([{ kind: 'capture' }]);
   });
 

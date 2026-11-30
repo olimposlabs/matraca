@@ -181,7 +181,9 @@ async function cancel(
       }
     }
     const view = await readMarketplaceOrderTx(client, scope, orderId, runtime);
+    const requireBookingTerms = row.service_type === 'private_lesson' && (view.booking !== null || runtime.requireLessonBooking);
     if (row.revision !== input.expectedRevision || !view.cancellationMode
+      || (requireBookingTerms && (!input.expectedCancellationMode || (view.booking && !input.expectedBookingId)))
       || (input.expectedBookingId && view.booking?.id !== input.expectedBookingId)
       || (input.expectedCancellationMode && view.cancellationMode !== input.expectedCancellationMode)) throw orderConflict();
     const actor = participant(scope), intent = { clientKey: input.clientKey, fingerprint };

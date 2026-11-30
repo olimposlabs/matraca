@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import type { MarketplaceService } from './marketplace-access.js';
 import { marketplaceBookingStartsAtSchema, marketplaceSlotSearchSchema, type MarketplaceBooking, type MarketplaceSlot } from './marketplace-calendar-contract.js';
+import type { PrivateLessonCase } from './marketplace-private-lesson-contract.js';
 import type { PublishedOfferDocument } from './mentor-offer-schema.js';
 
 const version = z.number().int().min(1).max(2_147_483_647);
-export const MARKETPLACE_PRIVATE_LESSON_REFUND_HOURS = 24;
 export const checkoutSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('offer'), offerId: z.uuid(), offerVersion: version }).strict(),
   z.object({
@@ -95,6 +95,7 @@ export interface MarketplaceOrder {
   cancellationPending: boolean;
   cancellationMode: MarketplaceCancellationMode | null;
   booking: MarketplaceBooking | null;
+  lessonCase: PrivateLessonCase | null;
   checkoutExpiresAt: string;
   serverNow: string;
   createdAt: string;

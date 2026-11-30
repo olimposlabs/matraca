@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { MarketplaceOrderRow } from './marketplace-order-scope.js';
-import { MARKETPLACE_PRIVATE_LESSON_REFUND_HOURS } from './marketplace-order-contract.js';
 import { cancelMarketplaceOrderTx, requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
+import { marketplacePrivateLessonRefundHours } from './marketplace-payment-policy.js';
 import {
   hasMarketplacePrivateLessonOccurredTx, openMarketplacePrivateLessonCaseTx, readMarketplacePrivateLessonCaseTx,
 } from './marketplace-private-lessons.js';
@@ -116,9 +116,10 @@ async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) 
         await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
       } else if (!await readMarketplacePrivateLessonCaseTx(client, row.org_id, row.id)
         && !await hasMarketplacePrivateLessonOccurredTx(client, row.org_id, row.id)) {
+        const refundHours = marketplacePrivateLessonRefundHours(row.policy_version);
         const booking = (await client.query<{ refundable: boolean }>(`SELECT starts_at>=clock_timestamp()+make_interval(hours=>$3) AS refundable
-          FROM marketplace_bookings WHERE org_id=$1 AND order_id=$2 AND meeting_number=1 AND status='confirmed'`,
-        [row.org_id, row.id, MARKETPLACE_PRIVATE_LESSON_REFUND_HOURS])).rows[0];
+          FROM marketplace_bookings WHERE org_id=$1 AND order_id=$2 AND meeting_number=1 AND status='confirmed' AND $3::integer IS NOT NULL`,
+        [row.org_id, row.id, refundHours])).rows[0];
         if (booking?.refundable) await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
         else await openMarketplacePrivateLessonCaseTx(client, row, { reason: 'privacy_removed', actor: 'system' });
       }
