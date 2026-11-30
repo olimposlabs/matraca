@@ -1,10 +1,15 @@
-# Matriz proposta de aceite — jornada avulsa e marketplace
+# Matriz de aceite — jornada avulsa e marketplace
 
-Preparada em 30 de novembro de 2026 para o programa SPI AV01–AV17. **Estado: proposta de cobertura; nenhuma jornada AM01–AM35 foi executada ou aprovada por este documento.** O plano do programa define a associação entre jornadas, fases e entregas. Os identificadores AM permanecem estáveis durante a implementação.
+Preparada em 30 de novembro de 2026 para o programa SPI AV01–AV17, aprovado na mesma data. **Estado: cobertura em implementação, com execuções parciais registradas por fase abaixo. Nenhuma execução parcial aprova a jornada inteira.** O plano do programa define a associação entre jornadas, fases e entregas. Os identificadores AM permanecem estáveis durante a implementação.
 
 A baseline consultada é `a15fc0161be047afdf9e1f947b6d78bfb76f9100`. O produto já possui prática, cursos, carteira, comércio simulado, acompanhamento escolar e avaliação mock/OpenAI. Esta matriz verifica os comportamentos novos e as regressões dessas fronteiras; não apresenta funcionalidades propostas como existentes. A [matriz anterior do piloto](PILOT_ACCEPTANCE.md), os [testes do projeto](../TESTING.md) e o [contrato OpenAI](OPENAI.md) continuam referências para regressões.
 
 ## Como registrar o aceite
+
+| Fase | Critérios exercitados e evidência | Limites |
+| --- | --- | --- |
+| AV01 | AM02/AM30: capacidades, mentor distinto de aluno/professor, realm, suspensão e identidade preservada; 34 testes novos e suíte de 412 testes. AM34: PR #38, head `c60ec32`, CI/revisão e fechamento PR #39. [Registro SPI](../EXECUCAO_SPI.md) | Cadastro por senha, perfil público, conta dupla na UI e serviços ainda dependem das fases seguintes; homologação manual pendente |
+| AV02 | AM01/AM03–AM07/AM29: backend de senha/códigos, isolamento, primeira senha sem perda de identidade, uso único, cotas, concorrência e expurgo. 62 testes novos, suíte local de 474 testes, runtime restrito e restauração aprovados. [Registro SPI](../EXECUCAO_SPI.md) | Modo senha opt-in; corte do legado e jornadas de UI/E2E em AV03. Integração remota da fase ainda pendente neste registro |
 
 - **Técnico automatizado:** testes de domínio/HTTP com PostgreSQL, armazenamento e filas locais, mais jornadas de navegador quando o comportamento exige interface. O resultado deve identificar o que foi efetivamente exercitado; uma asserção HTTP não equivale a uma interação de interface.
 - **Homologação manual posterior:** validação do fundador e dos participantes após a implementação, incluindo dispositivos físicos, compreensão das telas, utilidade pedagógica e experiência dos três serviços. Não solicitar homologações intermediárias. Esta pendência não substitui os checks técnicos nem deve ser registrada como aprovação por ausência de resposta.

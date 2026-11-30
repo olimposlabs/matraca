@@ -9,14 +9,15 @@ import { cancelEvaluationInTransaction } from './evaluation/worker.js';
 import { subjectOfSensitiveEvent } from './sensitive-access.js';
 import type { LocalStorage } from './storage.js';
 
-export type PrivacyScope = { orgId?: string; studentId?: string };
+export type PrivacyScope = { orgId?: string; studentId?: string; userId?: string };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const day = 24 * 60 * 60 * 1000;
 const scopeSql = '(($1::uuid IS NULL OR org_id=$1) AND ($2::uuid IS NULL OR student_id=$2))';
 const userScopeSql = 'org_id=$1 AND ($2::uuid IS NULL OR id=$2)';
 const activeRequest = "status IN ('queued','processing')";
 const reportAge = "($1::uuid IS NOT NULL OR created_at<=now()-interval '365 days')";
-const filters = (scope: PrivacyScope) => [scope.orgId ?? null, scope.studentId ?? null];
+const subjectId = (scope: PrivacyScope) => scope.userId ?? scope.studentId;
+const filters = (scope: PrivacyScope) => [scope.orgId ?? null, subjectId(scope) ?? null];
 
 async function scanMailbox(storage: LocalStorage, scope: PrivacyScope, targetEmail: string | undefined, now: number) {
   const root = mailboxRoot(storage.root);
@@ -44,8 +45,8 @@ async function scanMailbox(storage: LocalStorage, scope: PrivacyScope, targetEma
         try { metadata = JSON.parse(raw); } catch { continue; }
         if (metadata?.orgId !== dir.name) continue;
         const expired = typeof metadata.expiresAt === 'string' && Date.parse(metadata.expiresAt) <= now - day;
-        const recipient = metadata.userId ? metadata.userId === scope.studentId : metadata.to === targetEmail;
-        if (scope.studentId ? recipient : scope.orgId || expired) selected.push(path);
+        const recipient = metadata.userId === subjectId(scope) || metadata.to === targetEmail;
+        if (subjectId(scope) ? recipient : scope.orgId || expired) selected.push(path);
       } finally { await handle.close(); }
     }
   }
@@ -58,14 +59,17 @@ async function targets(client: PoolClient, scope: PrivacyScope) {
   const org = await client.query("SELECT id FROM orgs WHERE id=$1 AND kind<>'backoffice'", [scope.orgId]);
   if (!org.rowCount) throw new Error('Organização disponível para limpeza não encontrada.');
   const users = (await client.query<Target>(`SELECT id,email FROM users WHERE ${userScopeSql}
-    AND ($2::uuid IS NULL OR 'student'=ANY(roles)) ORDER BY id`, filters(scope))).rows;
+    AND (NOT $3::boolean OR 'student'=ANY(roles)) ORDER BY id`, [...filters(scope), !!scope.studentId])).rows;
   if (scope.studentId && !users.length) throw new Error('Aluno não encontrado nesta organização.');
+  if (scope.userId && !users.length) throw new Error('Conta não encontrada nesta organização.');
   return users;
 }
 
 function validateScope(scope: PrivacyScope) {
-  if ((scope.orgId && !uuid.test(scope.orgId)) || (scope.studentId && (!scope.orgId || !uuid.test(scope.studentId)))) {
-    throw new Error('Informe os identificadores da organização e, se aplicável, do aluno.');
+  const userId = subjectId(scope);
+  if ((scope.orgId && !uuid.test(scope.orgId)) || (userId && (!scope.orgId || !uuid.test(userId)))
+    || (scope.studentId !== undefined && scope.userId !== undefined)) {
+    throw new Error('Informe a organização e, se aplicável, um único seletor de aluno ou conta.');
   }
 }
 
@@ -74,7 +78,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   const namespace = (await client.query<{ database: string; schema: string; time: Date }>(
     'SELECT current_database() AS database,current_schema() AS schema,now() AS time',
   )).rows[0];
-  const files = await scanMailbox(storage, scope, scope.studentId ? users[0].email : undefined, Number(namespace.time));
+  const files = await scanMailbox(storage, scope, subjectId(scope) ? users[0].email : undefined, Number(namespace.time));
   const parameters = filters(scope);
   const ids = async (statement: string, values: unknown[] = parameters) =>
     (await client.query<{ id: string }>(statement, values)).rows.map(row => row.id);
@@ -101,6 +105,24 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
     AND ($1::uuid IS NULL OR org_id=$1) AND ($2::uuid IS NULL OR user_id=$2) ORDER BY id`);
   const sessions = scope.orgId
     ? await ids('SELECT id FROM sessions WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY id') : [];
+  const credentials = scope.orgId ? (await client.query<{ user_id: string; revision: number; changed_at: Date }>(
+    `SELECT user_id,revision,changed_at FROM password_credentials
+      WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) ORDER BY user_id`, parameters,
+  )).rows : [];
+  const challenges = (await client.query<{
+    id: string; secret_hash: string; attempts: number; expires_at: Date; consumed_at: Date | null; revoked_at: Date | null;
+  }>(`SELECT id,secret_hash,attempts,expires_at,consumed_at,revoked_at FROM identity_challenges
+    WHERE ($1::uuid IS NOT NULL OR expires_at<=now()-interval '24 hours')
+      AND ($1::uuid IS NULL OR org_id=$1)
+      AND ($2::uuid IS NULL OR user_id=$2 OR recipient=$3) ORDER BY id`,
+  [...parameters, subjectId(scope) ? users[0].email : null])).rows;
+  const applications = scope.orgId ? (await client.query<{ user_id: string; revision: number }>(
+    `SELECT user_id,revision FROM mentor_applications
+      WHERE org_id=$1 AND ($2::uuid IS NULL OR user_id=$2) AND status<>'suspended' ORDER BY user_id`, parameters,
+  )).rows : [];
+  const passwordCredentials = credentials.map(row => row.user_id);
+  const identityChallenges = challenges.map(row => row.id);
+  const mentorApplications = applications.map(row => row.user_id);
   const access = await ids(`SELECT id::text AS id FROM sensitive_access_events a
     WHERE ($1::uuid IS NOT NULL OR occurred_at<=now()-interval '90 days') AND ($1::uuid IS NULL OR a.org_id=$1)
       AND ($2::uuid IS NULL OR a.actor_id=$2 OR (${subjectOfSensitiveEvent})=$2)
@@ -115,9 +137,11 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
     WHERE ${scopeSql} AND ${reportAge}
       AND (response<>'' OR snapshot->>'title' IS DISTINCT FROM 'Conteúdo removido' OR snapshot->>'description' IS DISTINCT FROM '')
     ORDER BY id`);
-  const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history };
+  const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history,
+    passwordCredentials, identityChallenges, mentorApplications };
   const fingerprint = createHash('sha256').update(JSON.stringify([
-    namespace.database, namespace.schema, storage.root, scope.orgId, scope.studentId, users, selection,
+    namespace.database, namespace.schema, storage.root, scope.orgId, scope.studentId, scope.userId, users, selection,
+    credentials, challenges, applications,
   ])).digest('hex');
   return {
     ...selection, userIds: users.map(user => user.id),
@@ -125,6 +149,8 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
       fingerprint, accounts: users.length, recordings: media.length, reports: reports.length, mailboxFiles: files.length,
       pendingRequests: pending.length, contexts: contexts.length, recordingMetadata: metadata.length,
       authTokens: tokens.length, sessions: sessions.length, accessEvents: access.length,
+      passwordCredentials: passwordCredentials.length, identityChallenges: identityChallenges.length,
+      mentorApplications: mentorApplications.length,
       mentoringSessions: mentoring.length, humanReviews: reviews.length, planItems: plans.length, planHistory: history.length,
     },
   };
@@ -152,7 +178,7 @@ async function redactMentoring(client: PoolClient, manifest: PrivacyManifest) {
 }
 
 async function freezeScope(client: PoolClient, scope: PrivacyScope, userIds: string[]) {
-  if (!scope.studentId) await client.query(`UPDATE orgs SET status='suspended',
+  if (!subjectId(scope)) await client.query(`UPDATE orgs SET status='suspended',
     privacy_erasure_started_at=COALESCE(privacy_erasure_started_at,now()) WHERE id=$1`, [scope.orgId]);
   await client.query(`UPDATE users SET status='suspended',archived_at=COALESCE(archived_at,now()),
     privacy_erasure_started_at=COALESCE(privacy_erasure_started_at,now()) WHERE id=ANY($1::uuid[])`, [userIds]);
@@ -183,7 +209,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
   const manifest = await db.transaction(async client => {
     if (scope.orgId) {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))', [scope.orgId]);
-      if (!scope.studentId) await client.query('SELECT id FROM orgs WHERE id=$1 FOR UPDATE', [scope.orgId]);
+      if (!subjectId(scope)) await client.query('SELECT id FROM orgs WHERE id=$1 FOR UPDATE', [scope.orgId]);
       await client.query(`SELECT id FROM users WHERE ${userScopeSql} ORDER BY id FOR UPDATE`, filters(scope));
     }
     const plan = await snapshot(client, storage, scope);
@@ -205,11 +231,18 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
         AND NOT EXISTS(SELECT 1 FROM evaluation_results f
           WHERE f.request_id=evaluation_requests.id AND f.report_removed_at IS NULL)`, [manifest.contexts]);
     await client.query('DELETE FROM auth_tokens WHERE id=ANY($1::uuid[])', [manifest.tokens]);
+    // A challenge renewed after a routine retention snapshot must remain usable.
+    await client.query(`DELETE FROM identity_challenges WHERE id=ANY($1::uuid[])
+      AND ($2::boolean OR expires_at<=clock_timestamp()-interval '24 hours')`, [manifest.identityChallenges, !!scope.orgId]);
     await client.query('DELETE FROM sensitive_access_events WHERE id=ANY($1::bigint[])', [manifest.access]);
     await redactMentoring(client, manifest);
     await client.query(`UPDATE recordings SET filename='midia-removida',objective='Conteúdo removido',probe='{}'
       WHERE id=ANY($1::uuid[]) AND media_removed_at IS NOT NULL`, [manifest.metadata]);
     if (scope.orgId) {
+      await client.query('DELETE FROM password_credentials WHERE org_id=$1 AND user_id=ANY($2::uuid[])',
+        [scope.orgId, manifest.passwordCredentials]);
+      await client.query(`UPDATE mentor_applications SET status='suspended',revision=revision+1,updated_at=clock_timestamp()
+        WHERE org_id=$1 AND user_id=ANY($2::uuid[]) AND status<>'suspended'`, [scope.orgId, manifest.mentorApplications]);
       await client.query('DELETE FROM sessions WHERE id=ANY($1::uuid[])', [manifest.sessions]);
       await client.query(`UPDATE users SET email='erased-'||gen_random_uuid()||'@local.invalid',name='Conta removida',
         profile='{}',privacy_erased_at=now() WHERE id=ANY($1::uuid[]) AND privacy_erased_at IS NULL`, [manifest.userIds]);

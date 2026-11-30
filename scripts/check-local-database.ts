@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server/app.js';
-import { createDatabase } from '../server/db.js';
+import { createDatabase, type Database } from '../server/db.js';
+import { createPasswordProvider } from '../server/passwords.js';
 import { requireRuntimeDatabase } from '../server/db-runtime.js';
 import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import { startPostgresCluster } from './db-start.js';
@@ -25,6 +27,35 @@ function postgresUtility(name: string, databaseUrl: string, args: string[], inpu
     'matraca-secure-db-postgres-1', name, '-h', '127.0.0.1', '-U', url.username, '-d', url.pathname.slice(1), ...args],
   { env: { ...process.env, PGPASSWORD: decodeURIComponent(url.password) }, input, timeout: 30000, maxBuffer: 8 * 1024 * 1024,
     stdio: ['pipe', 'pipe', 'ignore'] });
+}
+
+async function checkPasswordTables(db: Database) {
+  const encoded = await createPasswordProvider().hash('Senha sintética para ensaio do runtime 42!');
+  await db.transaction(async client => {
+    await client.query('SAVEPOINT password_runtime_probe');
+    const orgId = (await client.query<{ id: string }>("SELECT id FROM orgs WHERE slug='matraca'")).rows[0].id;
+    const userId = randomUUID(), challengeId = randomUUID();
+    const email = `${userId}@example.test`;
+    await client.query(`INSERT INTO users(id,org_id,email,name,roles,status)
+      VALUES($1,$2,$3,'Ensaio de credencial',ARRAY['mentor'],'active')`, [userId, orgId, email]);
+    await client.query(`INSERT INTO password_credentials(org_id,user_id,password_hash,email_verified_at)
+      VALUES($1,$2,$3,clock_timestamp())`, [orgId, userId, encoded]);
+    await client.query('UPDATE password_credentials SET revision=revision+1 WHERE user_id=$1', [userId]);
+    assert.equal((await client.query('SELECT revision FROM password_credentials WHERE user_id=$1', [userId])).rows[0].revision, 2);
+    await client.query(`INSERT INTO identity_challenges(id,org_id,hostname,user_id,purpose,recipient,secret_hash,expires_at)
+      VALUES($1,$2,'localhost',$3,'password_reset',$4,$5,clock_timestamp()+interval '15 minutes')`,
+    [challengeId, orgId, userId, email, createHash('sha256').update(challengeId).digest('hex')]);
+    await client.query('UPDATE identity_challenges SET attempts=attempts+1 WHERE id=$1', [challengeId]);
+    assert.equal((await client.query('SELECT attempts FROM identity_challenges WHERE id=$1', [challengeId])).rows[0].attempts, 1);
+    await client.query('INSERT INTO mentor_applications(org_id,user_id) VALUES($1,$2)', [orgId, userId]);
+    await client.query("UPDATE mentor_applications SET status='suspended' WHERE user_id=$1", [userId]);
+    assert.equal((await client.query('SELECT status FROM mentor_applications WHERE user_id=$1', [userId])).rows[0].status, 'suspended');
+    await client.query('DELETE FROM identity_challenges WHERE id=$1', [challengeId]);
+    await client.query('DELETE FROM password_credentials WHERE user_id=$1', [userId]);
+    await client.query('DELETE FROM mentor_applications WHERE user_id=$1', [userId]);
+    // User creation also writes historical billing references. Roll back the whole synthetic probe.
+    await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
+  });
 }
 try {
   const primary = await provisionLocalDatabase(profiles[0]);
@@ -56,6 +87,7 @@ try {
   const targetDb = createDatabase(migrated.runtimeUrl);
   try {
     await requireRuntimeDatabase(targetDb, migrated.runtimeUrl);
+    await checkPasswordTables(targetDb);
     assert.equal((await targetDb.query("SELECT name FROM orgs WHERE slug='matraca'")).rows[0].name, 'Histórico sintético a preservar');
   } finally { await targetDb.close(); }
   const replacement = await provisionLocalDatabase(profiles[1], { rotateRuntime: true });
@@ -74,6 +106,7 @@ try {
   const current = await app.db.pool.connect();
   try {
     await requireRuntimeDatabase(app.db, primary.runtimeUrl);
+    await checkPasswordTables(app.db);
     await assert.rejects(() => requireRuntimeDatabase(owner, primary.migrationUrl), /papel de runtime/u);
     const alteredRole = new URL(localDatabaseConnection('bootstrap'));
     alteredRole.pathname = new URL(primary.runtimeUrl).pathname;
@@ -96,7 +129,7 @@ try {
     const active = await app.db.query("SELECT 1 FROM pg_stat_activity WHERE pid=$1 AND datname=current_database() AND xact_start IS NOT NULL AND state<>'idle'", [pid]);
     assert.equal(active.rowCount, 1, 'O faturamento enxerga transações da API e do worker no papel de runtime.');
     await current.query('ROLLBACK');
-    process.stdout.write('Papéis isolados, restauração de backup sintético, rotação de credencial, API e visibilidade do faturamento conferidas.\n');
+    process.stdout.write('Papéis isolados, credenciais/códigos com runtime restrito antes e após restauração, rotação, API e faturamento conferidos.\n');
   } finally { current.release(true); await app.close(); await owner.close(); }
 } finally {
   try {
