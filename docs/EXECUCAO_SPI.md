@@ -18,7 +18,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV04 | Concluída tecnicamente | PR #45, merge `7bb3893`; fechamento PR #47, merge `7de5b6c`; CI/revisões e smoke pós-merge |
 | AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; fechamento PR #50, merge `bedc046`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
 | AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; fechamento PR #54, merge `cef2804`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
-| AV07 | Validação técnica | Base `cef2804`, ofertas, versões e catálogo |
+| AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
 | AV08–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -146,6 +146,10 @@ Em Node 24, passaram 702 testes em 51 arquivos. A migração 026 e o upgrade 025
 A revisão cruzada encontrou uma divergência de Unicode na busca por nome e especialidade. A consulta normaliza o texto do catálogo e o termo, com regressão HTTP. Filtros e textos com U+0000 agora recebem erro de entrada antes da consulta ou persistência. O roteiro Chromium passou após corrigir nomes acessíveis dos filtros e a apresentação dos campos. Exercitou publicação dos três tipos, filtro, preço exato, versão e conflito concorrente, pausa, retomada, arquivo, suspensão, isolamento do parceiro e ausência de movimentação de carteira. A suíte agrega quinze roteiros.
 
 A árvore de validação `8097fc71159ec9ab8c6d3d0f48357dfd1f280276` incorporou as [PRs #55](https://github.com/olimposlabs/matraca/pull/55) e [#56](https://github.com/olimposlabs/matraca/pull/56) da RB02, que alteraram somente o registro SPI e os roteiros de cadastro e sandbox. O build e o Chromium da AV07 passaram na árvore combinada.
+
+A [PR #57](https://github.com/olimposlabs/matraca/pull/57) integrou em `de9abf548caadb0ba36036610d5302c4d249a8f1`. No head `2c3ab76aa55c70b9a231a1c29894a07a1f935b0f` passaram [CI `46473439985`](https://github.com/olimposlabs/matraca/actions/runs/46473439985) com 702 testes, [Business E2E `46473439962`](https://github.com/olimposlabs/matraca/actions/runs/46473439962) com quinze roteiros Linux, revisão independente e [Codex](https://github.com/olimposlabs/matraca/pull/57#issuecomment-7286310130) sem achados pendentes. A árvore integrada é igual à revisada.
+
+Passaram 132 regressões em nove arquivos e o Chromium da AV07 no merge. As regressões incluíram schema, oferta, versão, concorrência, upgrade, perfis, capacidades, fotos e privacidade. Os workflows da main [CI `46475000399`](https://github.com/olimposlabs/matraca/actions/runs/46475000399) e [Business E2E `46475000512`](https://github.com/olimposlabs/matraca/actions/runs/46475000512) ficaram em acompanhamento. Os workflows efetivos não têm deploy. Homologação manual posterior.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
