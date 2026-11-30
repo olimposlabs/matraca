@@ -152,5 +152,5 @@ export interface MarketplaceProgramCommandResult {
 }
 
 export class MarketplaceProgramError extends Error {
-  constructor(public readonly statusCode: 400 | 403 | 404 | 409, message: string) { super(message); }
+  constructor(public readonly statusCode: 400 | 403 | 404 | 409 | 422, message: string) { super(message); }
 }

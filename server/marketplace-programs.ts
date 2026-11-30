@@ -490,7 +490,7 @@ export async function openMarketplaceProgramCheckIn(
       ? await readMarketplaceMaterialAccess(db, scope, order, input.grantId, 'metadata', services, clock) : null;
     const now = await clock(db);
     if (evidence && (!evidence.ok || evidence.access.expiresAt <= now)) {
-      throw new MarketplaceProgramError(409, 'Escolha uma evidência com compartilhamento ativo neste pedido.');
+      throw new MarketplaceProgramError(422, 'A evidência está indisponível. Escolha um compartilhamento ativo ou envie somente o texto.');
     }
     const week = Math.floor((now.getTime() - Date.parse(view.startsAt)) / weekMs) + 1;
     if (now.getTime() >= Date.parse(view.activityEndsAt) || week !== view.checkInWeek) throw conflict();

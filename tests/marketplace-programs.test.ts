@@ -162,7 +162,7 @@ describe('AV13: programa, plano assinado, atividade e aceite', () => {
     expect(checkInView).toMatchObject({ status: 'active', checkInWeek: 1, checkInsRemaining: 1 });
     await item.send(item.buyer, '/check-ins', {
       ...command(checkInView), message: 'Este arquivo não faz parte do pedido.', grantId: randomUUID(),
-    }, 409);
+    }, 422);
     const { id: recordingId } = await f.recording(item.buyer);
     const materialsPath = item.orderPath + '/materials';
     const proof = { resource: { kind: 'recording', recordingId }, expectedMaterialsRevision: 0 };

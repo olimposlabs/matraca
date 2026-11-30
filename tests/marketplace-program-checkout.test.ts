@@ -233,7 +233,7 @@ describe('AV13: agenda, liquidação e materiais do programa', () => {
     const checkIn = (id: string, expectedRevision: number) => f.call(customer, `${orders}/${id}/program/check-ins`, 'POST', {
       expectedRevision, clientKey: randomUUID(), message: 'Prática autorizada para este programa.', grantId: evidence.id,
     });
-    expect((await checkIn(second.id, secondView.revision)).statusCode).toBe(409);
+    expect((await checkIn(second.id, secondView.revision)).statusCode).toBe(422);
     const sent = await checkIn(first.id, firstView.revision);
     expect(sent.statusCode, sent.body).toBe(201);
     expect((await readProgram(mentor, first)).checkIns[0].evidence).toEqual({ state: 'available', grantId: evidence.id });
@@ -257,10 +257,16 @@ describe('AV13: agenda, liquidação e materiais do programa', () => {
     const result = await f.call(customer, `${orders}/${paid.id}/program/check-ins`, 'POST', {
       expectedRevision: before.revision, clientKey: randomUUID(), message: 'Evidência no limite da concessão.', grantId: evidence.id,
     });
-    expect(result.statusCode, result.body).toBe(409);
-    expect(result.json().error).toContain('compartilhamento ativo');
+    expect(result.statusCode, result.body).toBe(422);
+    expect(result.json().error).toContain('somente o texto');
     expect(clockSequence).toHaveLength(0);
     expect((await readProgram(customer, paid)).checkIns).toEqual([]);
+    fixedNow = expiry;
+    const revised = await f.call(customer, `${orders}/${paid.id}/program/check-ins`, 'POST', {
+      expectedRevision: before.revision, clientKey: randomUUID(), message: 'Evidência no limite da concessão.',
+    });
+    expect(revised.statusCode, revised.body).toBe(201);
+    expect(revised.json().program.checkIns[0]).toMatchObject({ message: 'Evidência no limite da concessão.', evidence: { state: 'none' } });
   });
 
   it('aceita o plano de 24 itens com as descrições Unicode previstas pelo contrato', async () => {
