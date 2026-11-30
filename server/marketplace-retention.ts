@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { MarketplaceOrderRow } from './marketplace-order-scope.js';
-import { cancelMarketplaceOrderTx } from './marketplace-order-transitions.js';
+import { cancelMarketplaceOrderTx, requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
 
 type ParticipantScope = [orgId: string | null, userId: string | null];
 type RevisionRow = { id: string; revision: number };
 type LimitRow = { org_id: string; actor_id: string; action: string; scope_key: string; window_started_at: Date; quantity: number };
-type RetainedOrder = RevisionRow & { request_id: string | null; selection_id: string | null; payment_revision: number | null };
+type RetainedOrder = RevisionRow & { request_id: string | null; selection_id: string | null; payment_revision: number | null;
+  review_revision: number | null; review_status: string | null };
 
 export async function marketplaceRetentionSnapshot(client: PoolClient, scope: ParticipantScope) {
   const requests = (await client.query<RevisionRow>(`
@@ -16,10 +17,12 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
     ORDER BY id`, scope)).rows;
   const requestIds = requests.map(row => row.id);
   const orders = (await client.query<RetainedOrder>(`
-    SELECT o.id,o.revision,o.request_id,o.selection_id,p.revision AS payment_revision
+    SELECT o.id,o.revision,o.request_id,o.selection_id,p.revision AS payment_revision,
+      hr.revision AS review_revision,hr.status AS review_status
     FROM marketplace_orders o
     LEFT JOIN marketplace_payments p ON (p.org_id,p.order_id)=(o.org_id,o.id)
     LEFT JOIN marketplace_order_documents d ON (d.org_id,d.order_id)=(o.org_id,o.id)
+    LEFT JOIN marketplace_human_reviews hr ON (hr.org_id,hr.order_id)=(o.org_id,o.id)
     WHERE (o.source_removed_at IS NULL OR d.document IS NOT NULL)
       AND (($1::uuid IS NULL AND (o.content_expires_at<=now() OR o.request_id=ANY($3::uuid[])))
         OR (o.org_id=$1 AND ($2::uuid IS NULL OR o.client_id=$2 OR o.mentor_id=$2)))
@@ -37,13 +40,16 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
       OR ($2::uuid IS NULL AND occurred_at<=now()-interval '90 days') ORDER BY id`, [reportIds, scope[0]])).rows;
   const counts = (await client.query<{
     requestVersions: number; proposalVersions: number; selections: number; messages: number; decisions: number;
+    humanReviewDeliveries: number; humanReviewNotifications: number;
   }>(`SELECT
     (SELECT count(*)::int FROM marketplace_request_versions WHERE request_id=ANY($1::uuid[])) AS "requestVersions",
     (SELECT count(*)::int FROM marketplace_proposal_versions WHERE proposal_id=ANY($2::uuid[])) AS "proposalVersions",
     (SELECT count(*)::int FROM marketplace_selections WHERE proposal_id=ANY($2::uuid[])) AS selections,
     (SELECT count(*)::int FROM marketplace_messages WHERE proposal_id=ANY($2::uuid[])) AS messages,
-    (SELECT count(*)::int FROM marketplace_report_decisions WHERE report_id=ANY($3::uuid[])) AS decisions`,
-  [requestIds, proposalIds, reportIds])).rows[0];
+    (SELECT count(*)::int FROM marketplace_report_decisions WHERE report_id=ANY($3::uuid[])) AS decisions,
+    (SELECT count(*)::int FROM marketplace_human_review_deliveries WHERE order_id=ANY($4::uuid[])) AS "humanReviewDeliveries",
+    (SELECT count(*)::int FROM marketplace_human_review_outbox WHERE order_id=ANY($4::uuid[])) AS "humanReviewNotifications"`,
+  [requestIds, proposalIds, reportIds, orders.map(row => row.id)])).rows[0];
   const blocks = scope[0] ? (await client.query<{ blocker_id: string; blocked_id: string; revision: number }>(`
     SELECT blocker_id,blocked_id,revision FROM marketplace_blocks
     WHERE org_id=$1 AND ($2::uuid IS NULL OR blocker_id=$2 OR blocked_id=$2) ORDER BY blocker_id,blocked_id`, scope)).rows : [];
@@ -56,11 +62,27 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
   return {
     requests, orders, proposals, reports, access, counts, blocks, limits,
     preview: { requests: requests.length, proposals: proposals.length, reports: reports.length,
-      orderDocuments: orders.length, accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, ...counts },
+      orderDocuments: orders.length, humanReviews: orders.filter(row => row.review_revision !== null).length,
+      accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, ...counts },
   };
 }
 
 type MarketplaceRetention = Awaited<ReturnType<typeof marketplaceRetentionSnapshot>>;
+
+/** Routine raw recording expiry pauses work without touching completed deliveries or finance. */
+export async function flagMarketplaceReviewsWithExpiredMedia(client: PoolClient, recordingIds: string[]) {
+  if (!recordingIds.length) return;
+  const orders = (await client.query<MarketplaceOrderRow>(`SELECT o.* FROM marketplace_orders o
+    JOIN marketplace_human_reviews hr ON (o.org_id,o.id)=(hr.org_id,hr.order_id)
+    WHERE hr.recording_id=ANY($1::uuid[]) AND hr.status IN('in_progress','in_revision')
+      AND o.status='awaiting_inputs' AND o.human_review_cancellation_pending_at IS NULL
+    ORDER BY o.id FOR UPDATE OF o`, [recordingIds])).rows;
+  for (const order of orders) {
+    const active = await client.query(`SELECT 1 FROM marketplace_human_reviews
+      WHERE org_id=$1 AND order_id=$2 AND status IN('in_progress','in_revision')`, [order.org_id, order.id]);
+    if (active.rowCount) await requestMarketplaceReviewCancellation(client, order, null, 'material_unavailable');
+  }
+}
 
 async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) {
   if (!orders.length) return;
@@ -71,13 +93,24 @@ async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) 
   const rows = (await client.query<MarketplaceOrderRow>(
     'SELECT * FROM marketplace_orders WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [orders.map(order => order.id)])).rows;
   for (const row of rows) {
-    if (row.status !== 'cancelled') await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
+    if (row.status !== 'cancelled') {
+      if (row.human_review_work_started_at) {
+        const review = (await client.query<{ status: string }>(`SELECT status FROM marketplace_human_reviews
+          WHERE org_id=$1 AND order_id=$2`, [row.org_id, row.id])).rows[0];
+        if (review?.status !== 'completed') await requestMarketplaceReviewCancellation(client, row, null, 'privacy_removed');
+      } else await cancelMarketplaceOrderTx(client, row, randomUUID(), null, 'privacy_removed');
+    }
     await client.query(`UPDATE marketplace_order_documents SET document=NULL,content_removed_at=clock_timestamp()
       WHERE org_id=$1 AND order_id=$2 AND document IS NOT NULL`, [row.org_id, row.id]);
     await client.query(`UPDATE marketplace_orders SET
       offer_id=NULL,offer_version=NULL,request_id=NULL,request_version=NULL,proposal_id=NULL,proposal_version=NULL,selection_id=NULL,
       source_removed_at=clock_timestamp() WHERE org_id=$1 AND id=$2 AND source_removed_at IS NULL`, [row.org_id, row.id]);
   }
+  const orderIds = rows.map(row => row.id);
+  await client.query('DELETE FROM marketplace_human_review_outbox WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_human_review_commands WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_human_review_deliveries WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_human_reviews WHERE order_id=ANY($1::uuid[])', [orderIds]);
 }
 
 /** The caller has entered privacy maintenance as schema owner. All physical removal here is transactional. */

@@ -6,6 +6,7 @@ import { MARKETPLACE_SERVICES,type MarketplaceServiceAvailability } from './mark
 import type { MarketplaceParticipantsScope } from './marketplace-access-scope.js';
 import { publishedOfferDocumentSchema } from './mentor-offer-schema.js';
 import { marketplaceMoneySnapshot } from './marketplace-payment-policy.js';
+import { hasMarketplaceReviewRecording, missingMarketplaceReviewRecording } from './marketplace-review-checkout.js';
 import { cancelMarketplaceOrderTx } from './marketplace-order-transitions.js';
 import { withMarketplaceCheckout,withMarketplaceOrder,readMarketplaceCheckoutSource,marketplaceOrderAdmission,orderMoney,orderMissing,orderConflict,
   type MarketplaceCheckoutSource,type MarketplaceOrderRow } from './marketplace-order-scope.js';
@@ -19,8 +20,15 @@ function previewView(source:MarketplaceCheckoutSource):CheckoutPreview {
  return {source:source.source,previewFingerprint:hash({source:source.source,document:source.document,finance}),mentorLabel:source.mentorLabel,
    document:source.document,finance,checkoutExpiresAt:source.checkoutExpiresAt?.toISOString()??null,serverNow:source.serverNow.toISOString(),simulated:true};
 }
-export async function previewMarketplaceOrder(request:FastifyRequest,input:{source:CheckoutSource},services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES) {
- return withMarketplaceCheckout(request,input.source,false,async(client,scope)=>previewView(await readMarketplaceCheckoutSource(client,scope,input.source,services)));
+export async function previewMarketplaceOrder(request:FastifyRequest,input:{source:CheckoutSource},services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES,
+ requireReviewMedia=true) {
+ return withMarketplaceCheckout(request,input.source,false,async(client,scope)=>{
+   const source=await readMarketplaceCheckoutSource(client,scope,input.source,services);
+   if(requireReviewMedia&&!await hasMarketplaceReviewRecording(client,request.server.storage,scope,source.document,source.contentExpiresAt)) {
+     throw missingMarketplaceReviewRecording();
+   }
+   return previewView(source);
+ });
 }
 export async function readMarketplaceOrderTx(client:PoolClient,scope:MarketplaceParticipantsScope,id:string,
  services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES):Promise<MarketplaceOrder> {
@@ -37,15 +45,16 @@ export async function readMarketplaceOrderTx(client:PoolClient,scope:Marketplace
    :document&&row.source_kind==='selection'&&row.request_id&&row.proposal_id&&row.proposal_version&&row.selection_id
      ?{kind:'selection',available:true,requestId:row.request_id,proposalId:row.proposal_id,proposalVersion:row.proposal_version,selectionId:row.selection_id}
      :{kind:row.source_kind,available:false};
- const events=(await client.query<{kind:'created'|'activated'|'cancelled';status:OrderStatus;created_at:Date}>(
+ const events=(await client.query<{kind:MarketplaceOrder['events'][number]['kind'];status:OrderStatus;created_at:Date}>(
    'SELECT kind,status,created_at FROM marketplace_order_events WHERE org_id=$1 AND order_id=$2 ORDER BY order_revision LIMIT 10',[scope.orgId,id])).rows;
  return {id:row.id,viewer:scope.actorSide,serviceType:row.service_type,status:row.status,paymentStatus:row.payment_status,revision:row.revision,
    source,document,documentState:document?'available':'removed',finance:orderMoney(row),cancellationReason:row.cancellation_reason,
+   cancellationPending:!!row.human_review_cancellation_pending_at,
    checkoutExpiresAt:row.checkout_expires_at.toISOString(),serverNow:row.server_now.toISOString(),createdAt:row.created_at.toISOString(),
    contractedAt:row.contracted_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null,
    canSimulate:scope.actorSide==='client'&&row.status==='awaiting_payment'&&row.payment_status==='pending'
      &&(await marketplaceOrderAdmission(client,scope,row,services))===null,
-   canCancel:(role||scope.actorSide==='operator')&&row.status!=='cancelled',
+   canCancel:(role||scope.actorSide==='operator')&&row.status!=='cancelled'&&!row.source_removed_at&&!row.human_review_cancellation_pending_at,
    events:events.map(event=>({kind:event.kind,status:event.status,createdAt:event.created_at.toISOString()})),simulated:true};
 }
 async function replayOrder(client:PoolClient,scope:MarketplaceParticipantsScope,input:CheckoutConfirm,services:MarketplaceServiceAvailability) {
@@ -55,7 +64,8 @@ async function replayOrder(client:PoolClient,scope:MarketplaceParticipantsScope,
  if(existing.fingerprint!==intention(input)) throw orderConflict();
  return {order:await readMarketplaceOrderTx(client,scope,existing.id,services),replay:true};
 }
-export async function createMarketplaceOrder(request:FastifyRequest,input:CheckoutConfirm,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES) {
+export async function createMarketplaceOrder(request:FastifyRequest,input:CheckoutConfirm,services:MarketplaceServiceAvailability=MARKETPLACE_SERVICES,
+ requireReviewMedia=true) {
  const actor=await requireIdentity(request);if(actor.org.kind!=='matraca') throw orderMissing();
  // Acknowledged retries remain receipts even when their source was archived or erased.
  const existing=(await request.server.db.query<{id:string}>('SELECT id FROM marketplace_orders WHERE org_id=$1 AND client_id=$2 AND client_key=$3',
@@ -79,6 +89,9 @@ export async function createMarketplaceOrder(request:FastifyRequest,input:Checko
    // Prior-order financial locks may have waited. Recheck the exact source and its deadline now.
    source=await readMarketplaceCheckoutSource(client,scope,input.source,services);
    const preview=previewView(source);if(preview.previewFingerprint!==input.previewFingerprint) throw orderConflict();
+   if(requireReviewMedia&&!await hasMarketplaceReviewRecording(client,request.server.storage,scope,source.document,source.contentExpiresAt)) {
+     throw missingMarketplaceReviewRecording();
+   }
    const money=preview.finance,s=input.source;
    const row=(await client.query<MarketplaceOrderRow>(`INSERT INTO marketplace_orders(org_id,client_id,mentor_id,service_type,source_kind,
      offer_id,offer_version,request_id,request_version,proposal_id,proposal_version,selection_id,currency,gross_cents,commission_bps,commission_cents,mentor_cents,

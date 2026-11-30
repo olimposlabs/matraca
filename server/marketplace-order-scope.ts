@@ -15,6 +15,7 @@ export interface MarketplaceOrderRow {
  status:OrderStatus;revision:number;currency:'BRL';gross_cents:number;commission_bps:number;commission_cents:number;mentor_cents:number;policy_version:string;
  client_key:string;fingerprint:string;checkout_expires_at:Date;content_expires_at:Date;created_at:Date;updated_at:Date;
  contracted_at:Date|null;cancelled_at:Date|null;cancellation_reason:OrderCancellationReason|null;
+ human_review_work_started_at:Date|null;human_review_cancellation_pending_at:Date|null;
 }
 export interface MarketplaceCheckoutSource {
  source:CheckoutSource;document:PublishedOfferDocument;mentorLabel:string;requestVersion:number|null;

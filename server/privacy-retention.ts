@@ -7,7 +7,7 @@ import { mailboxRoot } from './auth.js';
 import type { Database } from './db.js';
 import { cancelEvaluationInTransaction } from './evaluation/worker.js';
 import { dueMentorAsset, retireMentorAssets } from './mentor-asset-retention.js';
-import { eraseMarketplaceRetention, marketplaceRetentionSnapshot } from './marketplace-retention.js';
+import { eraseMarketplaceRetention, flagMarketplaceReviewsWithExpiredMedia, marketplaceRetentionSnapshot } from './marketplace-retention.js';
 import {
   cancelMarketplaceMaterialReaders, eraseMarketplaceMaterialRetention, marketplaceMaterialRetentionSnapshot,
   waitForMarketplaceMaterialReaders,
@@ -283,7 +283,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     if (scope.orgId) {
       await freezeScope(client, scope, plan.userIds);
       await cancelMarketplaceMaterialReaders(client, [], plan.marketplaceMaterials.materials.map(row => row.id));
-    }
+    } else await flagMarketplaceReviewsWithExpiredMedia(client, plan.media);
     return plan;
   });
   if (scope.orgId) {
