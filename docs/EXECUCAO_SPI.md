@@ -249,6 +249,14 @@ Branch `codex/av11-human-review`, base `37349cb6b88f8012b5eaa88d6c729c709ba66eee
 
 O ciclo de atendimento é separado da situação financeira. Preservar captura e estorno pré-trabalho, registrar início verificável e encaminhar cancelamento após início ou perda do insumo para operação. Validar compra direta e por demanda, autoria, mídia expirada, ausência de crédito/relatório de IA, restrições do áudio, reenvio concorrente, revisões e expurgo. A reversão suspende compras e novas entregas, preserva versões previamente publicadas no prazo autorizado e mantém comprovantes. Homologação manual posterior, com pagamento e notificações em simulação local.
 
+#### AV11 — validação local
+
+A avaliação humana está habilitada na configuração normal. O cliente contrata por oferta ou proposta e autoriza a gravação depois do pagamento simulado. A migração 031 conserva rascunho privado, contexto, autoria, versões e notificações, além dos marcadores financeiros mínimos. Os testes verificaram prazo do checkout após espera pelo armazenamento, perda de mídia, escopo do mentor, concorrência, revisão, ausência de lançamento de crédito de IA e expurgo de avaliação iniciada ou já aceita.
+
+O Chromium verificou 23 critérios da AV11 com dados sintéticos e nenhum erro de página. A execução cobriu voz, vídeo WebM reproduzido na compra por proposta, autoria, ausência de IA, duas versões, reenvio após perda da resposta, esclarecimento, aceite, próxima prática, teclado e tela estreita. Também verificou que o rascunho e o foco sobrevivem à consulta de atualização financeira. Uma repetição anterior parou ao abrir a oferta, sem causa confirmada. O roteiro passou a confirmar sessão, documento e retorno do catálogo antes de seguir, com duas repetidas confirmações do fluxo de áudio e a rodada com vídeo.
+
+Passaram lint, tipos, build, CSP, verificação de insumos e FFmpeg. O ensaio de banco aplicou as migrações 001–031 e verificou papel restrito, autoria e imutabilidade do relatório, outbox, restauração e rotação. Revisões independentes examinaram checkout, pagamentos, retenção, concessão, entrega e interface. A resolução operacional de casos parciais e o transporte externo das notificações permanecem posteriores.
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.
