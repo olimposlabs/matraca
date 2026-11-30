@@ -188,12 +188,24 @@ describe('catálogo, pedidos e pagamentos locais simulados', () => {
 
   it('compra curso e créditos atomicamente na versão e preço aceitos, mesmo após arquivo', async () => {
     const { student, operator } = await fixture(); const curriculum = await course(student);
+    const pack = await offer(student, operator);
     const item = await offer(student, operator, { title: 'Curso com práticas', kind: 'course', courseVersionId: curriculum.versionId, coursePriceCents: 12990, creditAmount: 7 });
-    const purchase = await order(student, item.id);
+    const key = randomUUID(), purchase = await order(student, item.id, key);
+    const catalogPath = '/api/commerce/catalog?pageSize=1';
+    const acceptedOffer = { id: item.id, status: 'published', courseVersionId: curriculum.versionId, amountCents: 12990 };
+    await db.query('INSERT INTO course_versions(org_id,course_id,version,document) SELECT org_id,course_id,2,document FROM course_versions WHERE id=$1', [curriculum.versionId]);
+    expect((await call(student, 'GET', catalogPath)).json()).toMatchObject({ total: 2, items: [acceptedOffer] });
+
     await db.query("UPDATE courses SET status='archived' WHERE id=$1", [curriculum.courseId]);
+    expect((await call(student, 'GET', catalogPath)).json()).toMatchObject({ total: 1, items: [{ id: pack.id, amountCents: 900 }] });
+    expect((await call(student, 'GET', `${catalogPath}&page=2`)).json()).toMatchObject({ total: 1, items: [] });
+    expect((await call(operator, 'GET', `${central(student)}/catalog?pageSize=1`)).json()).toMatchObject({ total: 2, items: [acceptedOffer] });
+
     expect((await call(await person(student, 'student'), 'POST', '/api/commerce/orders', { offerId: item.id, clientKey: randomUUID() })).statusCode).toBe(409);
+    expect(await order(student, item.id, key)).toEqual(purchase);
     const result = await call(student, 'POST', `/api/commerce/orders/${purchase.id}/simulate`, { eventId: randomUUID(), status: 'approved' });
-    expect(result.statusCode, result.body).toBe(200); expect(result.json().order).toMatchObject({ status: 'paid', amountCents: 12990 });
+    expect(result.statusCode, result.body).toBe(200);
+    expect(result.json().order).toMatchObject({ status: 'paid', amountCents: 12990, courseVersionId: curriculum.versionId, snapshot: acceptedOffer });
     const entitlement = (await call(student, 'GET', `/api/commerce/orders/${purchase.id}`)).json().entitlement;
     expect(entitlement.creditEntryId).toBeTruthy(); expect(entitlement.courseEnrollmentId).toBeTruthy();
     expect((await db.query('SELECT version_id,source,source_ref FROM course_enrollments WHERE id=$1', [entitlement.courseEnrollmentId])).rows[0]).toEqual({ version_id: curriculum.versionId, source: 'purchase', source_ref: purchase.id });
@@ -220,7 +232,8 @@ describe('catálogo, pedidos e pagamentos locais simulados', () => {
     const courseItem = await offer(student, operator, { title: 'Curso', kind: 'course', courseVersionId: curriculum.versionId, coursePriceCents: 1000, creditAmount: 2 });
     const pack = await offer(student, operator), purchase = await order(student, courseItem.id);
     await db.query("UPDATE orgs SET settings=settings||'{\"coursesEnabled\":false}'::jsonb WHERE id=$1", [student.orgId]);
-    expect((await call(student, 'GET', '/api/commerce/catalog')).json().items.map((item: { id: string }) => item.id)).toEqual([pack.id]);
+    expect((await call(student, 'GET', '/api/commerce/catalog')).json()).toMatchObject({ total: 1, items: [{ id: pack.id }] });
+    expect((await call(operator, 'GET', `${central(student)}/catalog`)).json()).toMatchObject({ total: 2, items: expect.arrayContaining([expect.objectContaining({ id: courseItem.id })]) });
     expect((await call(student, 'POST', `/api/commerce/orders/${purchase.id}/simulate`, { eventId: randomUUID(), status: 'approved' })).statusCode).toBe(409);
     expect((await purchases(student.orgId)).rowCount).toBe(0);
     const packOrder = await order(student, pack.id);

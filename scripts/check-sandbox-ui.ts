@@ -111,7 +111,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const errors: string[] = [];
   context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
-  const directPage = await context.newPage();
+  let directPage = await context.newPage();
   await directPage.goto(direct);
   const skipLink = directPage.getByRole('link', { name: 'Ir para o conteúdo' });
   await expect(skipLink).toBeAttached();
@@ -119,7 +119,7 @@ try {
   await expect(skipLink).toBeFocused();
   await directPage.keyboard.press('Enter');
   await expect(directPage.locator('main#conteudo')).toBeFocused();
-  const partnerPage = await context.newPage(), officePage = await context.newPage();
+  let partnerPage = await context.newPage(), officePage = await context.newPage();
   await login(directPage, direct, 'aluno2@matraca.test');
   await login(partnerPage, partner, 'aluno2@parceiro.test');
   await login(officePage, office, 'operador@matraca.test');
@@ -178,9 +178,20 @@ try {
   assert.equal(pendingTeacher.teacherProfile.approvalStatus, 'pending');
   assert.deepEqual(pendingTeacher.schoolIds, []);
   const before = await snapshot('Antes de reiniciar o sandbox');
+  const sessionCookieFingerprint = async () => createHash('sha256').update(JSON.stringify(
+    (await context.cookies()).filter(cookie => cookie.name === 'matraca_session')
+      .sort((a, b) => a.domain.localeCompare(b.domain) || a.path.localeCompare(b.path)),
+  )).digest('hex');
+  const cookiesBeforeRestart = await sessionCookieFingerprint();
+  // Preserve browser sessions, but discard documents/players attached to the stopped server.
+  await Promise.all([directPage.close(), partnerPage.close(), officePage.close()]);
   await stop();
   assert.equal(await fetch(`${direct}/api/health`).then(() => true, () => false), false);
   await start(false);
+  directPage = await context.newPage();
+  partnerPage = await context.newPage();
+  officePage = await context.newPage();
+  assert.equal(await sessionCookieFingerprint(), cookiesBeforeRestart, 'Reabrir abas conserva as sessões do navegador');
   const after = await snapshot('Depois de reiniciar o sandbox');
   assert.deepEqual(after, before);
   const currentTeacher = (await data(administrator, partner, `/api/education/people/${pendingTeacher.id}`)).person;
