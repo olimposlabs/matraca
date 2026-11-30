@@ -20,6 +20,8 @@ const paymentInput = z.object({ eventId: z.uuid(), status: z.enum(paymentStatuse
 type OfferInput = Omit<z.infer<typeof offerInput>, 'priceTable'> & { priceTable?: PriceTable };
 interface OfferRow extends QueryResultRow { id: string; title: string; kind: 'credits' | 'course'; status: string; revision: number; data: { creditAmount: number; priceTable?: PriceTable; coursePriceCents?: number }; course_id: string | null; course_version_id: string | null }
 interface OrderRow extends QueryResultRow { id: string; org_id: string; student_id: string; studentName?: string; offer_id: string; client_key: string; fingerprint: string; status: 'pending' | 'paid' | 'declined' | 'cancelled'; amount_cents: string; credit_amount: number; course_id: string | null; course_version_id: string | null; snapshot: unknown; created_at: Date; completed_at: Date | null }
+const publishedCourse = (orgIdSql: string, courseIdSql: string) =>
+  `SELECT 1 FROM courses c WHERE c.org_id=${orgIdSql} AND c.id=${courseIdSql} AND c.status='published'`;
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 export function pricingValue<T>(work: () => T): T { try { return work(); } catch (error) { if (error instanceof PricingError) throw new CommerceError(400, error.message); throw error; } }
 const offerView = (row: OfferRow) => ({ id: row.id, title: row.title, kind: row.kind, status: row.status, revision: row.revision,
@@ -116,11 +118,15 @@ export async function registerCommerce(app: FastifyInstance, options: { defaultP
     const prefix = isCentral ? central : '/api/commerce';
     app.get(`${prefix}/catalog`, async request => {
       const access = await commerceAccess(request, isCentral, 'matraca'), page = parseCommerce(pagination, request.query);
-      const predicate = `org_id=$1 AND ($2::boolean OR (status='published' AND (kind='credits' OR $3::boolean)))`;
+      const predicate = `o.org_id=$1 AND ($2::boolean OR (o.status='published'
+        AND (o.kind='credits' OR ($3::boolean AND EXISTS (${publishedCourse('o.org_id', 'o.course_id')})))))`;
       const values = [access.org.id, isCentral, access.org.settings.coursesEnabled !== false];
-      const total = (await app.db.query<{ total: number }>(`SELECT count(*)::integer AS total FROM commerce_offers WHERE ${predicate}`, values)).rows[0].total;
-      const rows = await app.db.query<OfferRow>(`SELECT * FROM commerce_offers WHERE ${predicate} ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5`, [...values, page.pageSize, (page.page - 1) * page.pageSize]);
-      return { items: rows.rows.map(offerView), total, ...page, simulated: true };
+      return app.db.transaction(async client => {
+        await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        const total = (await client.query<{ total: number }>(`SELECT count(*)::integer AS total FROM commerce_offers o WHERE ${predicate}`, values)).rows[0].total;
+        const rows = await client.query<OfferRow>(`SELECT o.* FROM commerce_offers o WHERE ${predicate} ORDER BY o.created_at DESC,o.id DESC LIMIT $4 OFFSET $5`, [...values, page.pageSize, (page.page - 1) * page.pageSize]);
+        return { items: rows.rows.map(offerView), total, ...page, simulated: true };
+      });
     });
     app.get(`${prefix}/orders`, async request => {
       const access = await commerceAccess(request, isCentral, 'matraca'), page = parseCommerce(pagination, request.query);
@@ -171,7 +177,7 @@ export async function registerCommerce(app: FastifyInstance, options: { defaultP
       if (offer.kind === 'course') {
         if (current.org.settings.coursesEnabled === false) throw new CommerceError(409, 'O módulo de cursos está desativado.');
         if ((await client.query('SELECT id FROM course_enrollments WHERE org_id=$1 AND course_id=$2 AND student_id=$3', [current.org.id, offer.course_id, current.actor.user.id])).rowCount) throw new CommerceError(409, 'Você já possui registro neste curso. Verifique seu acesso com a organização.');
-        const available = (await client.query("SELECT id FROM courses WHERE org_id=$1 AND id=$2 AND status='published'", [current.org.id, offer.course_id])).rowCount;
+        const available = (await client.query(publishedCourse('$1', '$2'), [current.org.id, offer.course_id])).rowCount;
         if (!available) throw new CommerceError(409, 'O curso não está disponível para novas compras.');
       }
       const snapshot = offerView(offer);

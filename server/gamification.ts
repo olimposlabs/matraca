@@ -209,20 +209,20 @@ export async function registerGamification(app: FastifyInstance) {
     app.post(`${base}/campaigns`, async (request, reply) => {
       const input = parse(campaignInput, request.body);
       const campaign = await withManager(request, central, true, async (client, orgId, actor) => {
-        if (input.groupId && !(await client.query(
-          "SELECT id FROM education_groups WHERE id=$1 AND org_id=$2 AND status='active'", [input.groupId, orgId],
-        )).rowCount) throw new GamificationError(404, 'Grupo não encontrado.');
         const prizes = [...input.prizes].sort((a, b) => a.position - b.position);
-        const existing = await client.query<Campaign & { sameIntent: boolean }>(
+        const { rows: [existing] } = await client.query<Campaign & { sameIntent: boolean }>(
           `SELECT ${campaignColumns},(group_id IS NOT DISTINCT FROM $3::uuid AND title=$4 AND starts_at=$5
             AND ends_at=$6 AND prizes=$7::jsonb) AS "sameIntent" FROM prize_campaigns WHERE org_id=$1 AND client_key=$2`,
           [orgId, input.clientKey, input.groupId, input.title, input.startsAt, input.endsAt, JSON.stringify(prizes)],
         );
-        if (existing.rows[0]) {
-          if (!existing.rows[0].sameIntent) throw new GamificationError(409, 'Esta solicitação já foi usada com outros valores.');
-          const { sameIntent, ...campaign } = existing.rows[0];
-          return sameIntent ? campaign : null;
+        if (existing) {
+          const { sameIntent, ...campaign } = existing;
+          if (!sameIntent) throw new GamificationError(409, 'Esta solicitação já foi usada com outros valores.');
+          return campaign;
         }
+        if (input.groupId && !(await client.query(
+          "SELECT id FROM education_groups WHERE id=$1 AND org_id=$2 AND status='active'", [input.groupId, orgId],
+        )).rowCount) throw new GamificationError(404, 'Grupo não encontrado.');
         const result = await client.query(
           `INSERT INTO prize_campaigns(org_id,client_key,group_id,title,starts_at,ends_at,prizes,created_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${campaignColumns}`,
