@@ -5,7 +5,9 @@ import { webContentSecurity } from './web-security.js';
 import { createDatabase } from './db.js';
 import { LocalStorage } from './storage.js';
 import { UploadCapacity } from './upload-capacity.js';
-import { registerIdentity } from './auth.js';
+import { registerIdentity, type IdentityMode } from './auth.js';
+import { registerPasswordIdentity } from './password-identity-routes.js';
+import type { PasswordProvider } from './passwords.js';
 import { registerMarketplaceAccess } from './marketplace-access.js';
 import { registerOrganizations } from './organizations.js';
 import { registerEducation } from './education.js';
@@ -28,6 +30,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export interface AppOptions {
+  /** Internal construction seam; normal startup retains legacy identity until AV03. */
+  identityMode?: IdentityMode;
+  passwordProvider?: PasswordProvider;
   databaseUrl?: string;
   storageRoot?: string;
   clientRoot?: string;
@@ -79,7 +84,9 @@ export async function createApp(options: AppOptions = {}) {
       return { status: 'ok', service: 'matraca', database: 'ok', mode: 'local', version: '0.1.0' };
     } catch { return reply.code(503).send({ status: 'unavailable', service: 'matraca', database: 'unavailable', mode: 'local' }); }
   });
-  await registerIdentity(app);
+  const identityMode = options.identityMode ?? 'legacy';
+  await registerIdentity(app, identityMode);
+  if (identityMode === 'password') await registerPasswordIdentity(app, options.passwordProvider);
   await registerMarketplaceAccess(app);
   await registerOrganizations(app);
   await registerEducation(app);

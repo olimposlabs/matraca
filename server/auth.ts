@@ -75,7 +75,9 @@ export function mailboxRoot(storageRoot: string): string {
   return join(dirname(storageRoot), 'mailbox');
 }
 
-export async function registerIdentity(app: FastifyInstance): Promise<void> {
+export type IdentityMode = 'legacy' | 'password';
+
+export async function registerIdentity(app: FastifyInstance, mode: IdentityMode = 'legacy'): Promise<void> {
   const publicPort = Number(process.env.APP_PUBLIC_PORT ?? 5173);
   if (!Number.isInteger(publicPort) || publicPort < 1 || publicPort > 65535) {
     throw new Error('APP_PUBLIC_PORT deve ser uma porta local válida.');
@@ -94,6 +96,7 @@ export async function registerIdentity(app: FastifyInstance): Promise<void> {
   cleanRates.unref();
   app.addHook('onClose', async () => { clearInterval(cleanRates); });
 
+  if (mode === 'legacy') {
   app.post('/api/auth/register', async (request, reply) => {
     assertMutation(request);
     const parsed = registerSchema.safeParse(request.body);
@@ -213,6 +216,8 @@ export async function registerIdentity(app: FastifyInstance): Promise<void> {
     return { destination: current.org.kind === 'backoffice' ? '/backoffice' : '/app' };
   });
 
+  }
+
   app.get('/api/auth/session', async (request) => requireIdentity(request));
 
   app.post('/api/auth/logout', async (request, reply) => {
@@ -221,6 +226,11 @@ export async function registerIdentity(app: FastifyInstance): Promise<void> {
     const token = request.cookies[COOKIE];
     if (token && TOKEN_PATTERN.test(token)) {
       await app.db.transaction(async (client) => {
+        await client.query('SELECT id FROM orgs WHERE id=$1 FOR SHARE',[current.org.id]);
+        const owner = (await client.query<{user_id:string}>(`SELECT user_id FROM sessions
+          WHERE token_hash=$1 AND org_id=$2 AND hostname=$3`, [hash(token),current.org.id,current.hostname])).rows[0];
+        if (owner) await client.query('SELECT id FROM users WHERE id=$1 AND org_id=$2 FOR SHARE',
+          [owner.user_id,current.org.id]);
         const revoked = await client.query<{ user_id: string }>(
           `UPDATE sessions SET revoked_at=now()
            WHERE token_hash=$1 AND org_id=$2 AND hostname=$3 AND revoked_at IS NULL RETURNING user_id`,
@@ -250,6 +260,7 @@ export async function getIdentity(request: FastifyRequest, client?: PoolClient):
      JOIN orgs o ON o.id=s.org_id JOIN domains d ON d.hostname=s.hostname AND d.org_id=s.org_id
      WHERE s.token_hash=$1 AND s.hostname=$2 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
        AND u.status='active' AND u.archived_at IS NULL AND o.status='active'
+       AND u.privacy_erasure_started_at IS NULL AND o.privacy_erasure_started_at IS NULL
        ${client ? 'FOR SHARE OF u,o' : ''}`,
     [hash(token), hostname],
   );
@@ -439,3 +450,6 @@ async function audit(client: PoolClient, orgId: string, userId: string, event: s
   await client.query('INSERT INTO audit_events (org_id,actor_user_id,event_type,metadata) VALUES ($1,$2,$3,$4)',
     [orgId, userId, event, JSON.stringify({ hostname })]);
 }
+
+export { COOKIE as SESSION_COOKIE, SESSION_SECONDS, context as identityContext, assertMutation, realmAllows,
+  browserCookie, hash as hashIdentitySecret };
