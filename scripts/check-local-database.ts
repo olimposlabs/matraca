@@ -9,6 +9,8 @@ import { createDatabase, type Database } from '../server/db.js';
 import { createPasswordProvider } from '../server/passwords.js';
 import { requireRuntimeDatabase } from '../server/db-runtime.js';
 import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
+import { marketplaceMoneySnapshot } from '../server/marketplace-payment-policy.js';
+import { settleMarketplacePayment } from '../server/marketplace-payments.js';
 import { startPostgresCluster } from './db-start.js';
 import { localDatabaseConnection, localDatabaseNames } from '../server/local-database-config.js';
 import { provisionLocalDatabase } from './provision-local-db.js';
@@ -151,6 +153,38 @@ async function checkRuntimeTables(db: Database) {
     await assert.rejects(() => client.query('UPDATE marketplace_blocks SET id=gen_random_uuid(),revision=revision+1 WHERE id=$1', [block.id]),
       { code: '23514' });
     await client.query('ROLLBACK TO SAVEPOINT block_identity_probe');
+    const orderId = randomUUID();
+    const money = marketplaceMoneySnapshot(8000);
+    await client.query(`INSERT INTO marketplace_orders
+      (id,org_id,client_id,mentor_id,service_type,source_kind,request_id,request_version,proposal_id,proposal_version,
+       selection_id,currency,gross_cents,commission_bps,commission_cents,mentor_cents,policy_version,
+       client_key,fingerprint,checkout_expires_at,content_expires_at)
+      VALUES($1,$2,$3,$4,'human_review','selection',$5,1,$6,1,$7,'BRL',$8,$9,$10,$11,$12,$13,$14,
+         clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '364 days')`,
+    [orderId, orgId, clientId, userId, requestId, proposalId, selectionId, money.grossCents, money.commissionBps,
+      money.commissionCents, money.mentorCents, money.policyVersion, randomUUID(), offerFingerprint]);
+    await client.query(`INSERT INTO marketplace_order_documents(org_id,order_id,document)
+      VALUES($1,$2,'{"priceCents":8000}')`, [orgId, orderId]);
+    await client.query('INSERT INTO marketplace_payments(org_id,order_id) VALUES($1,$2)', [orgId, orderId]);
+    const receipt = { orgId, orderId, money, actor: { orgId, userId: clientId } };
+    const captured = await settleMarketplacePayment(client, {
+      ...receipt, eventId: randomUUID(), action: 'simulate', outcome: 'approved', orderStatus: 'awaiting_payment',
+    }, async () => true);
+    assert.equal(captured.effect, 'activate');
+    await client.query(`UPDATE marketplace_orders SET status='awaiting_inputs',revision=revision+1,contracted_at=clock_timestamp()
+      WHERE org_id=$1 AND id=$2`, [orgId, orderId]);
+    const refunded = await settleMarketplacePayment(client, {
+      ...receipt, eventId: randomUUID(), action: 'cancel_order', orderStatus: 'awaiting_inputs',
+    }, async () => false);
+    assert.equal(refunded.payment.status, 'refunded');
+    assert.deepEqual((await client.query(`SELECT kind,gross_delta_cents,commission_delta_cents,mentor_delta_cents
+      FROM marketplace_money_entries WHERE order_id=$1 ORDER BY kind`, [orderId])).rows, [
+      { kind: 'capture', gross_delta_cents: 8000, commission_delta_cents: 800, mentor_delta_cents: 7200 },
+      { kind: 'full_refund', gross_delta_cents: -8000, commission_delta_cents: -800, mentor_delta_cents: -7200 },
+    ]);
+    await client.query('SAVEPOINT order_ledger_probe');
+    await assert.rejects(() => client.query('DELETE FROM marketplace_money_entries WHERE order_id=$1', [orderId]), { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT order_ledger_probe');
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });

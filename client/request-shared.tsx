@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import type { PublicRequestSummary } from '../server/marketplace-request-schema';
 import type { MarketplaceSelection } from '../server/marketplace-selection-state';
 import { mentorDate, mentorFormats, mentorServices } from './mentor-shared';
@@ -12,6 +12,7 @@ export const requestStates = {
   selection_reserved: 'Seleção temporária',
   expired: 'Expirado',
   cancelled: 'Encerrado',
+  contracted: 'Contratado',
 };
 export const requestSituations = {
   presentation: 'Apresentação',
@@ -96,25 +97,38 @@ export function SelectionNotice({
   release?: () => void;
   pending?: boolean;
 }) {
+  const location = useLocation();
   if (!selection) return null;
   return (
     <section className="request-notice" aria-label="Estado da seleção">
       <h2>
-        {selection.status === 'reserved'
-          ? 'Seleção temporária registrada'
-          : selection.status === 'released'
-            ? 'Seleção liberada'
-            : 'Seleção expirada'}
+        {selection.status === 'converted'
+          ? 'Seleção convertida em contratação'
+          : selection.status === 'reserved'
+            ? 'Seleção temporária registrada'
+            : selection.status === 'released'
+              ? 'Seleção liberada'
+              : 'Seleção expirada'}
       </h2>
       <p>
-        {selection.status === 'reserved'
-          ? `Válida até ${mentorDate(selection.expiresAt)} (horário de São Paulo).`
-          : 'Nenhuma contratação foi criada por esta seleção.'}
+        {selection.status === 'converted'
+          ? 'Consulte o pedido de serviço para acompanhar a situação e os valores da simulação.'
+          : selection.status === 'reserved'
+            ? `Válida até ${mentorDate(selection.expiresAt)} (horário de São Paulo).`
+            : 'Esta seleção não pode mais ser usada para confirmar um serviço.'}
       </p>
       <p>
-        A escolha não confirma contratação, pagamento, vaga ou acesso a gravações. A contratação continua
-        fechada.
+        A escolha temporária não confirma pagamento, vaga ou acesso a gravações. O pedido de serviço mantém
+        sua própria situação.
       </p>
+      {selection.status === 'converted' && selection.orderId && (
+        <Link
+          className="button button-primary"
+          to={`${location.pathname.startsWith('/mentor') ? '/mentor/services' : '/app/services'}/${selection.orderId}`}
+        >
+          Consultar pedido de serviço
+        </Link>
+      )}
       {selection.status === 'reserved' && release && (
         <button className="button button-secondary" disabled={pending} onClick={release}>
           Liberar seleção
@@ -126,8 +140,8 @@ export function SelectionNotice({
 export function RequestClosedNotice() {
   return (
     <p className="request-notice">
-      Este espaço permite conhecer propostas e esclarecer condições. Contratação, pagamento e compartilhamento
-      de materiais ainda não estão disponíveis.
+      Este espaço permite conhecer propostas e esclarecer condições. Selecionar uma proposta não confirma
+      pagamento nem compartilha materiais. Confira a disponibilidade do serviço antes de continuar.
     </p>
   );
 }

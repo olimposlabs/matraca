@@ -4,8 +4,8 @@ import { createClientJourneyFixture,type JourneyActor } from './client-journey-f
 
 export const professional:ProfessionalProfile={displayName:'Pessoa profissional',bio:'Ajudo pessoas a preparar apresentações claras e praticar sua comunicação.',
   specialties:['Apresentações'],languages:['Português'],declaredExperience:'Experiência declarada pela pessoa.',formats:['online'],serviceCapabilities:['human_review']};
-export async function createMentorProfileFixture() {
-  const f=await createClientJourneyFixture();
+export async function createMentorProfileFixture(options?: Parameters<typeof createClientJourneyFixture>[0]) {
+  const f=await createClientJourneyFixture(options);
   async function mentor(roles=['mentor']) {
     const actor=await f.actor('matraca',roles);
     await f.db.query('INSERT INTO mentor_applications(org_id,user_id) VALUES($1,$2)',[actor.orgId,actor.userId]);

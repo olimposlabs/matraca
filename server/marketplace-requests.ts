@@ -36,7 +36,7 @@ const different=(draft:RequestDraft,row:RequestRow)=>{
   return !summary||JSON.stringify(publicRequestSummary(draft))!==JSON.stringify(summary)||draft.publicationDays!==row.publication_days;
 };
 function effective(row:RequestRow,selection:MarketplaceSelection|null):RequestStatus {
-  if(row.status==='draft'||row.status==='cancelled') return row.status;
+  if(row.status==='draft'||row.status==='cancelled'||row.status==='contracted') return row.status;
   if(!row.expires_at||row.expires_at<=row.server_now||row.content_expires_at<=row.server_now) return 'expired';
   if(row.status==='selection_reserved'&&selection?.status!=='reserved') return 'open';
   return row.status;
@@ -80,7 +80,7 @@ export async function createOwnRequest(client:PoolClient,actor:AuthIdentity,inpu
     [actor.org.id,actor.user.id,input.clientKey])).rows[0];
   if(prior) {if(prior.fingerprint!==fingerprint) throw conflict();return {created:false,request:await readOwnRequest(client,actor,prior.id)};}
   const count=(await client.query<{total:number}>(`SELECT count(*)::int AS total FROM marketplace_requests
-    WHERE org_id=$1 AND client_id=$2 AND status<>'cancelled' AND created_at>clock_timestamp()-interval '365 days'`,[actor.org.id,actor.user.id])).rows[0].total;
+    WHERE org_id=$1 AND client_id=$2 AND status NOT IN('cancelled','contracted') AND created_at>clock_timestamp()-interval '365 days'`,[actor.org.id,actor.user.id])).rows[0].total;
   if(count>=REQUEST_LIMITS.maxRequests) throw new MarketplaceRequestError(409,'Cancele um pedido anterior antes de criar outro.');
   const id=(await client.query<{id:string}>(`INSERT INTO marketplace_requests(org_id,client_id,service_type,draft,client_key,fingerprint)
     VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[actor.org.id,actor.user.id,draft.serviceType,draft,input.clientKey,fingerprint])).rows[0].id;
@@ -90,6 +90,7 @@ async function commandRow(client:PoolClient,actor:AuthIdentity,id:string,expecte
   let row=await rowFor(client,actor,id,true);if(row.revision!==expectedRevision) throw conflict();
   if(await reconcileRequestSelection(client,actor.org.id,id)) row=await rowFor(client,actor,id);
   if(row.status==='cancelled') throw new MarketplaceRequestError(409,'O pedido foi cancelado.');
+  if(row.status==='contracted') throw new MarketplaceRequestError(409,'Este pedido já originou uma contratação.');
   const selection=await readRequestSelection(client,actor.org.id,id);
   if(effective(row,selection)==='selection_reserved') throw new MarketplaceRequestError(409,'Libere a seleção antes de alterar o pedido.');
   return row;
@@ -103,7 +104,7 @@ export async function saveOwnRequest(client:PoolClient,actor:AuthIdentity,id:str
 }
 export async function previewOwnRequest(query:EducationQuery,actor:AuthIdentity,id:string):Promise<RequestPreview> {
   const own=await readOwnRequest(query,actor,id),draft=own.draft,issues=requestPublicationIssues(draft);
-  if(own.effectiveStatus==='cancelled'||own.effectiveStatus==='selection_reserved') issues.push({path:'status',message:'O estado atual impede a publicação.'});
+  if(['cancelled','selection_reserved','contracted'].includes(own.effectiveStatus)) issues.push({path:'status',message:'O estado atual impede a publicação.'});
   return {requestId:id,expectedRevision:own.revision,publishable:!issues.length,issues,summary:issues.length?null:publicRequestSummary(draft),
     publicationDays:draft.publicationDays,proposedExpiresAt:own.effectiveStatus==='open'&&!own.pendingChanges&&own.expiresAt?own.expiresAt
       :new Date(Math.min(new Date(own.serverNow).getTime()+draft.publicationDays*86400000,new Date(own.contentExpiresAt).getTime())).toISOString(),

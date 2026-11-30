@@ -88,7 +88,7 @@ Uma publicação guarda o documento comercial em `mentor_offer_versions` e move 
 
 O catálogo filtra por serviço, termo, especialidade, idioma, formato, mentor, faixa de preço, data declarada ou prazo de avaliação humana. A busca textual é literal e as páginas têm tamanho limitado, ordenadas por publicação recente ou preço com desempate por ID. A data declarada não cria horário ou reserva. Respostas públicas entregam o documento comercial e a identidade profissional projetada, sem rascunhos, outra versão ou dados privados.
 
-Publicação de oferta e envio de proposta têm autorizações próprias. A oferta publicada não concede contratação, acesso a materiais ou benefício na carteira. O catálogo informa `canContract: false`. A contratação, o calendário e a movimentação financeira simulada são gates de fases posteriores. A remoção explícita da conta apaga ofertas e versões nesta etapa, sem reconstruir o perfil. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local).
+Publicação de oferta e envio de proposta têm autorizações próprias. O catálogo informa `canContract` conforme a disponibilidade do serviço no servidor. A aplicação normal retorna `false` para os três serviços na AV09. A remoção explícita da conta apaga ofertas e versões nesta etapa, após desvincular os documentos de pedido. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local).
 
 ## AV08 — pedidos, propostas e conversa
 
@@ -112,6 +112,25 @@ O mentor envia uma proposta lógica por pedido e pode revisar suas condições p
 A seleção usa a revisão do pedido e da proposta e a versão comercial explícita. A reserva dura até quinze minutos ou até o primeiro prazo de expiração aplicável. O banco mantém uma reserva por pedido. Expiração, suspensão ou bloqueio retiram sua elegibilidade. Uma nova aprovação não reativa reserva encerrada por suspensão. O comando conserva o resultado do reenvio com a mesma chave, inclusive depois do fim da reserva. Selecionar não cria cobrança, pedido de serviço, crédito ou acesso a materiais.
 
 Mensagens são de texto simples e referenciam a versão vista pelo remetente. Cotas por conversa e por conta limitam envios e são transacionais. Bloqueio de qualquer lado fecha novos envios, propostas e seleções e encerra reservas entre as duas pessoas. A área Pessoas bloqueadas permite desfazer um bloqueio próprio depois que a proposta e a conversa saem da retenção. A migração 028 atribui referências aleatórias aos bloqueios existentes e novos. A referência e a revisão identificam o próprio bloqueio, mantendo anônima a conta da outra pessoa. Denúncias ficam privadas para o autor e para a operação. A operação vê contexto limitado e auditado enquanto o caso está aberto e pode ocultar apenas a mensagem denunciada. A exclusão de uma conta retira o acesso ao par antes da remoção física. [Retenção](../OPERATIONS.md#retenção-e-remoção-local)
+
+## AV09 — pedidos e checkout simulado
+
+O cliente pode revisar uma prévia do pedido de serviço por oferta publicada ou por seleção de proposta. A prévia calcula preço e política no servidor e apresenta as condições que o cliente vai confirmar. A criação exige a referência da versão, a confirmação explícita, o fingerprint da prévia e uma chave de idempotência. Reenvio idêntico devolve o pedido original. Um preço novo exige nova prévia para uma compra nova. A vigência do checkout é de até quinze minutos e respeita o prazo da seleção quando a origem é uma proposta.
+
+| Família HTTP | Operações |
+| --- | --- |
+| `POST /api/marketplace/me/orders/preview` | Prévia sem escrita com oferta exata ou proposta reservada |
+| `POST /api/marketplace/me/orders` | Criação do pedido em espera de pagamento |
+| `GET /api/marketplace/me/orders` e `GET /api/marketplace/orders/:id` | Lista e detalhe privados para as duas partes |
+| `POST /api/marketplace/orders/:id/simulate-payment` | Cliente inicia simulação por chave de evento. O servidor escolhe o resultado |
+| `POST /api/marketplace/orders/:id/cancel` | Cancelamento com revisão e chave do comando |
+| `/api/backoffice/marketplace/orders` | Lista, detalhe e cancelamento no escopo do operador, com projeção financeira mínima |
+
+Pagamento aprovado durante a vigência passa o pedido a **aguardando insumos**. Na origem por proposta, a mesma transação converte a reserva, encerra a demanda como contratada e identifica a proposta vencedora. Recusa ou cancelamento termina aquela tentativa. Aprovação que chega após retirada da autorização, cancelamento ou expiração é conciliada com captura e estorno integral, sem ativação. Um callback iniciado pelo cliente pode terminar a conciliação mesmo após revogação da sessão, enquanto a resposta continua exigindo autenticação.
+
+As condições e valores são imutáveis. O documento comercial tem horizonte máximo de 365 dias a partir da criação do pedido de serviço, limitado pelo horizonte do pedido de ajuda de origem. A exclusão explícita encerra e compensa o que ainda estiver em aberto na AV09, apaga as condições copiadas e conserva valores e eventos financeiros mínimos. A expiração não permite recuperar uma cópia pela fonte ainda existente. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local)
+
+O fluxo positivo desta fase usa `AppOptions.marketplaceCheckoutFixture` fornecida por testes isolados. A disponibilidade normal de compra continua dependente dos gates de AV11, AV12 e AV13. A leitura de materiais exige uma concessão específica, prevista para a AV10.
 
 ## Invariantes aprovadas para as fases seguintes
 

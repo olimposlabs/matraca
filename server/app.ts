@@ -8,7 +8,8 @@ import { UploadCapacity } from './upload-capacity.js';
 import { registerIdentity } from './auth.js';
 import { registerPasswordIdentity } from './password-identity-routes.js';
 import type { PasswordProvider } from './passwords.js';
-import { registerMarketplaceAccess } from './marketplace-access.js';
+import { marketplaceCheckoutServices, registerMarketplaceAccess } from './marketplace-access.js';
+import type { MarketplaceCheckoutFixture } from './marketplace-order-contract.js';
 import { registerMentorAssets } from './mentor-assets.js';
 import { registerMentorProfiles } from './mentor-profile-routes.js';
 import { registerMentorOfferCatalog } from './mentor-offer-catalog.js';
@@ -17,6 +18,7 @@ import { registerMarketplaceProposals } from './marketplace-proposal-routes.js';
 import { registerMarketplaceRequests } from './marketplace-request-routes.js';
 import { registerMarketplaceConversations } from './marketplace-conversations.js';
 import { registerMarketplaceReports } from './marketplace-reports.js';
+import { registerMarketplaceOrders } from './marketplace-order-routes.js';
 import { registerOrganizations } from './organizations.js';
 import { registerEducation } from './education.js';
 import { registerCredits } from './credits.js';
@@ -52,6 +54,8 @@ export interface AppOptions {
   billingNow?: (orgId: string) => Date | Promise<Date>;
   /** Proof of a disposable sandbox, checked in each early close transaction. */
   allowEarlySandboxClose?: SandboxCloseGuard;
+  /** Explicit service availability and payment simulation for isolated checkout tests. */
+  marketplaceCheckoutFixture?: MarketplaceCheckoutFixture;
 }
 
 export async function createApp(options: AppOptions = {}) {
@@ -97,16 +101,18 @@ export async function createApp(options: AppOptions = {}) {
   });
   await registerIdentity(app);
   await registerPasswordIdentity(app, options.passwordProvider);
-  await registerMarketplaceAccess(app);
+  const checkoutServices = marketplaceCheckoutServices(options.marketplaceCheckoutFixture);
+  await registerMarketplaceAccess(app, checkoutServices);
   await registerOrganizations(app);
   await registerMentorAssets(app);
   await registerMentorProfiles(app);
-  await registerMentorOfferCatalog(app);
+  await registerMentorOfferCatalog(app, checkoutServices);
   await registerMentorOffers(app);
   await registerMarketplaceRequests(app);
   await registerMarketplaceProposals(app);
   await registerMarketplaceConversations(app);
   await registerMarketplaceReports(app);
+  await registerMarketplaceOrders(app, checkoutServices, options.marketplaceCheckoutFixture);
   await registerEducation(app);
   await registerCredits(app);
   await registerCourses(app);
