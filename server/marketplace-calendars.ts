@@ -10,6 +10,8 @@ export interface MarketplaceCalendarTarget {
   durationMinutes: number;
   availableFrom: string | null;
   latestEndsAt: Date;
+  earliestStartsAt?: Date;
+  programWindow?: { durationWeeks: number; responseBusinessDays: number };
   excludeBookingId?: string;
 }
 
@@ -98,6 +100,7 @@ async function calendarQuotes(
       FROM candidates
       WHERE starts_at>$5::timestamptz AND starts_at>=$5::timestamptz+make_interval(mins=>$6)
         AND starts_at+make_interval(mins=>$2+$4)<=$10::timestamptz
+        AND ($12::timestamptz IS NULL OR starts_at>=$12::timestamptz)
     ), localized AS (
       SELECT *,busy_starts_at AT TIME ZONE $1::text AS local_busy_start,busy_ends_at AT TIME ZONE $1::text AS local_busy_end
       FROM ranges
@@ -110,9 +113,15 @@ async function calendarQuotes(
       (extract(epoch FROM local_busy_start-date_trunc('day',local_start))/60)::float8 AS local_busy_start,
       (extract(epoch FROM local_busy_end-date_trunc('day',local_start))/60)::float8 AS local_busy_end
     FROM localized
-    WHERE local_busy_end-local_busy_start=busy_ends_at-busy_starts_at ORDER BY starts_at`,
+    WHERE local_busy_end-local_busy_start=busy_ends_at-busy_starts_at
+      AND CASE WHEN $13::int IS NULL THEN true ELSE
+        marketplace_program_business_due(starts_at+make_interval(hours=>$13::int*168),$1::text,$14::int)<$10::timestamptz
+      END
+    ORDER BY starts_at`,
   [calendar.timeZone, target.durationMinutes, calendar.bufferBeforeMinutes, calendar.bufferAfterMinutes,
-    now, calendar.minNoticeMinutes, startsAt, from, days, target.latestEndsAt, target.availableFrom])).rows;
+    now, calendar.minNoticeMinutes, startsAt, from, days, target.latestEndsAt, target.availableFrom,
+    target.earliestStartsAt ?? null, target.programWindow?.durationWeeks ?? null,
+    target.programWindow?.responseBusinessDays ?? null])).rows;
 
   const exceptions = new Map(calendar.exceptions.map(item => [item.date, item.windows]));
   const fitsCalendar = instants.filter(item => {
