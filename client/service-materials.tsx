@@ -77,6 +77,7 @@ export function ServiceMaterials({
 }
 
 function Materials({ order, orderChanged }: { order: MarketplaceOrder; orderChanged?: () => void }) {
+  const isProgram = order.serviceType === 'development_mentoring';
   const path = `${order.viewer === 'operator' ? '/api/backoffice/marketplace/orders' : '/api/marketplace/orders'}/${order.id}/materials`;
   const [data, setData] = useState<MarketplaceMaterialsView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -138,7 +139,9 @@ function Materials({ order, orderChanged }: { order: MarketplaceOrder; orderChan
           <p>
             {order.viewer === 'operator'
               ? 'A operação acompanha o estado das autorizações, sem abrir arquivos ou relatórios.'
-              : 'Compartilhar um material exige uma autorização própria para este pedido e para este mentor.'}
+              : isProgram
+                ? 'Gravações e relatórios são opcionais para os check-ins. Cada material tem autorização própria.'
+                : 'Compartilhar um material exige uma autorização própria para este pedido e para este mentor.'}
           </p>
         </div>
         <button className="button button-secondary" onClick={() => void refresh(true)}>
@@ -158,7 +161,7 @@ function Materials({ order, orderChanged }: { order: MarketplaceOrder; orderChan
             {data.state === 'ready'
               ? 'Gravação principal disponível para este serviço.'
               : data.state === 'missing'
-                ? 'Aguardando uma gravação autorizada pelo cliente.'
+                ? isProgram ? 'Nenhuma gravação foi compartilhada.' : 'Aguardando uma gravação autorizada pelo cliente.'
                 : 'Os materiais deste serviço estão indisponíveis.'}
             {data.reason && <> {reasons[data.reason]}</>}
           </p>

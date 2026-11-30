@@ -9,7 +9,7 @@ import { MentorError, mentorDate, mentorError } from './mentor-shared';
 import { OfferDocument } from './offer-content';
 import { useCommandKey } from './proposal-conversation';
 import { checkoutSourceFromQuery, ServiceMoney, ServiceSimulationNotice } from './service-shared';
-import { BookingTime, ServiceSlotPicker } from './service-slots';
+import { BookingTime, bookingDate, ServiceSlotPicker } from './service-slots';
 
 const path = '/api/marketplace/me/orders';
 export function ServiceCheckoutPage() {
@@ -46,7 +46,8 @@ function Checkout({ source }: { source: CheckoutSource }) {
     navigate = useNavigate();
   const heading = useRef<HTMLHeadingElement>(null),
     busy = useRef(false);
-  const needsSlot = conditions?.document.serviceType === 'private_lesson';
+  const isProgram = conditions?.document.serviceType === 'development_mentoring';
+  const needsSlot = isProgram || conditions?.document.serviceType === 'private_lesson';
   const hasMatchingSlot = !!slot && slotPreview?.bookingSlot?.startsAt === slot.startsAt;
   const preview = needsSlot ? (hasMatchingSlot ? slotPreview : null) : conditions;
   const loadSlots = useCallback((search: { from?: string; days: number }, signal: AbortSignal) =>
@@ -173,11 +174,29 @@ function Checkout({ source }: { source: CheckoutSource }) {
           <ServiceMoney finance={(preview ?? conditions).finance} />
           {needsSlot && (
             <>
-              <ServiceSlotPicker load={loadSlots} selected={slot} onSelect={selectSlot} disabled={pending} />
+              <ServiceSlotPicker load={loadSlots} selected={slot} onSelect={selectSlot} disabled={pending}
+                label={isProgram ? 'Escolha o horário do primeiro encontro' : undefined} />
               <MentorError error={slotError} />
               {slot && !preview && !slotError && <p role="status">Conferindo o horário selecionado…</p>}
               {preview?.bookingSlot && (
                 <p className="request-notice">Horário a confirmar <BookingTime slot={preview.bookingSlot} />.</p>
+              )}
+              {preview?.programWindow && (
+                <section aria-labelledby="program-checkout-window" className="request-notice">
+                  <h2 id="program-checkout-window">Período da mentoria</h2>
+                  <p>
+                    As atividades vão do primeiro encontro até{' '}
+                    <time dateTime={preview.programWindow.endsAt}>
+                      {bookingDate(preview.programWindow.endsAt, preview.programWindow.timeZone)}
+                    </time>. Os demais encontros são agendados no programa.
+                  </p>
+                  <p>
+                    As respostas aos check-ins e a entrega da revisão final podem ser feitas até{' '}
+                    <time dateTime={preview.programWindow.responseClosesAt}>
+                      {bookingDate(preview.programWindow.responseClosesAt, preview.programWindow.timeZone)}
+                    </time>. O cliente pode aceitar a revisão entregue enquanto o pedido estiver disponível.
+                  </p>
+                </section>
               )}
             </>
           )}
@@ -186,7 +205,9 @@ function Checkout({ source }: { source: CheckoutSource }) {
               ? `Esta escolha pode ser confirmada até ${mentorDate(conditions.checkoutExpiresAt)} (horário de São Paulo).`
               : 'Ao criar o pedido, você terá até 15 minutos para concluir o pagamento simulado.'}{' '}
             {needsSlot
-              ? 'O pedido criado mantém o horário temporariamente. O pagamento simulado confirma o encontro.'
+              ? isProgram
+                ? 'O pedido criado mantém o primeiro horário temporariamente. O pagamento simulado confirma a reserva e ativa a mentoria.'
+                : 'O pedido criado mantém o horário temporariamente. O pagamento simulado confirma o encontro.'
               : 'O prazo não reserva agenda nem libera materiais.'}
           </p>
           <form
