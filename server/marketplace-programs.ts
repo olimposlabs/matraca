@@ -486,11 +486,12 @@ export async function openMarketplaceProgramCheckIn(
 ) {
   return command(request, id, input, 'check_in', 'client', clock, services, async (db, scope, order, view) => {
     if (!view.canOpenCheckIn || !view.terms || !view.checkInWeek || !view.startsAt || !view.activityEndsAt || !view.closesAt) throw conflict();
-    if (input.grantId) {
-      const access = await readMarketplaceMaterialAccess(db, scope, order, input.grantId, 'metadata', services, clock);
-      if (!access.ok) throw new MarketplaceProgramError(409, 'Escolha uma evidência com compartilhamento ativo neste pedido.');
-    }
+    const evidence = input.grantId
+      ? await readMarketplaceMaterialAccess(db, scope, order, input.grantId, 'metadata', services, clock) : null;
     const now = await clock(db);
+    if (evidence && (!evidence.ok || evidence.access.expiresAt <= now)) {
+      throw new MarketplaceProgramError(409, 'Escolha uma evidência com compartilhamento ativo neste pedido.');
+    }
     const week = Math.floor((now.getTime() - Date.parse(view.startsAt)) / weekMs) + 1;
     if (now.getTime() >= Date.parse(view.activityEndsAt) || week !== view.checkInWeek) throw conflict();
     const sequence = view.terms.checkInsPerWeek - view.checkInsRemaining + 1;

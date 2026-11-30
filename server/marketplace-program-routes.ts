@@ -34,7 +34,7 @@ export async function registerMarketplaceProgramRoutes(
   app.get(base, request => getMarketplaceProgram(request, parse(marketplaceProgramOrderPath, request.params).id, clock, services));
   app.get(base + '/plan/history', request => readMarketplaceProgramPlanHistory(request,
     parse(marketplaceProgramOrderPath, request.params).id, parse(marketplaceProgramHistoryQuery, request.query), clock, services));
-  app.post(base + '/plan', bodyLimit, async (request, reply) => {
+  app.post(base + '/plan', { bodyLimit: 256 * 1024 }, async (request, reply) => {
     const id = commandId(request);
     const result = await publishMarketplaceProgramPlan(request, id, parse(marketplaceProgramPlanCommandSchema, request.body), clock, services);
     return reply.code(result.replay ? 200 : 201).send(result);

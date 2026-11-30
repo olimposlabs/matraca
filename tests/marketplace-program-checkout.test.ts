@@ -26,14 +26,18 @@ function utcBusinessDeadline(endsAt: string, businessDays: number) {
 describe('AV13: agenda, liquidação e materiais do programa', () => {
   let f: Awaited<ReturnType<typeof createMarketplaceOrderFixture>>;
   let fixedNow: number | null = null;
+  const clockSequence: number[] = [];
   const approvals = new Map<string, () => Promise<MarketplacePaymentOutcome>>();
   beforeAll(async () => {
     f = await createMarketplaceOrderFixture({
       services: ['development_mentoring'], requireDevelopmentMentoringBooking: true,
       paymentOutcome: ({ eventId }) => approvals.get(eventId)?.() ?? 'approved',
-    }, { offsetMs: (databaseNow) => fixedNow === null ? 0 : fixedNow - databaseNow.getTime() });
+    }, { offsetMs: (databaseNow) => {
+      const now = clockSequence.shift() ?? fixedNow ?? databaseNow.getTime();
+      return now - databaseNow.getTime();
+    } });
   });
-  beforeEach(() => { fixedNow = null; });
+  beforeEach(() => { fixedNow = null; clockSequence.length = 0; });
   afterAll(async () => { await f?.close(); });
 
   async function setup() {
@@ -237,5 +241,44 @@ describe('AV13: agenda, liquidação e materiais do programa', () => {
     expect((await f.call(otherMentor, evidence.resource.mediaUrl, 'HEAD')).statusCode).toBe(404);
     expect((await readProgram(otherMentor, second)).checkIns).toEqual([]);
     expect((await f.db.query('SELECT 1 FROM wallets WHERE user_id=$1', [customer.userId])).rowCount).toBe(0);
+  });
+
+  it('recusa anexar uma concessão que expira entre a consulta e o registro do check-in', async () => {
+    const { customer, mentor } = await setup();
+    const { order } = await f.create(customer, await getSource(mentor, 'development_mentoring'), slotInDays(8));
+    const paid = await approve(customer, order);
+    const evidence = await grantRecording(customer, paid);
+    const expiry = Date.parse(evidence.expiresAt);
+    fixedNow = expiry - 1;
+    const before = await readProgram(customer, paid);
+    expect(before.canOpenCheckIn).toBe(true);
+    expect(Date.parse(before.activityEndsAt!)).toBeGreaterThan(expiry);
+    clockSequence.push(expiry - 1, expiry - 1, expiry);
+    const result = await f.call(customer, `${orders}/${paid.id}/program/check-ins`, 'POST', {
+      expectedRevision: before.revision, clientKey: randomUUID(), message: 'Evidência no limite da concessão.', grantId: evidence.id,
+    });
+    expect(result.statusCode, result.body).toBe(409);
+    expect(result.json().error).toContain('compartilhamento ativo');
+    expect(clockSequence).toHaveLength(0);
+    expect((await readProgram(customer, paid)).checkIns).toEqual([]);
+  });
+
+  it('aceita o plano de 24 itens com as descrições Unicode previstas pelo contrato', async () => {
+    const { customer, mentor } = await setup();
+    const { order } = await f.create(customer, await getSource(mentor, 'development_mentoring'), slotInDays(2));
+    const paid = await approve(customer, order);
+    const program = await readProgram(mentor, paid);
+    const input = {
+      expectedRevision: program.revision, clientKey: randomUUID(), diagnosis: 'Plano com descrição em Unicode',
+      objectives: ['Melhorar a comunicação'],
+      items: Array.from({ length: 24 }, (_, index) => ({
+        id: randomUUID(), kind: index === 0 ? 'milestone' : 'task',
+        title: 'Item ' + (index + 1), description: '界'.repeat(1000), dueOn: null, required: true,
+      })),
+    };
+    expect(Buffer.byteLength(JSON.stringify(input))).toBeGreaterThan(64 * 1024);
+    const result = await f.call(mentor, `${orders}/${paid.id}/program/plan`, 'POST', input);
+    expect(result.statusCode, result.body.slice(0, 800)).toBe(201);
+    expect(result.json().program.plan.items).toHaveLength(24);
   });
 });

@@ -28,7 +28,8 @@ CREATE TABLE marketplace_development_programs (
   UNIQUE(org_id,order_id,client_id,mentor_id), UNIQUE(org_id,order_id,client_id), UNIQUE(org_id,order_id,mentor_id),
   FOREIGN KEY(order_id,org_id,client_id,mentor_id) REFERENCES marketplace_orders(id,org_id,client_id,mentor_id),
   CHECK(activity_ends_at=starts_at+make_interval(hours=>duration_weeks*168)),
-  CHECK(closes_at=marketplace_program_business_due(activity_ends_at,time_zone,response_business_days)),
+  -- Preserve the chosen deadline across future changes to time-zone rules.
+  CHECK(closes_at>activity_ends_at),
   CHECK(activity_started_at IS NULL OR (activity_started_at>=created_at AND activity_started_at<closes_at)),
   CHECK(plan_version IS NULL OR activity_started_at IS NOT NULL),
   CHECK(final_version IS NULL OR plan_version IS NOT NULL),
