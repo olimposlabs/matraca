@@ -1,6 +1,6 @@
 # Jornada avulsa e marketplace de mentores · plano SPI
 
-Proposta de implementação preparada em 30/11/2026 a partir da direção solicitada pelo fundador. Este documento detalha o produto, as premissas e as fases AV01–AV17 para revisão. A direção de produto está autorizada; as escolhas adicionais abaixo são propostas explícitas, não decisões históricas. Esta entrega é documental: não inicia nem declara concluída uma fase de implementação. O [protocolo SPI](SMART_PHASES_IMPLEMENTATION.md) exige plano aprovado antes da execução. A aprovação do conjunto permitirá executar as fases sem validações manuais intermediárias.
+Plano de implementação aprovado pelo fundador em 30/11/2026, após a apresentação da proposta na PR #36. A instrução “Pode tocar o plano SPI! Não pare por nada!” autoriza executar AV01–AV17, incluindo as premissas explicitadas neste documento, sem validações manuais intermediárias. Permanecem os gates técnicos, a revisão independente após cinco minutos sem resposta útil do Codex, o ambiente local e a ausência de deploy. As seções descritas como propostas registram as escolhas do plano aprovado; preços/comissão comerciais finais e provedores futuros continuam pendentes. O [registro SPI](EXECUCAO_SPI.md) distingue implementação, validação e integração de cada fase.
 
 ## 1. Resultado pretendido e decisões recebidas
 
@@ -200,7 +200,7 @@ Cada fase abaixo é uma fatia vertical, com backend, UI, testes e documentação
 | AV16 | Reputação, curadoria e métricas | AV11–AV15 | Qualidade e aprendizado |
 | AV17 | Integração, recuperação e entrega técnica | Todas | Pronto para homologação posterior |
 
-Execução e integração seguem AV01 → AV17, uma fase SPI ativa por vez. Dependências indicam o que precisa existir tecnicamente, sem autorizar pular gates. Enquanto CI/revisão roda, agentes podem analisar contratos, preparar cenários ou revisar documentação de uma fase futura; não integram funcionalidade futura na PR corrente.
+Execução e integração seguem AV01 → AV17, uma fase SPI ativa por vez. Dependências indicam o que precisa existir tecnicamente, sem autorizar pular gates. Enquanto CI/revisão roda, agentes podem analisar contratos, preparar cenários ou revisar documentação de uma fase futura; não integram funcionalidade futura na PR corrente. A execução foi iniciada em AV01 após a aprovação; a descrição das fases é um contrato de entrega, não uma alegação de conclusão.
 
 ### AV01 — Baseline, contratos e capacidades
 

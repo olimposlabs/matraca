@@ -4,6 +4,27 @@ Execução autorizada em 10 de novembro de 2026. O fundador autorizou desenvolvi
 
 ## Baseline
 
+### Execução avulsa e marketplace aprovada · 30/11/2026
+
+Após a entrega do plano, o fundador autorizou expressamente “Pode tocar o plano SPI! Não pare por nada!”. A autorização cobre AV01–AV17 e as premissas do [plano aprovado](PLANO_AVULSO_MARKETPLACE.md), com execução autônoma, commits, PRs, revisão e merges. Mantêm-se os gates técnicos, o limite de cinco minutos para resposta útil do Codex Review, a revisão independente substituta e a homologação manual posterior. Sem deploy ou ativação de novos serviços externos reais.
+
+A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, após CI verde do head `3a21cb577bcd31ba064f8113faab6fbacdb3adf3` e duas revisões documentais independentes. O Codex GitHub permaneceu sem resposta após cinco minutos. O checkout de execução está fora de Documents para evitar as leituras bloqueadas pelo iCloud; dados dos outros ambientes foram preservados.
+
+| Fase | Estado atual | Gate/evidência |
+| --- | --- | --- |
+| AV01 | Validação local concluída; integração pendente | Base `eef5478`; 412 testes, tipos, lint, build, migração/seed e Chromium de cadastro passaram |
+| AV02–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+
+#### AV01 — baseline e fronteiras
+
+Branch `codex/av01-foundation`, base `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`. Escopo: papel mentor exclusivo do Matraca, candidatura mínima, consulta das próprias capacidades e gates de serviço fechados no servidor. Cadastro/login, ofertas, checkout, agenda e entregas não são ativados por esta fase.
+
+Preservar identidades, carteira, domínio/host, escopo escolar, suspensão/expurgo, cotas de mídia e configuração mock/OpenAI. Nenhum papel novo concede crédito inicial, acesso à escola ou a gravações de terceiros. Casos sintéticos incluem cliente existente, mentor sem aluno, conta dupla, mentor pendente/aprovado/suspenso, parceiro e backoffice. Testes usam schema e storage exclusivos; banco de demonstração e mídia de outros checkouts não são apagados.
+
+Riscos: papel de mentor aceito em tenant errado, capacidade obsoleta após suspensão, concessão duplicada de crédito e habilitação acidental de venda. Rollback reverte os módulos novos e deixa tabelas/IDs preservados; contas com papel mentor ficam sem atendimento nessa versão anterior, sem convertê-las em professores. Gates permanecem fechados até validação, revisão e integração registradas.
+
+Validação local da AV01 em Node 24.22.3: 412 testes em 28 arquivos, incluindo 34 de capacidades/upgrade/concorrência, passaram. Também passaram ESLint, TypeScript, build, migração 001–020 e seed em banco novo do checkout, verificação do executor FFmpeg e a jornada Chromium de cadastro/compra existente. A suíte usa schemas/storage sintéticos e não realizou chamadas pagas. A revisão independente da árvore verificou código, migração, contrato e testes sem achado material pendente. PR, revisão do head remoto, CI e merge da AV01 ainda precisam de evidência; homologação manual continua posterior. O merge documental da PR #36 acionou apenas CI, aprovado no run `46421880847`.
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.

@@ -9,7 +9,7 @@ import { localHostname } from './config.js';
 import { readOperationPolicy } from './operation-policy.js';
 import { loginRateOrigin } from './request-origin.js';
 
-export type IdentityRole = 'student' | 'teacher' | 'school' | 'org_admin' | 'operator';
+export type IdentityRole = 'student' | 'mentor' | 'teacher' | 'school' | 'org_admin' | 'operator';
 export type OrganizationKind = 'matraca' | 'partner' | 'backoffice';
 export interface IdentityOrg {
   id: string;
@@ -310,7 +310,7 @@ function assertMutation(request: FastifyRequest): void {
 function realmAllows(kind: OrganizationKind, roles: IdentityRole[]): boolean {
   return kind === 'backoffice'
     ? roles.length === 1 && roles[0] === 'operator'
-    : !roles.includes('operator');
+    : !roles.includes('operator') && (kind === 'matraca' || !roles.includes('mentor'));
 }
 
 function hash(value: string): string {
