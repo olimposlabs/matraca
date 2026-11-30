@@ -15,8 +15,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV01 | Concluída tecnicamente | PR #38, merge `8e243cc`; fechamento PR #39, merge `6075d1d`; CI e revisões verdes, 412 testes e 65 regressões pós-merge |
 | AV02 | Concluída tecnicamente | PR #40, merge `48cd5ac`; fechamento PR #41, merge `7e274f1`; CI/revisões verdes e 84 regressões pós-merge |
 | AV03 | Concluída tecnicamente | PR #42, merge `62a1e74`; fechamento PR #43, merge `003da73`; CI/revisões e smoke pós-merge |
-| AV04 | Concluída tecnicamente | PR #45, merge `7bb3893`; 506 testes, doze roteiros no Linux, revisão e smoke pós-merge |
-| AV05–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV04 | Concluída tecnicamente | PR #45, merge `7bb3893`; fechamento PR #47, merge `7de5b6c`; CI/revisões e smoke pós-merge |
+| AV05 | Validação técnica | Base `7de5b6c`, sincronizada com `3858be3`; rotina, tarefas, modelos, evolução e revisão semanal |
+| AV06–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -87,6 +88,22 @@ A [PR #45](https://github.com/olimposlabs/matraca/pull/45) foi integrada em `7bb
 A [CI `46449027761`](https://github.com/olimposlabs/matraca/actions/runs/46449027761) e o [Business E2E `46449027744`](https://github.com/olimposlabs/matraca/actions/runs/46449027744) passaram na main. Os workflows efetivos não têm deploy. A homologação manual segue posterior.
 
 No primeiro smoke local pós-merge, um teste de upgrade e a etapa de abrir a avaliação no Chromium excederam o prazo. A repetição local em sequência passou nas 58 regressões de objetivos, gravação, privacidade e upgrade, no build e no roteiro Chromium AV04. A repetição não alterou a aplicação nem os roteiros.
+
+O [fechamento PR #47](https://github.com/olimposlabs/matraca/pull/47) foi integrado em `7de5b6ccf9236ec506ed774b360af27aa55a25d6`. A [CI `46450756056`](https://github.com/olimposlabs/matraca/actions/runs/46450756056) passou no head `37eaff7cc349cbc621c911677eccbc627f3c90a5`, com [Codex](https://github.com/olimposlabs/matraca/pull/47#issuecomment-7283063207) e revisão independente sem achados. A árvore do merge é a revisada. A alteração isolada destes registros disparou a [CI terminal `46451390911`](https://github.com/olimposlabs/matraca/actions/runs/46451390911), que passou na main. Não disparou Business E2E nem deploy.
+
+#### AV05 — baseline e fronteiras
+
+Branch `codex/av05-practice-routine`, base `7de5b6ccf9236ec506ed774b360af27aa55a25d6`. Escopo: biblioteca de situações, rotina própria com pausa e retomar, tarefas com revisão, próxima ação, ligação de tentativas e evolução do cliente Matraca. A revisão semanal informa a janela no horário de São Paulo e apresenta separadamente gravações salvas, avaliações concluídas por provedor e tarefas marcadas pelo cliente. A jornada escolar continua nas rotas atuais.
+
+Aceite AM09–AM11 e AM31–AM32. A prática e a repetição não exigem avaliação, escola, curso ou saldo. Ligar uma gravação à anterior ou a uma tarefa não cria bônus, nota ou progresso escolar. Foco é texto escrito pelo cliente. Uma tarefa originada em relatório guarda as referências de origem sem copiar o feedback. Comparar exige duas gravações distintas com meta e revisão, modalidade, provedor, rubrica, finalidade, cenário e objetivo compatíveis. Relatório removido continua identificável, sem reconstruir conteúdo ou nota. Riscos: exposição de histórico alheio, associação obsoleta após revogação, mistura de contextos e duplicação de benefícios. Rollback oculta os fluxos novos e conserva dados, avaliação e carteira. Homologação manual permanece posterior.
+
+A branch incorporou `3858be3955074ac300029703254bb1518ee26804` da [PR #46](https://github.com/olimposlabs/matraca/pull/46) antes da validação integrada e conservou suas alterações de verificação da base.
+
+Em Node 24, passaram 547 testes em 41 arquivos, além de lint, tipos, build, CSP, Gitleaks e zero advisories. Migrações 001–024, permissões de execução, restauração e rotação passaram em banco isolado. Chromium confirmou a AV05 e as regressões de gravação, avaliação/consentimento e AV04. O roteiro novo exercitou pausa e reabertura, tarefa própria, duas mídias, reserva liberada por falha simulada, ausência de prêmio duplicado, comparação, retenção, revisão semanal e parceiro. O agregado sobe para treze roteiros. Nenhuma chamada OpenAI paga foi feita.
+
+Na revisão cruzada, a leitura passou a separar vídeo com áudio e vídeo silencioso e a deduplicar avaliações da mesma gravação no comparativo. A história completa permanece consultável. Foram corrigidos a herança da meta no foco originado de relatório e o tratamento de revisão explícita na gravação quando a meta é inferida. O teste verifica que uma revisão antiga retorna conflito sem deixar mídia.
+
+O primeiro ciclo Codex da PR #49 apontou dois P2. O atalho de tarefa enviava uma meta em rascunho como requisito e a evolução direta ocultava grupos de cursos já existentes. O atalho passa apenas o identificador da tarefa e o estúdio pode usar o título quando a meta estiver em branco. “Comparar atividades de curso” abre a visualização educacional anterior. Passaram 548 testes locais após as correções, o Chromium da AV05 com a meta em branco e o curso completo com acesso aos grupos do curso.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

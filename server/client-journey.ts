@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { assertMutation } from './auth.js';
+import { readPracticeNextAction } from './client-practice-insights.js';
 import { createPracticeGoal, listPracticeGoals, PracticeGoalError, readClientJourney, readPracticeGoal,
   saveClientOnboarding, updatePracticeGoal, withClientJourney } from './practice-goals.js';
 
@@ -68,7 +69,8 @@ export async function registerClientJourney(app:FastifyInstance) {
        LEFT JOIN evaluation_results e ON e.request_id=r.id
        WHERE r.org_id=$1 AND r.student_id=$2 AND m.purpose IN ('free','diagnostic')
        ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,[actor.org.id,actor.user.id])).rows[0]??null;
-    return {today:{...journey,wallet:{...wallet,available:wallet.balance-wallet.reserved},
+    const nextAction=await readPracticeNextAction(client,actor,{goal:journey.goal});
+    return {today:{...journey,nextAction,wallet:{...wallet,available:wallet.balance-wallet.reserved},
       courses:{enabled,state:!enabled?'disabled':courses.available?'available':'none',activeCount:courses.active},lastEvaluation}};
   }));
 }
