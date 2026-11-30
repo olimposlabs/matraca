@@ -116,6 +116,31 @@ async function checkRuntimeTables(db: Database) {
     assert.deepEqual((await client.query(`SELECT r.status AS routine,e.status AS task FROM practice_routines r
       JOIN practice_task_events e ON e.org_id=r.org_id AND e.user_id=r.user_id WHERE e.task_id=$1`, [taskId])).rows[0],
     { routine: 'paused', task: 'planned' });
+    const requestId = randomUUID(), proposalId = randomUUID(), selectionId = randomUUID();
+    await client.query(`INSERT INTO marketplace_requests(id,org_id,client_id,service_type,draft,client_key,fingerprint)
+      VALUES($1,$2,$3,'human_review','{"serviceType":"human_review"}',$4,$5)`,
+    [requestId, orgId, clientId, randomUUID(), offerFingerprint]);
+    await client.query(`INSERT INTO marketplace_request_versions(org_id,request_id,client_id,version,source_draft_revision,summary,publication_days)
+      VALUES($1,$2,$3,1,1,'{"title":"Pedido sintético"}',7)`, [orgId, requestId, clientId]);
+    await client.query(`UPDATE marketplace_requests SET status='open',published_version=1,
+      revision=revision+1,expires_at=clock_timestamp()+interval '7 days' WHERE id=$1`, [requestId]);
+    await client.query(`INSERT INTO marketplace_proposals(id,org_id,request_id,client_id,mentor_id,current_version,client_key,fingerprint)
+      VALUES($1,$2,$3,$4,$5,1,$6,$7)`, [proposalId, orgId, requestId, clientId, userId, randomUUID(), offerFingerprint]);
+    await client.query(`INSERT INTO marketplace_proposal_versions(org_id,proposal_id,request_id,client_id,mentor_id,version,request_version,document,valid_until)
+      VALUES($1,$2,$3,$4,$5,1,1,'{"priceCents":8000}',clock_timestamp()+interval '1 hour')`,
+    [orgId, proposalId, requestId, clientId, userId]);
+    await client.query(`INSERT INTO marketplace_messages(org_id,request_id,proposal_id,client_id,mentor_id,sender_id,proposal_version,body,client_key,fingerprint)
+      VALUES($1,$2,$3,$4,$5,$4,1,'Mensagem de ensaio',$6,$7)`, [orgId, requestId, proposalId, clientId, userId, randomUUID(), offerFingerprint]);
+    await client.query(`INSERT INTO marketplace_selections(id,org_id,request_id,client_id,mentor_id,proposal_id,proposal_version,request_version,
+      client_key,fingerprint,expires_at) VALUES($1,$2,$3,$4,$5,$6,1,1,$7,$8,clock_timestamp()+interval '10 minutes')`,
+    [selectionId, orgId, requestId, clientId, userId, proposalId, randomUUID(), offerFingerprint]);
+    assert.deepEqual((await client.query(`SELECT s.status,m.proposal_version
+      FROM marketplace_selections s JOIN marketplace_messages m ON (m.org_id,m.proposal_id)=(s.org_id,s.proposal_id)
+      WHERE s.id=$1`, [selectionId])).rows[0], { status: 'reserved', proposal_version: 1 });
+    await client.query('SAVEPOINT immutable_marketplace_probe');
+    await assert.rejects(() => client.query("UPDATE marketplace_proposal_versions SET document='{}' WHERE proposal_id=$1", [proposalId]),
+      { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT immutable_marketplace_probe');
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });

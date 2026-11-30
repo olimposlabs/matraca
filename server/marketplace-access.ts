@@ -20,7 +20,7 @@ export interface MarketplaceCapabilities {
     mentor: boolean;
     mentorApproved: boolean;
     publishOffers: boolean;
-    submitProposals: false;
+    submitProposals: boolean;
     contractServices: false;
     accessClientMaterials: false;
   };
@@ -70,7 +70,7 @@ export async function readMarketplaceCapabilities(
       mentor,
       mentorApproved: approved,
       publishOffers: !!profile?.serviceCapabilities.length,
-      submitProposals: false,
+      submitProposals: !!profile?.serviceCapabilities.length,
       contractServices: false,
       accessClientMaterials: false,
     },

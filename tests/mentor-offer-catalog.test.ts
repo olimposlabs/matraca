@@ -88,7 +88,7 @@ describe('AV07: catálogo, filtros e fronteiras do marketplace', () => {
     expect((await anonymous(mentor, `${catalog}/${hidden.id}`)).statusCode).toBe(404);
     const capability = (await f.call(mentor, '/api/marketplace/capabilities')).json();
     expect(capability.capabilities).toMatchObject({
-      mentor: true, mentorApproved: true, publishOffers: true, submitProposals: false,
+      mentor: true, mentorApproved: true, publishOffers: true, submitProposals: true,
       contractServices: false, accessClientMaterials: false,
     });
     expect(Object.values(capability.services)).toEqual([false, false, false]);

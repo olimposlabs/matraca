@@ -28,7 +28,7 @@ describe('AV07 ofertas próprias, versões e publicação',()=>{
     expect(published.published?.document.terms.length).toBeGreaterThan(0);
     const capabilities=(await f.call(user,'/api/marketplace/capabilities')).json();
     expect(Object.values(capabilities.services)).toEqual([false,false,false]);
-    expect(capabilities.capabilities).toMatchObject({publishOffers:true,submitProposals:false,contractServices:false,accessClientMaterials:false});
+    expect(capabilities.capabilities).toMatchObject({publishOffers:true,submitProposals:true,contractServices:false,accessClientMaterials:false});
     expect((await f.db.query('SELECT 1 FROM wallets WHERE user_id=$1',[user.userId])).rowCount).toBe(0);
     expect((await f.db.query('SELECT 1 FROM evaluation_requests WHERE student_id=$1',[user.userId])).rowCount).toBe(0);
   });
