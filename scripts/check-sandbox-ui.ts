@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect, type Page } from '@playwright/test';
+import type { EvaluationCriterion, EvaluationReport } from '../server/evaluation/provider.js';
 import { sandboxPaths } from './sandbox-paths.js';
 import { firstPasswordLogin, redactIdentitySecrets } from './password-ui-fixture.js';
 
@@ -104,6 +105,7 @@ try {
   await start(true);
   const ids = JSON.parse(output.match(/^\{"orderId".+\}$/m)?.[0] ?? '{}');
   for (const key of ['orderId', 'evaluationId', 'recordingId', 'mentoringId', 'invoiceId']) assert.ok(ids[key], key);
+  const seedEvaluationPath = `/api/evaluations/${ids.evaluationId}`;
   await assert.rejects(run(process.execPath, [...command, 'reset', '--name', name, '--confirm', 'outro']), /confirme o nome exato/);
   await assert.rejects(run(process.execPath, [...command, ...reset]), /está em execução/);
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -237,6 +239,8 @@ try {
   assert.equal((await data(anaPartner, partner, '/api/wallet')).wallet.balance, first.studyCreditGrant);
   assert.equal((await anaDirect.request.get(`${direct}/api/recordings/${partnerRecording}/media`)).status(), 404);
   assert.equal((await anaPartner.request.get(`${partner}/api/recordings/${diagnosticRecording}/media`)).status(), 404);
+  assert.equal((await anaPartner.request.get(`${partner}${seedEvaluationPath}`)).status(), 403);
+  assert.equal((await fetch(`${partner}${seedEvaluationPath}`)).status, 401);
   assert.equal((await anaPartner.request.get(`${partner}/api/commerce/orders/${ids.orderId}`)).status(), 404);
   assert.equal((await anaDirect.request.get(`${direct}/api/billing/invoices/${ids.invoiceId}`)).status(), 403);
   const groups = (await data(anaPartner, partner, '/api/gamification')).groups;
@@ -262,14 +266,85 @@ try {
   await expect(dialog.getByText('Relatório original da IA · simulação')).toBeVisible();
   await dialog.getByRole('button', { name: 'Fechar janela' }).click();
   await teacher.getByRole('button', { name: 'Avaliações e gravações' }).click();
-  await teacher.getByRole('button', { name: 'Revisar gravação' }).first().click();
+  const { evaluation: seededEvaluation } = await data(teacher, partner, seedEvaluationPath);
+  const seededAttempt = teacher.locator('.mentoring-card').filter({ has: teacher.getByRole('heading', { name: seededEvaluation.objective, exact: true }) });
+  await seededAttempt.getByRole('button', { name: 'Revisar gravação' }).click();
   dialog = teacher.getByRole('dialog');
-  await dialog.getByLabel('Apreciação geral').fill('Faça uma pausa depois da mensagem principal.');
-  await dialog.getByLabel('Observação', { exact: true }).fill('Observe a transição depois da abertura.');
+  const summary = 'Faça uma pausa depois da mensagem principal.';
+  const note = 'Observe a transição depois da abertura.';
+  await dialog.getByLabel('Apreciação geral').fill(summary);
+  await dialog.getByLabel('Observação', { exact: true }).fill(note);
   await dialog.getByLabel('Início do trecho (segundos)').fill('0');
   await dialog.getByLabel('Fim do trecho (segundos)').fill('0.2');
   await dialog.getByRole('button', { name: 'Registrar revisão humana' }).click();
   await expect(dialog).toHaveCount(0);
+
+  type ReviewDetail = { simulated: boolean; provider: 'mock' | 'openai'; criteria: EvaluationCriterion[] | null; report: EvaluationReport | null; mediaAvailable: boolean };
+  async function substituteReviewDetail(transform: (evaluation: ReviewDetail) => ReviewDetail, times = 1) {
+    await teacher.route(`${partner}${seedEvaluationPath}`, async route => {
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const body = await response.json();
+      await route.fulfill({ response, json: { evaluation: transform(body.evaluation) } });
+    }, { times });
+  }
+
+  await teacher.getByRole('button', { name: 'Revisões humanas', exact: true }).click();
+  const savedReview = teacher.locator('.mentoring-card').filter({ hasText: summary });
+  const openReview = savedReview.getByRole('button', { name: 'Ver observações e trechos' });
+  const editReview = savedReview.getByRole('button', { name: 'Adicionar correção' });
+  const closeReview = dialog.getByRole('button', { name: 'Fechar janela' });
+  const seekReview = dialog.getByRole('button', { name: /^Ir para / });
+  await openReview.click();
+  await expect(dialog.getByText(note, { exact: true })).toBeVisible();
+  await expect(seekReview).toBeVisible();
+  await closeReview.click();
+
+  await substituteReviewDetail(evaluation => {
+    assert.ok(evaluation.report);
+    const report: EvaluationReport = {
+      ...evaluation.report, provider: 'openai', simulated: false, limitations: ['Relatório sintético do teste.'],
+      usage: {
+        mediaMicroseconds: evaluation.report.usage.mediaMicroseconds, estimatedProviderCostCents: null,
+        calls: [{ stage: 'report', model: 'fixture', requestId: null, httpStatus: 200, inputTokens: null, outputTokens: null,
+          audioInputTokens: null, cachedInputTokens: null, durationMs: 1 }],
+      },
+    };
+    return { ...evaluation, simulated: false, provider: 'openai', report, mediaAvailable: false };
+  }, 2);
+  await openReview.click();
+  await expect(dialog.getByText('Relatório original da IA · OpenAI', { exact: true })).toBeVisible();
+  await expect(dialog.getByText(note, { exact: true })).toBeVisible();
+  await expect(dialog.locator('audio, video')).toHaveCount(0);
+  await expect(seekReview).toHaveCount(0);
+  await closeReview.click();
+
+  await editReview.click();
+  await expect(dialog.getByLabel('Apreciação geral')).toHaveValue(summary);
+  await expect(dialog.getByRole('button', { name: 'Registrar revisão humana' })).toBeEnabled();
+  await expect(dialog.getByText('Trecho registrado: 0.000s – 0.200s', { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('Início do trecho (segundos)')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Usar instante atual como início' })).toHaveCount(0);
+  await closeReview.click();
+
+  await substituteReviewDetail(evaluation => ({ ...evaluation, criteria: null, report: null, mediaAvailable: false }), 3);
+  await openReview.click();
+  await expect(dialog.getByText('Relatório original indisponível.', { exact: true })).toBeVisible();
+  await expect(dialog.getByText(summary, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(note, { exact: true })).toBeVisible();
+  await expect(dialog.locator('audio, video')).toHaveCount(0);
+  await expect(seekReview).toHaveCount(0);
+  await closeReview.click();
+
+  await editReview.click();
+  await expect(dialog.getByText(note, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Registrar revisão humana' })).toHaveCount(0);
+  await closeReview.click();
+  await teacher.getByRole('button', { name: 'Avaliações e gravações' }).click();
+  await seededAttempt.getByRole('button', { name: 'Revisar gravação' }).click();
+  await expect(dialog.getByText('Uma nova revisão exige o relatório e os critérios originais.', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Registrar revisão humana' })).toHaveCount(0);
+  await closeReview.click();
 
   await partnerPage.goto(`${partner}/app/mentoring`);
   const task = partnerPage.locator('.mentoring-card').filter({ has: partnerPage.getByRole('heading', { name: 'Praticar uma abertura em uma frase' }) });

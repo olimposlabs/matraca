@@ -87,11 +87,21 @@ export function EvaluationAction({ recording }: { recording: {
   const pending = useRef(false);
   const sessionKeys = useRef(new Map<string, string>());
   const [resumable, setResumable] = useState<string | null>(null);
-  const [capabilities, setCapabilities] = useState<EvaluationCapabilities | null>(null);
+  const [availability, setAvailability] = useState<{
+    revision: number; capabilities: EvaluationCapabilities | null; error: string;
+  } | null>(null);
+  const currentAvailability = availability?.revision === refresh ? availability : null;
+  const capabilities = currentAvailability?.capabilities;
+  const availabilityError = currentAvailability?.error;
   useEffect(() => {
     const controller = new AbortController();
     apiJson<EvaluationCapabilities>('/api/evaluation-capabilities', { signal: controller.signal })
-      .then(setCapabilities).catch(cause => { if (!controller.signal.aborted) setError(errorText(cause)); });
+      .then(result => {
+        if (!controller.signal.aborted) setAvailability({ revision: refresh, capabilities: result, error: '' });
+      })
+      .catch(cause => {
+        if (!controller.signal.aborted) setAvailability({ revision: refresh, capabilities: null, error: errorText(cause) });
+      });
     return () => controller.abort();
   }, [refresh]);
   const singular = recording.estimatedCredits === 1;
@@ -154,9 +164,12 @@ export function EvaluationAction({ recording }: { recording: {
     }
   }
 
+  let heading = availabilityError ? 'Avaliação' : 'Preparando avaliação…';
+  if (capabilities) heading = capabilities.provider === 'mock' ? 'Avaliação simulada' : 'Avaliação com OpenAI';
+
   return <form className="evaluation-action" onSubmit={submit}>
     <div>
-      <h3>{!capabilities ? 'Preparando avaliação…' : capabilities.provider === 'mock' ? 'Avaliação simulada' : 'Avaliação com OpenAI'}</h3>
+      <h3>{heading}</h3>
       <p>Duração verificada: {clock(recording.durationMicroseconds)}. Limite: {clock(maximumSeconds * 1_000_000)}.</p>
       <p>Esta solicitação reserva {recording.estimatedCredits} {label}. O saldo é debitado quando o relatório fica pronto.</p>
       {capabilities?.provider === 'openai' && <p>A análise visual usa quadros amostrados.</p>}
@@ -164,7 +177,8 @@ export function EvaluationAction({ recording }: { recording: {
     {capabilities?.provider === 'openai' && <p role="status">{!capabilities.enabled
       ? 'Esta conta ainda não tem acesso à avaliação real.'
       : `Saldo habilitado para avaliação real: ${capabilities.availableCredits ?? 0}.`}</p>}
-    {capabilities?.provider === 'openai' && (!capabilities.enabled || !creditAvailable) && <button type="button"
+    {availabilityError && <p className="evaluation-error" role="alert">{availabilityError}</p>}
+    {(availabilityError || (capabilities?.provider === 'openai' && (!capabilities.enabled || !creditAvailable))) && <button type="button"
       className="button button-secondary" disabled={busy} onClick={() => { setError(''); setRefresh(value => value + 1); }}>
       Atualizar disponibilidade
     </button>}

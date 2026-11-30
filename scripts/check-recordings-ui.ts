@@ -10,6 +10,7 @@ import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import { createApp } from '../server/app.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { createDatabase } from '../server/db.js';
+import { defaultOperationPolicy } from '../server/operation-policy.js';
 import { DEFAULT_BRANDING } from '../server/organizations.js';
 import type { RecordingView } from '../client/recordings.js';
 
@@ -38,6 +39,18 @@ try {
   await app.listen({ host: '127.0.0.1', port: 3007 });
   browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-fake-device-for-media-stream'] });
   const context = await browser.newContext({ viewport: { width: 1366, height: 950 }, reducedMotion: 'reduce' });
+  await context.addInitScript(() => {
+    const start = MediaRecorder.prototype.start;
+    MediaRecorder.prototype.start = function (timeslice?: number) {
+      let chunks = 0;
+      const root = document.documentElement;
+      root.dataset.recordingChunks = '0';
+      this.addEventListener('dataavailable', event => {
+        if (event.data.size > 0) root.dataset.recordingChunks = String(++chunks);
+      });
+      start.call(this, timeslice);
+    };
+  });
   await context.grantPermissions(['camera', 'microphone'], { origin: base });
   await context.addCookies([{ name: 'matraca_session', value: token, url: base, httpOnly: true, sameSite: 'Lax' }]);
   const page = await context.newPage();
@@ -45,6 +58,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`${base}/app/recordings`);
   await expect(page.getByRole('heading', { name: 'Qual é a sua intenção?' })).toBeVisible();
+  await expect(page.getByText(/Arquivo de até 200 MiB\./)).toBeVisible();
   await page.getByLabel('Objetivo', { exact: true }).fill('Apresentar uma proposta com clareza.');
   await page.getByRole('radio', { name: /Reunião executiva/ }).check();
   await page.getByLabel('Selecionar gravação', { exact: true }).setInputFiles(audio);
@@ -63,11 +77,16 @@ try {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: resolve('.data/phase07-desktop.png'), fullPage: true });
 
+  const maximumBytes = 1024 * 1024;
+  await db.query('INSERT INTO operation_policies(org_id,config) VALUES($1,$2)', [orgId, { ...defaultOperationPolicy, maxRecordingBytes: maximumBytes }]);
+  await page.reload();
+  await expect(page.getByText(/Arquivo de até 1 MiB\./)).toBeVisible();
+  await page.getByLabel('Objetivo', { exact: true }).fill('Apresentar uma proposta com clareza.');
   await page.getByRole('button', { name: 'Ativar câmera e microfone', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Começar gravação', exact: true })).toBeVisible();
   await expect.poll(() => page.getByLabel('Prévia ao vivo da câmera', { exact: true }).evaluate((node: HTMLVideoElement) => node.readyState)).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Começar gravação', exact: true }).click();
-  await expect(page.locator('.studio-timer')).toContainText('00:01');
+  await expect.poll(async () => Number(await page.locator('html').getAttribute('data-recording-chunks'))).toBeGreaterThanOrEqual(3);
   await page.getByRole('button', { name: 'Encerrar gravação', exact: true }).click();
   await expect(page.getByLabel('Prévia da gravação', { exact: true })).toBeVisible();
   const captured = page.waitForResponse(result => result.request().method() === 'POST' && result.url().endsWith('/api/recordings'));
@@ -75,6 +94,7 @@ try {
   const captureResponse = await captured; assert.equal(captureResponse.status(), 201);
   const capture = (await captureResponse.json()).recording as RecordingView;
   assert.equal(capture.source, 'capture'); assert.equal(capture.hasAudio, true); assert.equal(capture.hasVideo, true); assert.ok(capture.durationMicroseconds > 500_000);
+  assert.ok(capture.byteLength <= maximumBytes);
   await expect(page.locator('.studio-saved video')).toBeVisible();
 
   await page.getByLabel('Selecionar gravação', { exact: true }).setInputFiles(audio);
@@ -113,12 +133,30 @@ try {
   const alternate = await microphone.locator('option').last().getAttribute('value');
   if (alternate) { await microphone.selectOption(alternate); await expect(page.getByRole('button', { name: 'Começar gravação', exact: true })).toBeVisible(); }
   await page.getByRole('button', { name: 'Começar gravação', exact: true }).click();
-  await expect(page.locator('.studio-timer')).toContainText('00:01');
+  await expect.poll(async () => Number(await page.locator('html').getAttribute('data-recording-chunks'))).toBeGreaterThanOrEqual(3);
   await page.getByRole('button', { name: 'Encerrar gravação', exact: true }).click();
   await expect(page.getByLabel('Prévia do áudio', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Descartar e regravar', exact: true }).click();
+  await expect(page.getByLabel('Prévia do áudio', { exact: true })).toBeHidden();
   await page.reload();
   if (alternate) await expect(page.getByRole('combobox', { name: 'Microfone', exact: true })).toHaveValue(alternate);
+
+  const oversizedAudio = join(directory, 'pratica-acima-do-limite.wav');
+  await promisify(execFile)(ffmpeg.path, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=16000:duration=35', '-c:a', 'pcm_s16le', oversizedAudio]);
+  const oversizedMedia = await readFile(oversizedAudio);
+  assert.ok(oversizedMedia.length > maximumBytes);
+  await page.getByLabel('Selecionar gravação', { exact: true }).setInputFiles(oversizedAudio);
+  await expect(page.getByRole('alert')).toHaveText('Selecione um arquivo de até 1 MiB.');
+  await expect(page.getByRole('button', { name: 'Salvar gravação', exact: true })).toBeHidden();
+  const rejected = await context.request.post(`${base}/api/recordings`, {
+    headers: { origin: base, 'x-matraca-request': '1' },
+    multipart: {
+      metadata: JSON.stringify({ purpose: 'free', source: 'upload', objective: 'Testar o tamanho da gravação.' }),
+      file: { name: 'pratica-acima-do-limite.wav', mimeType: 'audio/wav', buffer: oversizedMedia },
+    },
+  });
+  assert.equal(rejected.status(), 413);
+  assert.equal((await db.query('SELECT count(*)::integer AS count FROM recordings WHERE org_id=$1', [orgId])).rows[0].count, 2);
 
   const denied = await browser.newContext();
   await denied.grantPermissions([], { origin: base });
@@ -137,7 +175,7 @@ try {
   await expect(missingPage.getByRole('button', { name: 'Selecionar arquivo', exact: true })).toBeEnabled();
   await missing.close();
   assert.deepEqual(errors, []);
-  process.stdout.write('F07 UI: áudio, cenário, reprodução/range, MediaRecorder real de áudio/vídeo, dispositivos, descarte, cancelamento, recarga, permissão negada, ausência de dispositivo simulada e layout móvel passaram.\n');
+  process.stdout.write('F07 UI: áudio, cenário, reprodução/range, MediaRecorder real de áudio/vídeo, dispositivos, descarte, cancelamento, recarga, limite efetivo de 1 MiB no navegador e na API, permissão negada, ausência de dispositivo simulada e layout móvel passaram.\n');
 } finally {
   await browser?.close(); await app?.close(); await db.close();
   try { await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } finally { await control.close(); }

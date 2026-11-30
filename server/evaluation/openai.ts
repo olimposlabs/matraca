@@ -47,13 +47,19 @@ export class OpenAIEvaluationProvider implements EvaluationProvider {
     const started = Date.now();
     let response: Response | undefined;
     let body: Record<string, unknown> = {};
+    let unreadableBody: 'invalid' | 'temporary' | null = null;
     try {
       response = await (this.options.fetch ?? fetch)(`https://api.openai.com/v1/${endpoint}`, {
         method: 'POST', redirect: 'error', signal,
         headers: { Authorization: `Bearer ${this.options.apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      body = object(await response.json());
+      try {
+        body = object(await response.json());
+      } catch (error) {
+        // Error responses can have an empty body or come from an intermediary in another format.
+        unreadableBody = error instanceof SyntaxError ? 'invalid' : 'temporary';
+      }
     } catch {
       throw new EvaluationProviderError(signal.aborted ? 'timeout' : 'temporary', true);
     } finally {
@@ -80,6 +86,10 @@ export class OpenAIEvaluationProvider implements EvaluationProvider {
     if (object(body.error).code === 'insufficient_quota') throw new EvaluationProviderError('quota', false);
     if (response?.status === 429 || (response?.status ?? 0) >= 500) throw new EvaluationProviderError('temporary', true);
     if (!response?.ok) throw new EvaluationProviderError('permanent', false);
+    if (unreadableBody) {
+      if (signal.aborted) throw new EvaluationProviderError('timeout', true);
+      throw new EvaluationProviderError(unreadableBody, unreadableBody === 'temporary');
+    }
     return body;
   }
 
