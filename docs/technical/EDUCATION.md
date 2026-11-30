@@ -161,8 +161,9 @@ as garantias no banco.
 
 Depois de esperar o lock, a rotina revalida a sessão, o host, org, status e papéis
 pela verificação central de identidade no **mesmo client transacional**. A sessão
-fica protegida até o fim da gravação. Quando a pessoa altera seu próprio cadastro,
-a ordem das travas é organização, usuário e sessão, assim como no logout.
+fica protegida até o fim da gravação. Edição, arquivamento e transferência que
+atingem o próprio usuário adquirem as travas na ordem organização, usuário e
+sessão, assim como no logout.
 Expiração usa o relógio atual do banco. Um pedido enfileirado perde autorização
 se sua sessão ou papel for revogado durante a espera.
 
