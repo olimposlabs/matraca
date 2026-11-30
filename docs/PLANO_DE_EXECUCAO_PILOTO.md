@@ -2,6 +2,8 @@
 
 Plano aprovado pelo fundador em 10 de novembro de 2026. Execução SPI autorizada, incluindo desenvolvimento local, commits, PRs, revisão Codex e merges sem deploy. Este documento define o trabalho a executar. Não declara funcionalidades implementadas, testes aprovados ou publicação realizada.
 
+Para a versão executável e a preparação do pitch, consulte o [estado atual do piloto](../README.md#estado-do-piloto-para-o-pitch). As decisões originais abaixo preservam a proposta aprovada. A AV03 adotou senha e reservou links para recuperação. A OpenAI real passou a ser opcional no ambiente local. [Registro de execução](EXECUCAO_SPI.md)
+
 ## Resultado esperado
 
 Entregar o piloto completo e executável localmente, com portal público, área do aluno, administração white label e backoffice Matraca. Cadastros, autenticação, arquivos, cursos, progresso, avaliações, créditos, compras e faturas terão persistência e regras de negócio reais. Os serviços externos serão substituídos por adaptadores de simulação identificados.

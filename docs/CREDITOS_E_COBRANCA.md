@@ -4,13 +4,13 @@ Requisitos de produto definidos pelo fundador durante o discovery. Este document
 
 ## Unidade de consumo
 
-O produto usará provisoriamente a unidade **crédito** para medir o consumo de avaliações de vídeo. Cada organização poderá personalizar o nome apresentado ao aluno, incluindo as formas singular e plural. A denominação escolhida mantém a equivalência de um crédito para cada minuto, ou fração de minuto, de vídeo avaliado.
+O piloto usa a unidade **crédito** para medir o consumo de avaliações de áudio e vídeo. Cada organização pode personalizar o nome apresentado ao aluno, incluindo as formas singular e plural. A denominação escolhida mantém a equivalência de um crédito para cada minuto, ou fração de minuto, de mídia avaliada.
 
 ### Arredondamento por pedido
 
-Para uma duração válida e positiva, o consumo é calculado por pedido de avaliação usando `créditos = teto(duração_em_segundos / 60)`. O arredondamento ocorre sempre para cima, sobre a duração verificada do vídeo.
+Para uma duração válida e positiva, o consumo é calculado por pedido de avaliação usando `créditos = teto(duração_em_segundos / 60)`. O arredondamento ocorre para cima sobre a duração verificada da mídia.
 
-| Duração do vídeo | Créditos consumidos |
+| Duração da mídia | Créditos consumidos |
 | --- | --- |
 | 30 segundos | 1 |
 | 1 minuto | 1 |

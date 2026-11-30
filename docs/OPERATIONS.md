@@ -32,16 +32,18 @@ O modo dev usa Vite em5173 e API em3001. O Vite permite apenas os diretórios p�
 ## Sandbox com dados separados
 
 ```sh
-npm run pilot:sandbox -- start --name revisao --port 5174 --examples
+EVALUATION_PROVIDER=mock npm run pilot:sandbox -- start --name revisao --port 5174 --examples
 ```
 
-O sandbox cria um banco com credenciais próprias e uma pasta privada para mídia, mailbox e build. O terminal mostra os endereços, que incluem um identificador do diretório de trabalho para separar sessões entre checkouts. Use o host mostrado para entrar com senha ou solicitar recuperação, e a pasta do sandbox para consultar códigos/links locais.
+O sandbox cria um banco com credenciais próprias, aplica migrações e seed e compila a interface. A pasta privada guarda mídia, caixa de e-mail e build. O terminal mostra os três endereços, que incluem um identificador do diretório de trabalho para separar sessões entre checkouts. Use o host de cada portal para entrar com senha. Se a conta de demonstração ainda não tem senha, solicite recuperação e defina uma antes de entrar. Cadastro e convite usam código.
 
 O sandbox iniciado por esse comando valida o perfil de banco, o domínio e a raiz de armazenamento antes de permitir fechamento financeiro antecipado. Use `--examples` para receber uma fatura sintética ou inicie sem essa opção para praticar pela interface. A CLI `billing:close` usa o corte real.
 
 ```sh
-STORAGE_ROOT=.data/sandboxes-v2/revisao/objects npm run inbox -- --email ana@exemplo.test
+STORAGE_ROOT=.data/sandboxes-v2/revisao/objects npm run inbox -- --email ana@exemplo.test --host HOST_DO_PORTAL
 ```
+
+Substitua `HOST_DO_PORTAL` pelo hostname mostrado na inicialização, sem protocolo e porta. O filtro separa contas com o mesmo e-mail. O processo atende no computador. A validação em celular físico precisa de ambiente HTTPS confiável, acessível pelo aparelho e com os três domínios separados. [Aceite manual](technical/PILOT_ACCEPTANCE.md#homologação-manual-consolidada)
 
 Encerre a execução com Ctrl+C para liberar o lock. O comando abaixo apaga o banco, os papéis e arquivos do sandbox com o nome confirmado. Reiniciar com o mesmo nome retoma os dados existentes.
 

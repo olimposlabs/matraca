@@ -2,7 +2,7 @@
 
 ## Acesso
 
-Entre com e-mail e senha. Contas antigas sem senha usam “Esqueci minha senha”; no terminal, consulte `npm run inbox -- --email EMAIL --host HOST`, abra a recuperação e defina a senha, depois entre. Novos clientes e mentores confirmam cadastro por código, e convites escolares têm ativação por código. Nenhum código ou link de recuperação entra automaticamente na conta. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md)
+Entre com e-mail e senha. Para a primeira entrada numa conta de demonstração sem senha, use “Esqueci minha senha”, abra a recuperação da caixa local, defina a senha e faça login. Novos clientes e mentores confirmam o cadastro por código. Convites escolares têm ativação por código. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md) · [Caixa de e-mail do sandbox](OPERATIONS.md#sandbox-com-dados-separados)
 
 ## Cliente avulso
 
@@ -53,6 +53,8 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 3. De volta ao pedido, compare preço, prazo e entregas das propostas. Se você publicar outra versão do resumo, uma proposta anterior precisa ser atualizada antes de entrar na seleção. Selecione uma proposta por até quinze minutos ou libere a escolha antes do prazo. Para avaliação humana, prossiga da seleção para a prévia e confirme a compra separadamente.
 4. Abra **Pessoas bloqueadas** na navegação de cliente ou mentor para desfazer um bloqueio que você fez. A opção continua disponível quando a conversa deixa de existir.
 5. No backoffice, abra as denúncias do marketplace. Confira o contexto disponível do caso aberto e registre a decisão. É possível ocultar a mensagem denunciada ao resolver o caso.
+
+No sandbox usado no aceite da AV10, o catálogo, os pedidos, as propostas e a seleção estão disponíveis. O checkout e a autorização de gravação ou relatório foram exercitados em testes isolados daquela versão. Em um ambiente com a AV11, siga o roteiro de avaliação humana por oferta ou proposta. [Estado do marketplace](technical/MARKETPLACE.md#disponibilidade-dos-serviços)
 
 ## Escola, professores e aluno parceiro
 
