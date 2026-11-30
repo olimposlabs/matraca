@@ -36,7 +36,7 @@ Resposta:
 }
 ```
 
-`client` deriva do papel `student` corrente; `mentor` deriva do papel `mentor` corrente. `mentorApproved` exige papel e candidatura aprovada. Sem papel, uma candidatura antiga não aparece nem concede capacidade. A aprovação permite a publicação do perfil profissional. Os gates de oferta, proposta, contratação e acesso a materiais de clientes permanecem fechados nesta fase.
+`client` deriva do papel `student` corrente; `mentor` deriva do papel `mentor` corrente. `mentorApproved` exige papel e candidatura aprovada. Sem papel, uma candidatura antiga não aparece nem concede capacidade. A aprovação permite a publicação do perfil profissional. Na AV07, `publishOffers` exige o perfil profissional aprovado e válido, com tipo de serviço declarado. O rascunho profissional em edição não concede essa capacidade. Propostas, contratação e acesso a materiais de clientes continuam fechados nesta fase.
 
 ### Disponibilidade dos serviços
 
@@ -68,6 +68,27 @@ O DTO público projeta o ID profissional, nome, apresentação, especialidades, 
 - `GET /api/marketplace/mentors/:id/avatar` serve a foto da publicação elegível. `GET /api/backoffice/marketplace/mentor-profiles/:userId/assets/:assetId` serve a foto e as provas vinculadas à submissão corrente em análise e registra o acesso em janelas de dez minutos.
 - As respostas binárias usam WebP, `no-store` e `nosniff`. JPEG, PNG e WebP estáticos de até 2 MiB e 4096 pixels por dimensão passam por validação e recodificação sem metadados. O limite de decodificação é 16 milhões de pixels. A foto resultante tem até 1024 pixels por dimensão e a comprovação até 2048, preservando a proporção.
 - A S03 reserva capacidade antes de ler multipart, contabiliza bytes normalizados e exclui resíduos de envio sem commit. A retenção remove arquivos já gravados sem vínculo após 24 horas e comprovações após 30 dias. O acesso da comprovação expira no prazo mesmo antes da limpeza. A trilha de acesso dura até 90 dias. Expurgo de conta ou organização elimina o perfil, arquivos, motivos e acessos abrangidos. [Operação local](../OPERATIONS.md#retenção-e-remoção-local)
+
+## AV07 — ofertas e catálogo
+
+Mentores elegíveis editam ofertas de aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. O rascunho tem revisão própria. Alterar conteúdo, publicar, pausar, retomar ou arquivar valida a revisão esperada da oferta. A primeira criação usa `clientKey` e fingerprint do conteúdo normalizado. Repetir a chave com os mesmos dados devolve a oferta existente. Dados divergentes com a mesma chave retornam conflito.
+
+| Família HTTP | Operações |
+| --- | --- |
+| `GET/POST /api/marketplace/me/offers` | Lista e criação de oferta própria. A lista pagina e informa a visibilidade efetiva |
+| `GET/PUT /api/marketplace/me/offers/:id` | Lê estado e rascunho; salva edição sem trocar a versão pública |
+| `GET /api/marketplace/me/offers/:id/preview` e `POST /publish` | Prévia canônica do documento e confirmação por revisão e `policyVersion` |
+| `POST /api/marketplace/me/offers/:id/pause`, `/resume` e `/archive` | Controla exposição. A retomada confirma a política da versão publicada e revalida a elegibilidade. Arquivo é terminal |
+| `GET /api/marketplace/me/offers/:id/versions` | Histórico paginado, com os documentos comerciais persistidos |
+| `GET /api/marketplace/offers` e `/:id` | Catálogo e detalhe público no host Matraca, somente com a versão ativa elegível |
+
+Publicar exige preço inteiro positivo em centavos de BRL, título, descrição, objetivo, itens incluídos, insumos, idioma, formato e capacidade declarada, além dos limites do serviço. O teto técnico da demonstração é 100.000.000 centavos. A disponibilidade em data opcional é uma indicação do mentor. Os defaults do formulário sugerem aula de 50 minutos, avaliação de até cinco minutos de mídia e entrega em até 72 horas e mentoria de quatro semanas com dois encontros de 50 minutos. A prévia expõe as quantidades, exclusões, dados necessários e condições de demonstração antes da confirmação.
+
+Uma publicação guarda o documento comercial em `mentor_offer_versions` e move o ponteiro em `mentor_offers`. Alterar rascunho conserva preço e termos da versão vigente. A versão contém a política de demonstração aplicada quando publicada. Revisões antigas do perfil não são copiadas para a oferta. O catálogo usa nome e foto do snapshot profissional aprovado atual e revalida papel, conta, host, candidatura, tipo, idioma e formato. Suspender a candidatura pausa ofertas publicadas na mesma transação. Após nova aprovação, retomar exige ação explícita.
+
+O catálogo filtra por serviço, termo, especialidade, idioma, formato, mentor, faixa de preço, data declarada ou prazo de avaliação humana. A busca textual é literal e as páginas têm tamanho limitado, ordenadas por publicação recente ou preço com desempate por ID. A data declarada não cria horário ou reserva. Respostas públicas entregam o documento comercial e a identidade profissional projetada, sem rascunhos, outra versão ou dados privados.
+
+A capacidade de publicação não concede contratação, proposta, acesso a materiais ou benefício na carteira. O catálogo informa `canContract: false`. A contratação, o calendário e a movimentação financeira simulada são gates de fases posteriores. A remoção explícita da conta apaga ofertas e versões nesta etapa, sem reconstruir o perfil. [Preço e créditos](../CREDITOS_E_COBRANCA.md#preço-do-atendimento-humano) · [Retenção](../OPERATIONS.md#retenção-e-remoção-local).
 
 ## Invariantes aprovadas para as fases seguintes
 

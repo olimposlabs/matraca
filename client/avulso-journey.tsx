@@ -73,7 +73,7 @@ function TodayContent() {
   </section>;
 }
 function HumanHelp() {
-  return <section className="avulso-human-help"><Users size={24} aria-hidden="true" /><div><span className="eyebrow">AJUDA PARA O SEU OBJETIVO</span><h2>Existem formas diferentes de acompanhar você.</h2><p>Aula particular para preparar uma ocasião, avaliação humana de uma gravação ou mentoria com um plano de desenvolvimento.</p><p>As contratações de mentores ainda não estão abertas. Seu objetivo fica salvo; você pode continuar praticando enquanto isso.</p><Link className="avulso-inline-link" to="/mentors">Conhecer os perfis aprovados<ArrowRight size={15} aria-hidden="true" /></Link></div></section>;
+  return <section className="avulso-human-help"><Users size={24} aria-hidden="true" /><div><span className="eyebrow">AJUDA PARA O SEU OBJETIVO</span><h2>Existem formas diferentes de acompanhar você.</h2><p>Aula particular para preparar uma ocasião, avaliação humana de uma gravação ou mentoria com um plano de desenvolvimento.</p><p>As contratações de mentores ainda não estão abertas. Seu objetivo fica salvo; você pode continuar praticando enquanto isso.</p><Link className="avulso-inline-link" to="/offers">Conhecer os serviços dos mentores<ArrowRight size={15} aria-hidden="true" /></Link></div></section>;
 }
 
 export function OnboardingPage() { return <ClientArea><OnboardingContent /></ClientArea>; }

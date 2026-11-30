@@ -64,12 +64,12 @@ function MentorHome() {
             <article className="avulso-card">
               <h2>Serviços e clientes</h2>
               <p>
-                Aulas particulares, avaliação humana de gravações e mentoria com plano de desenvolvimento
-                serão oferecidos quando a contratação estiver aberta.
+                Prepare ofertas de aulas particulares, avaliação humana de gravações e mentoria com plano de
+                desenvolvimento. A publicação exige perfil aprovado; a contratação ainda está fechada.
               </p>
               <p>A candidatura não concede acesso aos materiais de clientes.</p>
-              <Link className="button button-text" to="/mentor/account">
-                Minha conta
+              <Link className="button button-primary" to="/mentor/offers">
+                Gerenciar minhas ofertas
               </Link>
             </article>
           </div>

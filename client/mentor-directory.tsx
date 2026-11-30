@@ -104,7 +104,12 @@ function MentorDetail() {
       {!request.data || request.error ? (
         <RequestState error={request.error} retry={request.retry} label="este perfil" />
       ) : (
-        <PublicMentorContent mentor={request.data.mentor} />
+        <>
+          <PublicMentorContent mentor={request.data.mentor} />
+          <Link className="button button-primary" to={`/offers?mentorId=${request.data.mentor.mentorId}`}>
+            Ver serviços deste mentor
+          </Link>
+        </>
       )}
     </section>
   );
