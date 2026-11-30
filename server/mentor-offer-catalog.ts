@@ -7,13 +7,14 @@ import {
   type OfferVersionContentRow, type PublishedOfferDocument,
 } from './mentor-offer-schema.js';
 import { MentorProfileError, publicMentorFromSnapshot, requirePublicHost } from './mentor-profiles.js';
+import { MARKETPLACE_SERVICES, type MarketplaceServiceAvailability } from './marketplace-access.js';
 
 export interface PublicOffer {
   id: string;
   version: number;
   mentor: { mentorId: string; displayName: string; avatarUrl: string | null };
   document: PublishedOfferDocument;
-  canContract: false;
+  canContract: boolean;
 }
 
 export interface OfferCatalogPage {
@@ -81,7 +82,7 @@ const publishedOffers = `
       WHERE lower(normalize(btrim(language.value)))=lower(normalize(btrim(v.language)))
     )`;
 
-function publicOffer(row: CatalogRow): PublicOffer | null {
+function publicOffer(row: CatalogRow, services: MarketplaceServiceAvailability): PublicOffer | null {
   const document = readPublishedOfferDocument(row);
   const mentor = publicMentorFromSnapshot(row.mentor_id, row.profile_snapshot, row.avatar_available);
   if (!document || !mentor || offerProfileCompatibilityIssues(document, mentor).length) return null;
@@ -90,7 +91,7 @@ function publicOffer(row: CatalogRow): PublicOffer | null {
     version: row.version,
     mentor: { mentorId: mentor.mentorId, displayName: mentor.displayName, avatarUrl: mentor.avatarUrl },
     document,
-    canContract: false,
+    canContract: services[document.serviceType],
   };
 }
 
@@ -106,7 +107,7 @@ async function forPublicCatalog<T>(request: FastifyRequest, read: (client: PoolC
   });
 }
 
-async function listOffers(request: FastifyRequest, filters: CatalogFilters): Promise<OfferCatalogPage> {
+async function listOffers(request: FastifyRequest, filters: CatalogFilters, services: MarketplaceServiceAvailability): Promise<OfferCatalogPage> {
   return forPublicCatalog(request, async (client, orgId) => {
     const { page, pageSize } = filters;
     const result = await client.query<CatalogRow>(`${publishedOffers}
@@ -131,16 +132,16 @@ async function listOffers(request: FastifyRequest, filters: CatalogFilters): Pro
       filters.format ?? null, filters.mentorId ?? null, filters.minPriceCents ?? null, filters.maxPriceCents ?? null,
       filters.availableBy ?? null, filters.maxDeliveryHours ?? null, pageSize + 1, (page - 1) * pageSize,
     ]);
-    const offers = result.rows.slice(0, pageSize).map(publicOffer).filter(offer => offer !== null);
+    const offers = result.rows.slice(0, pageSize).map(row => publicOffer(row, services)).filter(offer => offer !== null);
     return { offers, page, pageSize, hasMore: result.rows.length > pageSize };
   });
 }
 
-export async function registerMentorOfferCatalog(app: FastifyInstance) {
+export async function registerMentorOfferCatalog(app: FastifyInstance, services: MarketplaceServiceAvailability = MARKETPLACE_SERVICES) {
   app.get('/api/marketplace/offers', async request => {
     const filters = catalogueFilters.safeParse(request.query);
     if (!filters.success) throw new MentorProfileError(400, 'Confira os filtros do catálogo.');
-    return listOffers(request, filters.data);
+    return listOffers(request, filters.data, services);
   });
 
   app.get('/api/marketplace/offers/:id', async request => {
@@ -148,7 +149,7 @@ export async function registerMentorOfferCatalog(app: FastifyInstance) {
     if (!params.success) throw missingOffer();
     return forPublicCatalog(request, async (client, orgId) => {
       const row = (await client.query<CatalogRow>(`${publishedOffers} AND o.id=$2`, [orgId, params.data.id])).rows[0];
-      const offer = row ? publicOffer(row) : null;
+      const offer = row ? publicOffer(row, services) : null;
       if (!offer) throw missingOffer();
       return { offer };
     });

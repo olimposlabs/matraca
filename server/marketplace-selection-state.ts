@@ -3,7 +3,7 @@ import { offerProfileCompatibilityIssues, publishedOfferDocumentSchema } from '.
 import { professionalProfileSchema } from './mentor-profiles.js';
 import type { EducationQuery } from './permissions.js';
 
-export type SelectionStatus = 'reserved' | 'released' | 'expired';
+export type SelectionStatus = 'reserved' | 'released' | 'expired' | 'converted';
 type EndReason = 'manual' | 'expired' | 'blocked' | 'ineligible';
 
 export interface MarketplaceSelection {
@@ -15,6 +15,7 @@ export interface MarketplaceSelection {
   expiresAt: string;
   endedAt: string | null;
   serverNow: string;
+  orderId?: string;
 }
 
 type SelectionRow = {
@@ -22,6 +23,7 @@ type SelectionRow = {
   status: SelectionStatus; expires_at: Date; ended_at: Date | null; server_now: Date;
   request_expires_at: Date | null; proposal_valid_until: Date; scope_current: boolean;
   publication: unknown; document: unknown;
+  order_id: string | null;
 };
 
 const selectionJoins = `
@@ -72,6 +74,7 @@ async function selectionRows(query: EducationQuery, orgId: string, requestIds: s
     SELECT DISTINCT ON (s.request_id) s.id,s.request_id,s.proposal_id,s.proposal_version,s.request_version,s.status,s.expires_at,s.ended_at,
       time.server_now,reserved_request.expires_at AS request_expires_at,v.valid_until AS proposal_valid_until,
       profile.published AS publication,v.document,
+      (SELECT o.id FROM marketplace_orders o WHERE o.org_id=s.org_id AND o.selection_id=s.id) AS order_id,
       ${selectionScope} AS scope_current
     ${selectionJoins}
     WHERE s.org_id=$1 AND s.request_id=ANY($2::uuid[]) AND ($3::uuid IS NULL OR s.id=$3)
@@ -101,6 +104,7 @@ function selectionView(row: SelectionRow): MarketplaceSelection {
     status: reason === 'expired' ? 'expired' : reason ? 'released' : row.status,
     expiresAt: row.expires_at.toISOString(), endedAt: row.ended_at?.toISOString() ?? null,
     serverNow: row.server_now.toISOString(),
+    ...(row.status === 'converted' && row.order_id ? { orderId: row.order_id } : {}),
   };
 }
 
@@ -136,10 +140,34 @@ export async function reconcileRequestSelection(client: PoolClient, orgId: strin
   return finishSelection(client, orgId, requestId, row.id, reason);
 }
 
-export async function releaseRequestSelection(client: PoolClient, orgId: string, requestId: string, selectionId: string) {
+export async function releaseRequestSelection(client: PoolClient, orgId: string, requestId: string, selectionId: string,
+  fallback: 'manual' | 'ineligible' = 'manual') {
   const row = await selectionRow(client, orgId, requestId, selectionId);
   if (!row || row.status !== 'reserved') return false;
-  return finishSelection(client, orgId, requestId, row.id, endReason(row) ?? 'manual');
+  return finishSelection(client, orgId, requestId, row.id, endReason(row) ?? fallback);
+}
+
+/** Approval calls this while holding the current pair, request, proposal and selection locks. */
+export async function convertMarketplaceSelection(client: PoolClient, orgId: string, requestId: string, selectionId: string) {
+  const row = await selectionRow(client, orgId, requestId, selectionId);
+  if (!row || row.status !== 'reserved' || endReason(row)) return false;
+  const result = await client.query(`
+    WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS now),
+    contracted AS (
+      UPDATE marketplace_requests r
+      SET status='contracted',revision=r.revision+1,updated_at=moment.now
+      FROM marketplace_selections s, moment
+      WHERE (r.org_id,r.id)=(s.org_id,s.request_id) AND (s.org_id,s.request_id,s.id)=($1,$2,$3)
+        AND r.status='selection_reserved' AND r.published_version=s.request_version
+        AND s.status='reserved' AND s.expires_at>moment.now
+        AND r.expires_at>moment.now AND r.created_at>moment.now-interval '365 days'
+      RETURNING r.org_id,r.id,moment.now
+    )
+    UPDATE marketplace_selections s
+    SET status='converted',ended_reason='contracted',ended_at=contracted.now
+    FROM contracted WHERE (s.org_id,s.request_id)=(contracted.org_id,contracted.id) AND s.id=$3
+  `, [orgId, requestId, selectionId]);
+  return result.rowCount === 1;
 }
 
 /** Caller holds the pair lock and no request lock yet. Requests are locked in the same order for every pair. */

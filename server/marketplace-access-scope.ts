@@ -5,7 +5,7 @@ import { professionalProfileSchema,type ProfessionalProfile } from './mentor-pro
 import { MarketplaceRequestError } from './marketplace-request-schema.js';
 import type { MarketplaceService } from './marketplace-access.js';
 
-export type RequestStatus='draft'|'open'|'paused'|'selection_reserved'|'expired'|'cancelled';
+export type RequestStatus='draft'|'open'|'paused'|'selection_reserved'|'contracted'|'expired'|'cancelled';
 export interface MarketplacePairScope {
   actor:AuthIdentity;orgId:string;requestId:string;clientId:string;mentorId:string;proposalId:string|null;
   actorSide:'client'|'mentor';clientActive:boolean;mentorActive:boolean;mentorApproved:boolean;
@@ -37,6 +37,78 @@ function active(user:UserRow|undefined,role:IdentityRole) {
 }
 function sameActor(initial:AuthIdentity,current:AuthIdentity) {
   if(initial.user.id!==current.user.id||initial.org.id!==current.org.id) throw denied();
+}
+async function lockMarketplacePair(client: PoolClient, orgId: string, clientId: string, mentorId: string) {
+  const pair = [clientId, mentorId].sort().join(':');
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,41))', [`${orgId}:${pair}`]);
+}
+
+export interface MarketplaceParticipantsScope {
+  actor: AuthIdentity;
+  orgId: string;
+  clientId: string;
+  mentorId: string;
+  actorSide: 'client' | 'mentor' | 'operator';
+  clientActive: boolean;
+  mentorActive: boolean;
+  mentorApproved: boolean;
+  mentorProfile: ProfessionalProfile | null;
+  partiesAvailable: boolean;
+  blocked: boolean;
+}
+
+/** An already-started simulation can reconcile without authorizing a new action or exposing a receipt. */
+export async function lockMarketplaceParticipantsForReconciliation(
+  client: PoolClient, original: AuthIdentity, target: { orgId: string; clientId: string; mentorId: string },
+) {
+  await lockIdentities(client, original, target.orgId, [target.clientId, target.mentorId]);
+  await client.query('SELECT user_id FROM mentor_applications WHERE org_id=$1 AND user_id=$2 FOR SHARE',
+    [target.orgId, target.mentorId]);
+  await lockMarketplacePair(client, target.orgId, target.clientId, target.mentorId);
+}
+
+/** Lock both parties before source or order rows. Current roles constrain commands after the wait. */
+export async function withMarketplaceParticipants<T>(
+  request: FastifyRequest,
+  target: { orgId: string; clientId: string; mentorId: string },
+  options: { allowOperator?: boolean },
+  run: (client: PoolClient, scope: MarketplaceParticipantsScope) => Promise<T>,
+): Promise<T> {
+  const initial = await requireIdentity(request);
+  const { orgId, clientId, mentorId } = target;
+  const operator = !!options.allowOperator && initial.org.kind === 'backoffice' && initial.user.roles.includes('operator');
+  const own = initial.org.kind === 'matraca' && initial.org.id === orgId && [clientId, mentorId].includes(initial.user.id);
+  if ((!operator && !own) || clientId === mentorId) throw missing();
+  return request.server.db.transaction(async client => {
+    const locked = await lockIdentities(client, initial, orgId, [clientId, mentorId]);
+    const actor = await requireIdentity(request, operator ? ['operator'] : undefined, client);
+    sameActor(initial, actor);
+    if (locked.org?.kind !== 'matraca') throw missing();
+    const application = (await client.query<{ status: string }>(`SELECT status FROM mentor_applications
+      WHERE org_id=$1 AND user_id=$2 FOR SHARE`, [orgId, mentorId])).rows[0];
+    const profile = (await client.query<{ published: unknown }>(`SELECT published FROM mentor_profiles
+      WHERE org_id=$1 AND user_id=$2`, [orgId, mentorId])).rows[0];
+    const parsed = professionalProfileSchema.safeParse(profile?.published);
+    await lockMarketplacePair(client, orgId, clientId, mentorId);
+    const customer = locked.users.find(user => user.id === clientId);
+    const mentor = locked.users.find(user => user.id === mentorId);
+    const clientActive = active(customer, 'student');
+    const mentorActive = active(mentor, 'mentor');
+    const blocked = (await client.query<{ blocked: boolean }>(`SELECT EXISTS(
+      SELECT 1 FROM marketplace_blocks WHERE org_id=$1 AND active
+        AND ((blocker_id,blocked_id)=($2,$3) OR (blocker_id,blocked_id)=($3,$2))
+    ) AS blocked`, [orgId, clientId, mentorId])).rows[0].blocked;
+    return run(client, {
+      actor, orgId, clientId, mentorId,
+      actorSide: operator ? 'operator' : actor.user.id === clientId ? 'client' : 'mentor',
+      clientActive, mentorActive,
+      mentorApproved: mentorActive && application?.status === 'approved' && parsed.success,
+      mentorProfile: parsed.success ? parsed.data : null,
+      partiesAvailable: locked.org.status === 'active' && !locked.org.privacy_erasure_started_at
+        && !!customer && !!mentor && !customer.privacy_erasure_started_at && !mentor.privacy_erasure_started_at,
+      blocked,
+    });
+  });
 }
 /** Single-account boundary. The actor row precedes the session lock, including after a wait. */
 export async function withMarketplaceActor<T>(request:FastifyRequest,role:'student'|'mentor'|readonly ('student'|'mentor')[],
@@ -70,8 +142,7 @@ async function pairScope(client:PoolClient,actor:AuthIdentity,ids:PairIds,option
   const snapshot=(await client.query<{published:unknown}>(
     'SELECT published FROM mentor_profiles WHERE org_id=$1 AND user_id=$2',[ids.org_id,ids.mentor_id])).rows[0];
   const parsed=professionalProfileSchema.safeParse(snapshot?.published);
-  const pair=[ids.client_id,ids.mentor_id].sort().join(':');
-  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,41))',[`${ids.org_id}:${pair}`]);
+  await lockMarketplacePair(client,ids.org_id,ids.client_id,ids.mentor_id);
   const level=options.lockLevel??'proposal',lock=options.write?'FOR UPDATE':'FOR SHARE';
   if(level!=='pair') await client.query(`SELECT id FROM marketplace_requests WHERE id=$1 AND org_id=$2 ${lock}`,[ids.request_id,ids.org_id]);
   if(level==='proposal'&&ids.proposal_id) await client.query(`SELECT id FROM marketplace_proposals WHERE id=$1 AND org_id=$2 ${lock}`,[ids.proposal_id,ids.org_id]);
@@ -143,8 +214,7 @@ export async function withMarketplaceOwnBlock<T>(request:FastifyRequest,blockId:
     if(!peer||peer.privacy_erasure_started_at) throw missing();
     const actor=await requireIdentity(request,['student','mentor'],client);sameActor(initial,actor);
     if(actor.org.kind!=='matraca') throw denied();
-    const pair=[actor.user.id,peerId].sort().join(':');
-    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,41))',[`${actor.org.id}:${pair}`]);
+    await lockMarketplacePair(client,actor.org.id,actor.user.id,peerId);
     const block=(await client.query<MarketplaceOwnBlockScope['block']>(`SELECT active,revision,created_at,updated_at FROM marketplace_blocks
       WHERE org_id=$1 AND blocker_id=$2 AND blocked_id=$3 AND id=$4 FOR UPDATE`,[actor.org.id,actor.user.id,peerId,blockId])).rows[0];
     if(!block) throw missing();
