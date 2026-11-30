@@ -13,7 +13,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | Fase | Estado atual | Gate/evidência |
 | --- | --- | --- |
 | AV01 | Concluída tecnicamente | PR #38, merge `8e243cc`; fechamento PR #39, merge `6075d1d`; CI e revisões verdes, 412 testes e 65 regressões pós-merge |
-| AV02 | PR #40 em revisão | Base `6075d1d`; suíte de 474 testes aprovada, correção de cooldown com 18 testes de cadastro e 16 de concorrência aprovados |
+| AV02 | Código integrado e pós-merge validado; fechamento documental | PR #40, head `70436d6`, merge `48cd5ac`; CI verde e 84 regressões no commit integrado |
 | AV03–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -42,9 +42,13 @@ Riscos: substituição de senha sem prova de e-mail, login concorrente com revis
 
 Validação local consolidada em Node 24.22.3: 474 testes em 34 arquivos, sendo 62 novos, passaram. Passaram também build, ESLint, tipos e ensaio de bancos descartáveis com migrações 001–021, seed, DML no runtime restrito, restauração sem ACL e reprovisionamento/rotação de credenciais. A dependência Argon2id foi exercitada de verdade; pagamentos e e-mail permanecem simulados e não houve chamada OpenAI paga. Os controles de dependências reportaram zero advisories e o índice foi examinado com Gitleaks sem alertas.
 
-A revisão independente identificou dois P2 corrigidos: ordem de locks no logout frente a reset e cota de login que precisava abranger a conta entre IPs/aliases. A suíte completa encontrou três regressões do advisory acrescentado ao logout; somente esse bloqueio foi retirado, preservando a ordem dos locks de linhas e os testes existentes. A repetição consolidada passou integralmente. Também foram corrigidos e testados reenvio sem reiniciar tentativas e preservação do código quando a entrega é suprimida. Código, privacidade e documentação foram revistos sem achado material pendente na árvore final; PR, SHA remoto, CI e gate de saída ainda dependem da integração. E2E das telas novas pertence à AV03; homologação manual continua posterior e não bloqueante.
+A revisão independente identificou dois P2 corrigidos: ordem de locks no logout frente a reset e cota de login que precisava abranger a conta entre IPs/aliases. A suíte completa encontrou três regressões do advisory acrescentado ao logout; somente esse bloqueio foi retirado, preservando a ordem dos locks de linhas e os testes existentes. A repetição consolidada passou integralmente. Também foram corrigidos e testados reenvio sem reiniciar tentativas e preservação do código quando a entrega é suprimida. Código, privacidade e documentação foram revistos sem achado material pendente na árvore final. E2E das telas novas pertence à AV03; homologação manual continua posterior e não bloqueante.
 
-A [PR #40](https://github.com/olimposlabs/matraca/pull/40) teve CI `46427121692` verde no head `ea3d02f353dfb7bc8a539d63bb56c1ca0231d439`, incluindo Argon2 real no Linux. O primeiro ciclo Codex respondeu antes de cinco minutos e encontrou P2 no reenvio: cliques dentro de 60 segundos consumiam a cota de entrega sem emitir e-mail. A correção toma essa cota somente após o intervalo, mantendo a cota geral durável. Passaram 18 testes de cadastro (incluindo a nova regressão), 16 de concorrência, tipos e lint após a mudança. O head corrigido depende de nova CI e segundo ciclo de revisão; a suíte agora contém 475 casos, sem declarar execução local integral desses 475 por soma de rodadas.
+A [PR #40](https://github.com/olimposlabs/matraca/pull/40) teve CI `46427121692` verde no head `ea3d02f353dfb7bc8a539d63bb56c1ca0231d439`, incluindo Argon2 real no Linux. O primeiro ciclo Codex respondeu antes de cinco minutos e encontrou P2 no reenvio: cliques dentro de 60 segundos consumiam a cota de entrega sem emitir e-mail. A correção toma essa cota somente após o intervalo, mantendo a cota geral durável. Passaram 18 testes de cadastro (incluindo a nova regressão), 16 de concorrência, tipos e lint após a mudança.
+
+O head corrigido `70436d6867212ae490fa5d05b8fa99fb6fecea35` passou na [CI `46427894096`](https://github.com/olimposlabs/matraca/actions/runs/46427894096), com 475 testes em 34 arquivos. A revisão independente confirmou esse SHA e o [segundo ciclo Codex encerrou sem achados](https://github.com/olimposlabs/matraca/pull/40#issuecomment-7279665339). A PR foi integrada em `48cd5ac19941923ee7ac7f57a2f9f60e2a25804b`; não houve diferença de árvore entre head revisado e merge. No commit integrado, passaram 84 testes de identidade, cadastro, recuperação, concorrência e privacidade. O workflow efetivo dispara somente CI; nenhum deploy foi realizado.
+
+O fechamento técnico/documental da AV02 consolida essas evidências. AV03 depende somente desse fechamento; a homologação manual posterior não bloqueia o avanço.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
