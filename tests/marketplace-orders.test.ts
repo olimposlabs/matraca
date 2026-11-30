@@ -94,7 +94,7 @@ describe('AV09 order source and immutable checkout',()=>{
    expect(source.offer_id).toBe(offer.id);expect(source.gross_cents).toBe(10000);
  });
 });
-it('normal app construction requires media for reviews and a reserved slot for lessons',async()=>{
+it('normal app construction requires media for reviews and a reserved slot for live services',async()=>{
  const f=await createMarketplaceOrderFixture(false);
  try {
    const {customer,mentor}=await f.setup(),offer=await f.offer(mentor,'human_review');
@@ -102,27 +102,28 @@ it('normal app construction requires media for reviews and a reserved slot for l
    expect((await preview(offer.id)).statusCode).toBe(409);
    await f.recording(customer);
    expect((await preview(offer.id)).statusCode).toBe(200);
-   const program=await f.offer(mentor,'development_mentoring');
-   expect((await preview(program.id)).statusCode).toBe(403);
-   const lesson=await f.offer(mentor,'private_lesson');
-   const source={kind:'offer' as const,offerId:lesson.id,offerVersion:1};
-   const unbooked=await f.preview(customer,source);
-   const withoutSlot=await f.call(customer,ownOrders,'POST',{
-     source,previewFingerprint:unbooked.previewFingerprint,clientKey:randomUUID(),termsConfirmed:true,
-   });
-   expect(withoutSlot.statusCode).toBe(409);
    const availability=await f.call(mentor,'/api/marketplace/me/calendar','PUT',{
      expectedRevision:0,timeZone:'UTC',exceptions:[],minNoticeMinutes:60,bufferBeforeMinutes:0,bufferAfterMinutes:0,
      weekly:Array.from({length:7},(_,index)=>({weekday:index+1,startMinute:540,endMinute:1020})),
    });
    expect(availability.statusCode,availability.body).toBe(200);
-   const response=await f.call(customer,`${ownOrders}/slots`,'POST',{source,days:7});
-   expect(response.statusCode,response.body).toBe(200);
-   const [slot]=response.json<{slots:{startsAt:string}[]}>().slots;
-   expect(slot).toBeDefined();
-   const {order}=await f.create(customer,source,slot.startsAt);
-   const paid=await f.call(customer,`${orders}/${order.id}/simulate-payment`,'POST',{eventId:randomUUID()});
-   expect(paid.statusCode,paid.body).toBe(200);
-   expect(paid.json().order).toMatchObject({paymentStatus:'approved',booking:{status:'confirmed',startsAt:slot.startsAt}});
+   for(const service of ['private_lesson','development_mentoring'] as const) {
+     const published=await f.offer(mentor,service);
+     const source={kind:'offer' as const,offerId:published.id,offerVersion:1};
+     const unbooked=await f.preview(customer,source);
+     const withoutSlot=await f.call(customer,ownOrders,'POST',{
+       source,previewFingerprint:unbooked.previewFingerprint,clientKey:randomUUID(),termsConfirmed:true,
+     });
+     expect(withoutSlot.statusCode).toBe(409);
+     const response=await f.call(customer,`${ownOrders}/slots`,'POST',{source,days:7});
+     expect(response.statusCode,response.body).toBe(200);
+     const [slot]=response.json<{slots:{startsAt:string}[]}>().slots;
+     expect(slot).toBeDefined();
+     const {order,preview:booked}=await f.create(customer,source,slot.startsAt);
+     if(service==='development_mentoring') expect(booked.programWindow?.startsAt).toBe(slot.startsAt);
+     const paid=await f.call(customer,`${orders}/${order.id}/simulate-payment`,'POST',{eventId:randomUUID()});
+     expect(paid.statusCode,paid.body).toBe(200);
+     expect(paid.json().order).toMatchObject({paymentStatus:'approved',booking:{status:'confirmed',startsAt:slot.startsAt}});
+   }
  }finally{await f.close();}
 });

@@ -31,7 +31,7 @@ Resposta:
   "services": {
     "private_lesson": true,
     "human_review": true,
-    "development_mentoring": false
+    "development_mentoring": true
   }
 }
 ```
@@ -42,7 +42,7 @@ Resposta:
 
 `MARKETPLACE_SERVICES` é imutável e definido no servidor. Não lê flags de `org.settings`, perfil, query ou corpo de requisição. `assertMarketplaceServiceAvailable(service)` rejeita tipos desconhecidos e qualquer serviço desligado com `403`. Comandos futuros devem usar esse guard além de sessão, papel, contrato e consentimento.
 
-A AV11 habilita avaliação humana e a AV12 habilita aula particular. O gate de mentoria com plano pertence à AV13. Cada habilitação atualiza o contrato, os testes e o registro de execução. A aprovação comercial de uma oferta respeita a disponibilidade do serviço no servidor.
+A AV11 habilita avaliação humana, a AV12 habilita aula particular e a AV13 habilita mentoria com plano de desenvolvimento. A aprovação comercial de cada oferta respeita a disponibilidade do serviço no servidor.
 
 ## AV06 — perfil profissional e aprovação
 

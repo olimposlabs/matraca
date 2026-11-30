@@ -13,7 +13,7 @@ export type MarketplaceServiceAvailability = Readonly<Record<MarketplaceService,
 export const MARKETPLACE_SERVICES = Object.freeze({
   private_lesson: true,
   human_review: true,
-  development_mentoring: false,
+  development_mentoring: true,
 } as const);
 
 export interface MarketplaceCapabilities {
