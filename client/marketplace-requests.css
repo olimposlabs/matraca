@@ -1,0 +1,189 @@
+.request-form {
+  display: grid;
+  gap: 22px;
+}
+.request-form fieldset {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 22px;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+}
+.request-form legend {
+  font-weight: 700;
+  padding: 0 8px;
+}
+.request-form label,
+.request-input {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.request-form input:not([type='checkbox']),
+.request-form select,
+.request-form textarea,
+.request-input input,
+.request-input select,
+.request-input textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+.request-form textarea,
+.request-input textarea {
+  resize: vertical;
+  min-height: 110px;
+}
+.request-form small,
+.request-input small {
+  font-weight: 400;
+  color: var(--color-muted);
+  line-height: 1.6;
+}
+.request-availability {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.request-availability label,
+.request-form .request-checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 400;
+}
+.request-availability input {
+  flex-shrink: 0;
+}
+.request-private {
+  background: #f6f2ea;
+}
+.request-card,
+.proposal-card,
+.conversation-card {
+  margin-top: 20px;
+}
+.request-summary {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.request-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.request-facts dt {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+.request-facts dd {
+  margin: 5px 0 0;
+}
+.request-notice {
+  background: #edf3e5;
+  border: 1px solid #d9e2cf;
+  border-radius: 14px;
+  padding: 18px 22px;
+  margin: 20px 0;
+  line-height: 1.65;
+}
+.request-notice p:last-child {
+  margin-bottom: 0;
+}
+.request-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0;
+}
+.request-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.request-comparison .proposal-card {
+  margin: 0;
+}
+.conversation-messages {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 15px;
+}
+.conversation-message {
+  padding: 18px;
+  border: 1px solid var(--color-line);
+  border-radius: 13px;
+  background: var(--color-surface);
+}
+.conversation-message.is-own {
+  border-left: 4px solid var(--color-success);
+}
+.conversation-message header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+}
+.conversation-message time {
+  font-size: 0.82rem;
+  color: var(--color-muted);
+}
+.conversation-message p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.conversation-compose,
+.conversation-report {
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
+}
+.conversation-tools {
+  border-top: 1px solid var(--color-line);
+  margin-top: 22px;
+  padding-top: 20px;
+}
+.request-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0;
+}
+.request-toolbar label {
+  flex: 1 1 180px;
+}
+.proposal-composition {
+  margin-top: 22px;
+}
+.proposal-composition > .avulso-card {
+  margin-top: 20px;
+}
+.moderation-context {
+  border-left: 3px solid var(--color-line);
+  padding-left: 20px;
+}
+@media (max-width: 760px) {
+  .request-comparison,
+  .request-facts {
+    grid-template-columns: 1fr;
+  }
+  .request-availability {
+    grid-template-columns: 1fr;
+  }
+  .request-form fieldset {
+    padding: 16px;
+  }
+}

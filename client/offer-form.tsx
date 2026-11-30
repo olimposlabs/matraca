@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { OFFER_LIMITS, type OfferDraft } from '../server/mentor-offer-schema';
 import type { PublicMentor } from '../server/mentor-profiles';
 import { ApiError } from './api';
@@ -8,6 +8,8 @@ import { offerCents, offerPriceInput } from './offer-content';
 
 type Props = {
   initial: OfferDraft;
+  mode?: 'offer' | 'proposal';
+  extraFields?: ReactNode;
   profile: PublicMentor | null;
   readonly: boolean;
   reload: () => void;
@@ -21,7 +23,7 @@ const listLabels = {
   excluded: 'O que não está incluído, um item por linha',
 };
 
-export function OfferForm({ initial, profile, readonly, reload, save }: Props) {
+export function OfferForm({ initial, profile, readonly, reload, save, mode = 'offer', extraFields }: Props) {
   const [draft, setDraft] = useState(initial);
   const [price, setPrice] = useState(offerPriceInput(initial.priceCents));
   const [pending, setPending] = useState(false),
@@ -79,13 +81,15 @@ export function OfferForm({ initial, profile, readonly, reload, save }: Props) {
   return (
     <form className="offer-form" onSubmit={submit} aria-busy={pending}>
       <h2 ref={heading} tabIndex={-1}>
-        Condições da oferta
+        {mode === 'proposal' ? 'Condições da proposta' : 'Condições da oferta'}
       </h2>
       <p>
         Serviço: <strong>{mentorServices[draft.serviceType]}</strong>. O tipo não muda depois da criação.
       </p>
       <p>
-        Você pode salvar informações incompletas. A publicação exige conferir todas as condições na prévia.
+        {mode === 'proposal'
+          ? 'Esta composição ainda não foi enviada. Ao sair da página, os campos não enviados serão descartados. Confira as condições antes de enviar.'
+          : 'Você pode salvar informações incompletas. A publicação exige conferir todas as condições na prévia.'}
       </p>
       <fieldset disabled={readonly || pending}>
         <legend>Apresentação e escopo</legend>
@@ -316,14 +320,17 @@ export function OfferForm({ initial, profile, readonly, reload, save }: Props) {
           </div>
         )}
       </fieldset>
+      {extraFields}
       <MentorError error={error} conflict={conflict} reload={reload} />
       {!readonly && (
         <div className="avulso-actions">
-          <button className="button button-secondary" type="submit" value="save" disabled={pending}>
-            {pending ? 'Salvando…' : 'Salvar rascunho'}
-          </button>
+          {mode === 'offer' && (
+            <button className="button button-secondary" type="submit" value="save" disabled={pending}>
+              {pending ? 'Salvando…' : 'Salvar rascunho'}
+            </button>
+          )}
           <button className="button button-primary" type="submit" value="review" disabled={pending}>
-            Salvar e revisar
+            {mode === 'proposal' ? 'Revisar proposta' : 'Salvar e revisar'}
           </button>
         </div>
       )}

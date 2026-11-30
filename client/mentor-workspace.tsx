@@ -71,6 +71,7 @@ function MentorHome() {
               <Link className="button button-primary" to="/mentor/offers">
                 Gerenciar minhas ofertas
               </Link>
+              <div className="avulso-actions"><Link to="/mentor/requests">Conhecer pedidos de ajuda</Link><Link to="/mentor/proposals">Acompanhar minhas propostas</Link></div>
             </article>
           </div>
         </>

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type { OfferCatalogPage as CatalogResponse, PublicOffer } from '../server/mentor-offer-catalog';
 import { OFFER_LIMITS } from '../server/mentor-offer-schema';
+import { useAuth } from './auth';
 import { RequestState, useJourneyRead } from './avulso-journey';
 import { MentorError, mentorFormats, mentorServices } from './mentor-shared';
 import {
@@ -62,6 +63,7 @@ export function OfferCatalogPage() {
 }
 function Catalog() {
   const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
   const query = catalogParams(params),
     queryText = query.toString();
   const request = useJourneyRead<CatalogResponse>(`/api/marketplace/offers?${queryText}`);
@@ -119,6 +121,10 @@ function Catalog() {
                         Limpar filtros
                       </button>
                       <Link to="/mentors">Conhecer os perfis</Link>
+                      {user?.roles.includes('student') && (
+                        <Link to="/app/requests/new">Criar pedido de ajuda</Link>
+                      )}
+                      {!user && <Link to="/register/client?intent=find_mentor">Criar conta de cliente</Link>}
                     </div>
                   </div>
                 )}
