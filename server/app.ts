@@ -21,6 +21,7 @@ import { registerMarketplaceReports } from './marketplace-reports.js';
 import { registerMarketplaceOrders } from './marketplace-order-routes.js';
 import { registerMarketplaceMaterialCommands } from './marketplace-material-routes.js';
 import { registerMarketplaceMaterialReads } from './marketplace-material-reads.js';
+import { registerMarketplaceHumanReviewRoutes } from './marketplace-human-review-routes.js';
 import { closeMarketplaceMaterialReaders } from './marketplace-material-leases.js';
 import { registerOrganizations } from './organizations.js';
 import { registerEducation } from './education.js';
@@ -119,6 +120,7 @@ export async function createApp(options: AppOptions = {}) {
   await registerMarketplaceOrders(app, checkoutServices, options.marketplaceCheckoutFixture);
   await registerMarketplaceMaterialCommands(app, checkoutServices);
   await registerMarketplaceMaterialReads(app, checkoutServices);
+  await registerMarketplaceHumanReviewRoutes(app, checkoutServices);
   await registerEducation(app);
   await registerCredits(app);
   await registerCourses(app);

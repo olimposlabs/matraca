@@ -197,6 +197,29 @@ async function checkRuntimeTables(db: Database) {
     await assert.rejects(() => client.query('UPDATE marketplace_material_grants SET expires_at=expires_at+interval \'1 day\' WHERE id=$1', [grantId]),
       { code: '23514' });
     await client.query('ROLLBACK TO SAVEPOINT grant_identity_probe');
+    await client.query('SAVEPOINT human_review_probe');
+    const started = (await client.query<{ started_at: Date }>(`UPDATE marketplace_orders SET
+      human_review_work_started_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp()
+      WHERE org_id=$1 AND id=$2 RETURNING human_review_work_started_at AS started_at`, [orgId, orderId])).rows[0];
+    await client.query(`INSERT INTO marketplace_human_reviews(org_id,order_id,client_id,mentor_id,recording_id,recording_grant_id,
+      status,context,draft,inputs_accepted_at,work_started_at,delivery_due_at)
+      VALUES($1,$2,$3,$4,$5,$6,'in_progress','{}','{}',$7,$7,$7::timestamptz+interval '2 days')`,
+    [orgId, orderId, clientId, userId, recordingId, grantId, started.started_at]);
+    await client.query(`INSERT INTO marketplace_human_review_deliveries(org_id,order_id,version,author_id,document)
+      VALUES($1,$2,1,$3,'{"summary":"Ensaio humano"}')`, [orgId, orderId, userId]);
+    await client.query(`UPDATE marketplace_human_reviews SET status='delivered',published_version=1,revision=2,
+      delivered_at=clock_timestamp(),clarification_until=clock_timestamp()+interval '48 hours' WHERE org_id=$1 AND order_id=$2`, [orgId, orderId]);
+    await client.query(`INSERT INTO marketplace_human_review_outbox(org_id,order_id,recipient_id,event_key,kind,version)
+      VALUES($1,$2,$3,$4,'delivered',1)`, [orgId, orderId, clientId, `${orderId}:delivered:1`]);
+    await client.query('SAVEPOINT human_delivery_immutable');
+    await assert.rejects(() => client.query("UPDATE marketplace_human_review_deliveries SET document='{}' WHERE order_id=$1", [orderId]),
+      { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT human_delivery_immutable');
+    await client.query(`UPDATE marketplace_orders SET human_review_cancellation_pending_at=clock_timestamp(),
+      human_review_cancellation_reason='client_requested',revision=revision+1,updated_at=clock_timestamp()
+      WHERE org_id=$1 AND id=$2`, [orgId, orderId]);
+    assert.equal((await client.query('SELECT status FROM marketplace_payments WHERE order_id=$1', [orderId])).rows[0].status, 'approved');
+    await client.query('ROLLBACK TO SAVEPOINT human_review_probe');
     const refunded = await settleMarketplacePayment(client, {
       ...receipt, eventId: randomUUID(), action: 'cancel_order', orderStatus: 'awaiting_inputs',
     }, async () => false);
