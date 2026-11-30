@@ -39,8 +39,10 @@ export const marketplaceSlotSearchSchema = z.object({
   from: date.optional(),
   days: z.coerce.number().int().min(1).max(14).optional(),
 }).strict();
-export const marketplaceBookingStartsAtSchema = z.iso.datetime({ offset: true })
-  .transform(value => new Date(value).toISOString());
+export const marketplaceBookingStartsAtSchema = z.iso.datetime({ offset: true }).refine(value => {
+  const year = new Date(value).getUTCFullYear();
+  return year >= 1 && year <= 9999;
+}).transform(value => new Date(value).toISOString());
 export const marketplaceRescheduleSchema = z.object({
   expectedBookingId: z.uuid(), startsAt: marketplaceBookingStartsAtSchema, clientKey: z.uuid(),
 }).strict();

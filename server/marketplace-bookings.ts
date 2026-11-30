@@ -40,7 +40,7 @@ export async function readMarketplaceOrderBookingTx(
   const row = (await db.query<MarketplaceBookingRow>(`
     SELECT * FROM marketplace_bookings WHERE org_id=$1 AND order_id=$2 AND meeting_number=$3
       AND (replaces_booking_id IS NULL OR confirmed_at IS NOT NULL)
-    ORDER BY (status='confirmed') DESC,confirmed_at DESC NULLS LAST,id LIMIT 1`,
+    ORDER BY (status='confirmed') DESC,(status='superseded'),confirmed_at DESC NULLS LAST,id LIMIT 1`,
   [orgId, orderId, meetingNumber])).rows[0];
   return row ? marketplaceBookingView(row, now) : null;
 }

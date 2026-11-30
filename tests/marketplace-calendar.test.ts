@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createMarketplaceOrderFixture } from './marketplace-order-fixture.js';
 import type { MarketplaceOrderRow } from '../server/marketplace-order-scope.js';
 import type { MarketplaceCalendarDraft } from '../server/marketplace-calendar-contract.js';
-import { marketplaceCalendarDraftSchema } from '../server/marketplace-calendar-contract.js';
+import { marketplaceBookingStartsAtSchema, marketplaceCalendarDraftSchema } from '../server/marketplace-calendar-contract.js';
 import {
   listMarketplaceSlotsTx, lockMarketplaceCalendarTx, quoteMarketplaceSlotTx, readMarketplaceCalendarTx,
   saveMarketplaceCalendarTx, type MarketplaceCalendarTarget,
@@ -49,6 +49,10 @@ describe('AV12 calendar windows and occupancy', () => {
     expect(marketplaceCalendarDraftSchema.safeParse(config({
       exceptions: [{ date: '2026-12-01', windows: [] }, { date: '2026-12-01', windows: [] }],
     })).success).toBe(false);
+    expect(marketplaceBookingStartsAtSchema.safeParse('0000-01-01T10:00:00Z').success).toBe(false);
+    expect(marketplaceBookingStartsAtSchema.safeParse('2026-12-01T10:00:00-03:00')).toMatchObject({
+      success: true, data: '2026-12-01T13:00:00.000Z',
+    });
     const save = (draft: MarketplaceCalendarDraft, expectedRevision: number) => f.db.transaction(db =>
       saveMarketplaceCalendarTx(db, mentor.orgId, mentor.userId, { ...draft, expectedRevision }));
     expect(await f.db.transaction(db => readMarketplaceCalendarTx(db, mentor.orgId, mentor.userId)))

@@ -58,6 +58,7 @@ async function rescheduleAllowed(
 async function bookingView(
   db: PoolClient, scope: MarketplaceParticipantsScope, order: MarketplaceOrderRow, options: CalendarOptions,
 ): Promise<MarketplaceBookingView> {
+  participantSide(scope, order, await options.clock(db));
   const canChange = await rescheduleAllowed(db, scope, order, options);
   const now = await options.clock(db), side = participantSide(scope, order, now);
   const booking = await readMarketplaceOrderBookingTx(db, order.org_id, order.id, now);
