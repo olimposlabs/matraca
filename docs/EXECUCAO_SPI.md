@@ -12,8 +12,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 
 | Fase | Estado atual | Gate/evidência |
 | --- | --- | --- |
-| AV01 | Código integrado e pós-merge validado; fechamento documental | PR #38, head `c60ec32`, merge `8e243cc`; 412 testes antes do merge e 65 regressões no commit integrado |
-| AV02–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV01 | Concluída tecnicamente | PR #38, merge `8e243cc`; fechamento PR #39, merge `6075d1d`; CI e revisões verdes, 412 testes e 65 regressões pós-merge |
+| AV02 | Validação local concluída; integração/revisão remota pendentes | Base `6075d1d`; 474 testes, build/lint/tipos e banco restrito/restauração aprovados |
+| AV03–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -28,6 +29,20 @@ Validação local da AV01 em Node 24.22.3: 412 testes em 28 arquivos, incluindo 
 A [PR #38](https://github.com/olimposlabs/matraca/pull/38) foi integrada na main em `8e243cc7e71a9523aa3099b55f87db22870d6177`, após [CI verde](https://github.com/olimposlabs/matraca/actions/runs/46422996836) e revisão independente confirmados no head `c60ec32d81f3db00791f1ba535700b66005d3a1f`. O Codex GitHub voltou a responder: [revisão concluída sem achados](https://github.com/olimposlabs/matraca/pull/38#issuecomment-7279112443) sobre esse head, antes do limite de cinco minutos. Não foi necessário usar o timeout substituto nesta PR.
 
 No commit integrado, passaram 65 testes de identidade e marketplace em schemas isolados. A integração também recebeu a atualização documental de Operações da PR #37, preservada sem mudança funcional. O workflow efetivo dispara somente CI; não houve deploy. AV02 depende somente da conclusão do fechamento técnico/documental da AV01. A homologação manual permanece pendente para a rodada posterior e não bloqueia o avanço entre fases.
+
+O fechamento da AV01 foi integrado pela [PR #39](https://github.com/olimposlabs/matraca/pull/39), merge `6075d1d93e5b449e38d40d779c1aded0a8d8300c`. O head `1da3dd63dd71f216f78a42fb2dcfe56da7ec1b93` passou na [CI](https://github.com/olimposlabs/matraca/actions/runs/46424087796) e na revisão independente. O primeiro ciclo Codex identificou ambiguidade P2 sobre homologação; o texto foi corrigido e o segundo ciclo encerrou sem achados. A CI do merge funcional `46423476429` também passou. Nenhum deploy foi disparado.
+
+#### AV02 — baseline e fronteiras
+
+Branch `codex/av02-password-identity`, base `6075d1d93e5b449e38d40d779c1aded0a8d8300c`. Escopo: Argon2id, cadastro confirmado por código, ativação de convite, login, recuperação e troca de senha, cotas duráveis, concorrência e retenção. O modo por senha é uma opção confiável da construção da API; o padrão continua legado até o corte completo AV03. Um processo em modo senha não registra emissão/consumo de magic links.
+
+Preservar IDs, papéis, carteiras, crédito inicial idempotente, histórico, isolamento por organização e cookies por host. A criação pública ocorre somente no Matraca, sem conta antes da confirmação. Reset não inicia sessão, ativa conta nem concede créditos. Não criar senhas padrão e não alterar os controles OpenAI/mídia. Validação: hashes reais, fluxos HTTP, contadores após falhas, concorrência controlada, upgrade 020→021, papel de runtime restrito e expurgo de mentor/cadastro pendente em dados sintéticos.
+
+Riscos: substituição de senha sem prova de e-mail, login concorrente com revisão antiga, esgotamento do processo por hash, revogação incompleta e credenciais retidas após expurgo. Rollback anterior ao corte mantém o modo legado atual e conserva tabelas/hashes; não converte credenciais nem sobrescreve identidades. AV03 só inicia após os gates técnicos e documentais da AV02.
+
+Validação local consolidada em Node 24.22.3: 474 testes em 34 arquivos, sendo 62 novos, passaram. Passaram também build, ESLint, tipos e ensaio de bancos descartáveis com migrações 001–021, seed, DML no runtime restrito, restauração sem ACL e reprovisionamento/rotação de credenciais. A dependência Argon2id foi exercitada de verdade; pagamentos e e-mail permanecem simulados e não houve chamada OpenAI paga. Os controles de dependências reportaram zero advisories e o índice foi examinado com Gitleaks sem alertas.
+
+A revisão independente identificou dois P2 corrigidos: ordem de locks no logout frente a reset e cota de login que precisava abranger a conta entre IPs/aliases. A suíte completa encontrou três regressões do advisory acrescentado ao logout; somente esse bloqueio foi retirado, preservando a ordem dos locks de linhas e os testes existentes. A repetição consolidada passou integralmente. Também foram corrigidos e testados reenvio sem reiniciar tentativas e preservação do código quando a entrega é suprimida. Código, privacidade e documentação foram revistos sem achado material pendente na árvore final; PR, SHA remoto, CI e gate de saída ainda dependem da integração. E2E das telas novas pertence à AV03; homologação manual continua posterior e não bloqueante.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

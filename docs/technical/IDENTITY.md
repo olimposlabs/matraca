@@ -1,4 +1,6 @@
-# Identidade e isolamento — F02
+# Identidade e isolamento
+
+AV02 prepara o backend por senha por meio da opção confiável `createApp({ identityMode: 'password' })`. O padrão da aplicação permanece legado nesta fase; AV03 fará o corte de telas, convites e configuração. A opção não é um campo de requisição nem uma preferência pública da organização. O processo em modo senha não registra as rotas de cadastro, emissão, prévia ou consumo de magic links. Contexto, sessão e logout continuam compartilhados.
 
 `server/auth.ts` registra os endpoints locais de identidade por
 `registerIdentity(app)`. PostgreSQL persiste organizações, domínios, usuários,
@@ -33,7 +35,7 @@ interface AuthIdentity {
 }
 ```
 
-Papéis disponíveis: `student`, `teacher`, `school`, `org_admin` e `operator`.
+Papéis disponíveis: `student`, `mentor`, `teacher`, `school`, `org_admin` e `operator`. Mentor existe somente no Matraca e não implica aluno ou professor.
 O realm `backoffice` exige exclusivamente `operator`; qualquer identidade com
 esse papel fora do backoffice é recusada. Uma identidade estudante inserida
 manualmente no backoffice também não consegue emitir ou usar um link de acesso.
@@ -43,7 +45,7 @@ O cadastro público não aceita papéis nem organização no corpo da requisiç�
 as verificações de escola, turma, atribuição de professor e propriedade de cada
 recurso. Um papel não concede acesso automático a todos os recursos de uma org.
 
-## Fluxo de login
+## Fluxo legado, padrão até AV03
 
 | Endpoint | Comportamento |
 | --- | --- |
@@ -124,20 +126,51 @@ precisará de outbox e confirmação de envio próprios.
 sessão. Registra ator, organização e hostname, sem token, cookie ou corpo do pedido.
 A migração 018 encerra sessões e links anteriores e preserva as contas. Suspender ou arquivar usuário ou suspender organização revoga sessões e links abertos na mesma transação. Após reativar, faça novo login. Para reversão, preserve as revogações e pause a emissão até restabelecer o fluxo de confirmação.
 
-A fase não implementa senha, SSO, MFA, serviço real de e-mail nem administração
-completa de convites. A caixa local é um recurso de desenvolvimento, não mecanismo
+O fluxo legado não implementa senha. O modo AV02 descrito abaixo acrescenta credenciais,
+sem SSO, MFA ou serviço real de e-mail. A caixa local é um recurso de desenvolvimento, não mecanismo
 de comprovação de e-mail para produção. Configuração produtiva permanece desabilitada.
 `settings` e `branding` retornados por `/api/context` são públicos: segredos e
 configurações privadas futuras deverão usar armazenamento separado.
 
+## Backend por senha — AV02
+
+`password_credentials` armazena um PHC Argon2id por identidade `(org_id,user_id)`, revisão e datas de verificação/alteração. A migração 021 não cria credenciais para usuários antigos nem troca seus IDs. A mesma pessoa em outra organização continua tendo credencial independente. Seeds não definem senha compartilhada. Contas antigas definem a primeira senha por recuperação; conta suspensa, arquivada ou em expurgo não é reativada.
+
+A política aceita 15–128 pontos de código Unicode, normaliza NFC e limita 512 bytes antes do hash. Espaços e caixa são preservados. Uma lista local versionada rejeita senhas comuns e repetições uniformes; não há chamada externa com senhas. `argon2@0.45.2` usa Argon2id v19, memória de 19 MiB, duas passagens, paralelismo 1, salt aleatório de 16 bytes e digest de 32 bytes. O provedor admite dois hashes/verificações simultâneos e oito na fila; excesso retorna 429. PHCs malformados ou com custo fora dos limites são recusados antes de executar a função cara. A atualização de parâmetros usa revisão de credencial para não sobrescrever uma troca concorrente.
+
+O teste de compatibilidade em Node 24.22.3/macOS ARM64 confirmou o binário da dependência, hash/verificação, salts distintos e rehash. Na amostra local de seis operações, o hash isolado levou 24,55–27,70 ms; duas operações paralelas levaram 29,85–32,01 ms por lote. O pico amostrado de RSS foi aproximadamente 70 MiB isolado e 89 MiB em paralelo. Esses números são uma prova local, não garantia de capacidade para AWS ou outro runtime.
+
+| Endpoint no modo senha | Contrato |
+| --- | --- |
+| `POST /api/auth/register/client` | `{name,email,password}`; prepara cadastro de aluno no Matraca |
+| `POST /api/auth/register/mentor` | Mesmo corpo; prepara mentor sem aluno implícito |
+| `POST /api/auth/verify-email` | `{challengeId,code}` e intenção do navegador; confirma cadastro sem login automático |
+| `POST /api/auth/resend-code` | `{challengeId}` e intenção; substitui código dentro dos limites |
+| `POST /api/auth/request-invitation` | `{email}`; prepara código para conta previamente convidada |
+| `POST /api/auth/activate-invitation` | `{challengeId,code,password}`; define credencial de convite sem substituí-la se já existir |
+| `POST /api/auth/login` | `{email,password}`; valida credencial corrente e cria sessão por host |
+| `POST /api/auth/forgot-password` | `{email}`; resposta 202 genérica e emissão condicional de recuperação |
+| `POST /api/auth/reset-password` | `{token,password}`; redefine e revoga acessos, sem criar sessão |
+| `POST /api/auth/change-password` | `{currentPassword,newPassword}` com sessão; exige senha atual e revoga acessos anteriores |
+
+Cadastro só cria usuário e credencial após prova válida; mentor também recebe candidatura `draft`. Isso não aprova mentor nem cria carteira. Cadastro repetido não substitui senha, nome ou papéis de conta existente. Emissões de código respondem 202 com mensagem genérica e identificador opaco, inclusive quando a identidade não é elegível. Código e token nunca aparecem na resposta HTTP.
+
+`identity_challenges` vincula finalidade, organização, host, destinatário, validade, tentativas e revisão da credencial. Códigos têm oito dígitos, dez minutos e no máximo cinco tentativas; exigem intenção aleatória de 32 bytes em cookie HTTP-only do navegador. O digest do código incorpora a intenção original, que não fica em claro no banco. Reenvio efetivamente emitido invalida o código anterior e não renova o orçamento agregado de tentativas. Durante o intervalo mínimo de 60 segundos, limite de entrega ou supressão simulada, preserva o código ainda válido. Recuperação usa segredo aleatório de 32 bytes, expira em 15 minutos e só é consumida pelo POST. Abrir ou pré-carregar `/reset-password#<token>` não autentica nem consome o desafio; a tela chega em AV03.
+
+Os comandos consomem cotas duráveis antes do hash. Em janelas de 15 minutos, a origem tem limite global de 96 e por host de 48, cadastro tem 12 por origem/host, login tem 10 por organização/e-mail independentemente de IP ou alias, e entregas têm cinco por host/destinatário. Há ainda limite de dez por ação/origem/host/identificador, ou 12 para cadastro. Código admite cinco erros por cadeia, preservados no reenvio. As chaves são hashes e a origem segue a proteção de socket/proxy já existente.
+
+A computação cara ocorre fora da transação; a escrita revalida organização, usuário, host, situação, expurgo e revisão sob lock. Falhas de senha/código não desfazem os contadores. Logout e alterações de credencial respeitam a ordem organização→usuário→sessão para evitar disputa circular. Redefinição revoga sessões de todos os hosts da identidade, tokens legados e challenges ainda abertos; não afeta outra organização. A concessão inicial de crédito permanece no login normal, idempotente para aluno elegível, sem concessão por reset.
+
+As mensagens novas ficam em `mailbox/{orgId}/{challengeId}.json`, com permissões privadas e campos comuns de destinatário/validade. Código é usado somente para cadastro/convite; link somente para recuperação. Falha de gravação reverte a emissão e falha posterior de commit remove o arquivo criado; um arquivo órfão após encerramento abrupto não representa autorização válida. O transporte continua local/simulado.
+
+A retenção remove desafios e arquivos 24 horas após a expiração. Credenciais não expiram por idade: são eliminadas em remoção explícita de conta/organização. O manifesto inclui revisões e challenges por usuário ou destinatário anterior à desidentificação, cobrindo cadastro pendente. `--user` inclui mentor sem papel aluno; `--student` mantém a seleção antiga. A candidatura mínima passa a suspensa e não permite recuperar acesso.
+
 ## Validação
 
-Testes de contrato e integração ficam em `tests/identity.test.ts`, com schema e
-filesystem exclusivos. A evidência de execução e revisão da fase é consolidada
-em `PHASE02_REVIEW.md`. Comandos de verificação:
+Testes de contrato e integração do fluxo legado ficam em `tests/identity.test.ts`; AV02 acrescenta `tests/password*.test.ts`. Todos usam dados sintéticos e os testes de persistência têm schema/filesystem exclusivos. `PHASE02_REVIEW.md` preserva a evidência histórica do piloto original. O [registro SPI](../EXECUCAO_SPI.md) e as PRs da AV02 registram a ampliação por senha. Comandos de verificação:
 
 ```sh
-npx vitest run tests/identity.test.ts
+npx vitest run tests/identity.test.ts tests/passwords.test.ts tests/password-identity-registration.test.ts tests/password-identity-access.test.ts tests/password-identity-concurrency.test.ts tests/password-identity-upgrade.test.ts tests/password-privacy.test.ts
 npx eslint server/auth.ts scripts/inbox.ts
 npx tsc --noEmit
 ```
