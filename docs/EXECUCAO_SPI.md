@@ -19,7 +19,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV05 | Concluída tecnicamente | PR #49, merge `17cc82e`; fechamento PR #50, merge `bedc046`; CI/revisões verdes, 72 regressões e Chromium pós-merge |
 | AV06 | Concluída tecnicamente | PR #53, merge `25b8a729`; fechamento PR #54, merge `cef2804`; CI/revisões verdes, 111 regressões e Chromium pós-merge |
 | AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; fechamento PR #59, merge `07bb6c9`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
-| AV08 | Em validação | Base `07bb6c9`, sincronizada com `078b05e`; pedidos, propostas, reserva e conversa |
+| AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
 | AV09–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
@@ -181,6 +181,12 @@ O primeiro head da [PR #64](https://github.com/olimposlabs/matraca/pull/64), `bf
 Na árvore corrigida `ec667c0178d9fd84c45727b4e6e75e1f5dd4a34b`, passaram 797 testes em 61 arquivos, 21 verificações Chromium da AV08 sem erros de página, lint, tipos, build, cadeia de dependências e CSP. Passaram upgrade 026–028, migração limpa 001–028 e ensaio do runtime antes e após restauração. A suíte cobre expurgo físico da proposta, autores de bloqueios opostos, reenvio, revisão concorrente, revogação enquanto o comando aguarda lock e identificadores opacos estáveis. A revisão independente examinou servidor, migração e interface.
 
 O [segundo ciclo Codex](https://github.com/olimposlabs/matraca/pull/64#issuecomment-7287679675) concluiu sem achados em `a089919818c2768cf55beaec422a473e732e089f`. A [RB05](https://github.com/olimposlabs/matraca/pull/65) entrou na main em `078b05ee360c3274a2afbc3caf53549e049a074f`. A árvore conjunta `daab55598e83c6369632b1dad4b9013fc63437a7` passou em 798 testes e nos roteiros Chromium da AV08, faturamento, recuperação e persistência do sandbox. Lint, tipos, build e verificação dos insumos passaram. A revisão independente da combinação confirmou os registros do marketplace e o uso do relógio especial exclusivamente no faturamento.
+
+#### AV08 — integração e smoke
+
+A [PR #64](https://github.com/olimposlabs/matraca/pull/64) integrou o head `7e96bf7820ff75cffdad306b6ef5742e32998263` em `ee548d4bfc6b6bbc4d4286e89e01706b5748aa05`. Passaram [validate](https://github.com/olimposlabs/matraca/actions/runs/46487125923) com 798 testes, [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46487125885) com dezesseis roteiros Linux e revisão independente da combinação. A conversa do achado Codex foi resolvida após a correção. A árvore integrada `21a57f0be4989ce29b38defaa30d161ccc009e37` coincide com a candidata local. A diferença em relação ao head da PR é o fechamento documental da RB05 em `ae4272b18c69e47180e73eb4803745a02de44a2c`.
+
+No merge, passaram 237 regressões em 22 arquivos e as 21 verificações do Chromium AV08, com dados sintéticos e zero erros de página. O smoke cobriu escopo de cliente/mentor/operação, pedidos, propostas, ofertas, seleção, bloqueio após expurgo e exclusão de conteúdo. O repositório possui CI e Business E2E, sem workflow de deploy. Os workflows da main [CI](https://github.com/olimposlabs/matraca/actions/runs/46488971669) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46488971656) ficaram em acompanhamento. Homologação manual posterior.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
