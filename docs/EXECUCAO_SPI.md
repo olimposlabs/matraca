@@ -21,8 +21,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV07 | Concluída tecnicamente | PR #57, merge `de9abf5`; fechamento PR #59, merge `07bb6c9`; CI/revisões verdes, 132 regressões e Chromium pós-merge |
 | AV08 | Concluída tecnicamente | PR #64, merge `ee548d4`; fechamento PR #67, merge `c3afa4a`; CI/revisões verdes e smoke de 237 regressões mais Chromium |
 | AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; fechamento PR #71, merge `3111403`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
-| AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
-| AV11–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; fechamento PR #73, merge `37349cb`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
+| AV11 | Em implementação | Base `37349cb`, avaliação humana avulsa e primeiro gate de contratação comum |
+| AV12–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -239,6 +240,14 @@ A revisão cruzada e os testes corrigiram a revalidação do prazo depois de esp
 A [PR #72](https://github.com/olimposlabs/matraca/pull/72) integrou o head `cfb9e0946b6d9f1af71f4117a0fee1b7364913d1` em `ca6c1a2225fd124b4a05349831b47f2bca90798a`. Passaram [validate](https://github.com/olimposlabs/matraca/actions/runs/46500863721) com 887 testes, [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46500863393) com dezoito roteiros Linux, revisão independente e [Codex](https://github.com/olimposlabs/matraca/pull/72#issuecomment-7290198392) sem achados. A árvore `343798121becc573efb4e950cd5b80ae25aac256` coincide com o head validado.
 
 Passaram 77 regressões em oito arquivos e 21 verificações Chromium da AV10 no merge, com dados sintéticos e zero erros de página. O smoke inclui consentimento, leitura privada, relatório, retenção e regressões de gravação e pagamento. Os workflows da main [CI](https://github.com/olimposlabs/matraca/actions/runs/46502642886) e [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46502643004) ficaram em acompanhamento. Deploy não aplicável. Homologação manual posterior.
+
+O [fechamento PR #73](https://github.com/olimposlabs/matraca/pull/73) integrou em `37349cb6b88f8012b5eaa88d6c729c709ba66eee`. O head `73bf59a25bad757e7ce8e6a6ae62296ffa5aa661` passou em [validate](https://github.com/olimposlabs/matraca/actions/runs/46502890564), [Codex](https://github.com/olimposlabs/matraca/pull/73#issuecomment-7290476844) e revisão independente. A árvore integrada coincide com o head. O CI do merge funcional passou na main. As execuções terminais da main permanecem em acompanhamento.
+
+#### AV11 — baseline e fronteiras
+
+Branch `codex/av11-human-review`, base `37349cb6b88f8012b5eaa88d6c729c709ba66eee`. Escopo AM18, AM21, AM23–AM24 e AM28–AM29 para avaliação humana. A prévia e a contratação comuns exigem uma gravação própria compatível e disponível até a janela de resposta. A seleção e o consentimento da mídia continuam no pedido pago. O prazo da entrega parte do insumo válido. O serviço congela a rubrica, a modalidade e o objetivo, mantém rascunho privado do mentor e publica versões assinadas com esclarecimento e aceite. O aceite vincula uma próxima prática, sem consumir carteira ou criar relatório de IA.
+
+O ciclo de atendimento é separado da situação financeira. Preservar captura e estorno pré-trabalho, registrar início verificável e encaminhar cancelamento após início ou perda do insumo para operação. Validar compra direta e por demanda, autoria, mídia expirada, ausência de crédito/relatório de IA, restrições do áudio, reenvio concorrente, revisões e expurgo. A reversão suspende compras e novas entregas, preserva versões previamente publicadas no prazo autorizado e mantém comprovantes. Homologação manual posterior, com pagamento e notificações em simulação local.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
