@@ -44,7 +44,7 @@ Os caminhos, linhas e efeitos descrevem a baseline da revisão. A última coluna
 
 ## Estado das fases
 
-As correções dos 15 achados da baseline estão integradas na `main`. A RB06 está em validação integrada na base `ae4272b18c69e47180e73eb4803745a02de44a2c`. O fechamento e os checks finais serão registrados na [execução da RB06](EXECUCAO_SPI.md#spi-de-revisão-da-base--rb06).
+As correções dos 15 achados da baseline estão integradas na `main`. A RB06 partiu de `ae4272b18c69e47180e73eb4803745a02de44a2c` e sincronizou a AV08 em `ee548d4bfc6b6bbc4d4286e89e01706b5748aa05`. As evidências técnicas e os checks finais estão vinculados no [registro da RB06](EXECUCAO_SPI.md#spi-de-revisão-da-base--rb06).
 
 | Fase | Registro do fechamento técnico |
 | --- | --- |

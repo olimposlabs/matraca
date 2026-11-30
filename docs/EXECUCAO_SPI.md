@@ -545,3 +545,13 @@ O [fechamento da PR #66](https://github.com/olimposlabs/matraca/pull/66) foi int
 Baseline `ae4272b18c69e47180e73eb4803745a02de44a2c`, com os 15 achados do plano integrados. A regressão mede a integração dos portais direto, parceiro e backoffice na mesma árvore. Preservar dados de demonstração anteriores e usar perfis descartáveis para migração, restauração e testes. O registro de cada achado e seus critérios ficam no [plano da revisão](PLANO_SPI_REVISAO_BASE.md). Se houver regressão, reabrir a fase correspondente e revalidar o commit de correção.
 
 A auditoria independente conferiu as PRs e os checks terminais de RB01 a RB05. O Business E2E pós-merge da RB01 passou na segunda tentativa no mesmo SHA. Na RB02, os timeouts de cadastro e de reinício do sandbox foram tratados na PR #55, com verificação bem-sucedida na main. A RB02 também integrou a correção do conflito de travas na transferência própria do administrador com papel de aluno.
+
+A primeira rodada local da RB06 parou durante a troca de servidores no roteiro de avaliação. O Chromium mantinha uma conexão de mídia com o servidor simulado. O roteiro fecha a aba antes da troca e reabre com o mesmo contexto e sessão. A revisão independente confirmou a preservação das asserções de mídia, disponibilidade, saldo, consentimento e retomada.
+
+A validação sincronizou a [AV08](https://github.com/olimposlabs/matraca/pull/64) em `ee548d4bfc6b6bbc4d4286e89e01706b5748aa05`. Com Node 25.8.2, a instalação limpa, o gate de insumos, lint, tipos e build passaram. A reconstrução local do executor recuperou uma espera por metadados do Docker usando uma configuração temporária do cliente e confirmou o FFmpeg 8.1.3. O ensaio de banco descartável aplicou 28 migrações, executou o seed e conferiu restauração, rotação e o acesso com papel restrito.
+
+Na árvore `05fe9bfc12e316f8893f266c330ae50aa61577a6` passaram 798 testes em 61 arquivos e oito regressões focadas de inventário e upgrades de identidade e marketplace. O teste de segurança do navegador verificou CSP, bloqueio de frames e HMR. O roteiro focado de avaliação passou após a correção da troca de aba.
+
+Os 16 roteiros de `npm run test:e2e` passaram no Chromium com PostgreSQL, mídia e pessoas de teste isoladas. A regressão cobriu os portais direto, parceiro e backoffice, com as jornadas de conta, oratória, curso, equipe, comércio, faturamento e marketplace. A avaliação, o e-mail e os pagamentos usaram simulação. O fechamento documental usa o mesmo código e as mesmas configurações da árvore testada, com a atualização de documentação da AV08.
+
+A homologação manual em dispositivos físicos e a avaliação pedagógica do feedback permanecem reservadas ao aceite do piloto. O ciclo técnico foi executado localmente e via CI, sem deploy.
