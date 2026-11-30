@@ -12,6 +12,10 @@ O volume matraca-postgres persiste entre reinícios. Os arquivos da instância n
 
 CI executa verificações locais equivalentes, com banco de serviço e sem segredos de nuvem. Não há job de deploy. Disponibilidade de Codex Review e resultado dos checks devem ser verificados por PR.
 
+## Revisão do Codex no GitHub
+
+Em uma instalação com acesso a repositórios selecionados, inclua `olimposlabs/matraca` no escopo do **ChatGPT Codex Connector**. Configure a revisão automática e seu gatilho nas preferências do Codex. Para conferir a integração, use `@codex review` em uma PR aberta e acompanhe a reação e a revisão do bot no GitHub. [Guia de revisão do Codex](https://learn.chatgpt.com/docs/third-party/github)
+
 ## Preflight operacional
 
 - Antes de mudar infraestrutura ou operar um ambiente real, confirme identidade, conta ou workspace, ambiente, região quando aplicável, diff e impacto sobre recursos persistentes.
