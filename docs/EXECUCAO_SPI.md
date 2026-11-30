@@ -174,7 +174,11 @@ A branch preservou a RB03 e seu fechamento em `8ea883e8bf82a967d95308dd2e629c47e
 
 Na árvore de código `024a0e66f6c53770b6305ababb4e3d72016b0ee7`, com a RB04, passaram 786 testes em 60 arquivos, lint, tipos, build, verificação da cadeia de dependências e segredos versionados, CSP e ensaio de migração 001–027, runtime restrito, restauração e rotação. Passaram 17 verificações no Chromium da AV08, sem erros de página, e as regressões Chromium de catálogo/AV07 e comércio. A validação usou dados descartáveis.
 
-A revisão cruzada corrigiu paginação do mural com reservas, unicidade da chave de seleção entre pedidos, perda de elegibilidade após suspensão, verificação da validade após espera por lock, confirmação da versão da proposta e repetição intencional de texto em mensagens. Cada correção tem regressão automatizada.
+A revisão cruzada corrigiu paginação do mural com reservas, colisão da chave de envio de proposta entre pedidos, perda de elegibilidade após suspensão, verificação da validade após espera por lock, confirmação da versão da proposta e repetição intencional de texto em mensagens. Cada correção tem regressão automatizada.
+
+O primeiro head da [PR #64](https://github.com/olimposlabs/matraca/pull/64), `bff614a1d9ae1b0ec304d6ea9049550ddb471ca2`, passou no [validate](https://github.com/olimposlabs/matraca/actions/runs/46482998910) e nos dezesseis roteiros do [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46482999334). A revisão apontou que o bloqueio sobrevivia à remoção da proposta e ficava sem comando de desbloqueio. A correção introduziu lista própria e desbloqueio independente da conversa, com referência opaca da migração 028. [Achado do Codex](https://github.com/olimposlabs/matraca/pull/64#discussion_r4743564376)
+
+Na árvore corrigida `ec667c0178d9fd84c45727b4e6e75e1f5dd4a34b`, passaram 797 testes em 61 arquivos, 21 verificações Chromium da AV08 sem erros de página, lint, tipos, build, cadeia de dependências e CSP. Passaram upgrade 026–028, migração limpa 001–028 e ensaio do runtime antes e após restauração. A suíte cobre expurgo físico da proposta, autores de bloqueios opostos, reenvio, revisão concorrente, revogação enquanto o comando aguarda lock e identificadores opacos estáveis. A revisão independente examinou servidor, migração e interface.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
