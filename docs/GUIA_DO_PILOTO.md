@@ -17,6 +17,13 @@ A opção de encontrar um mentor conserva a intenção e apresenta os três form
 
 Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avaliações, conquistas, carteira, loja e troca de senha. Para experimentar um curso, use Conta → Minha jornada ou Meus cursos, leia uma aula, complete o checklist e confira o limite da atividade antes de gravar. Para experimentar uma compra, use Conta → Loja e simule o pagamento; confirme a matrícula ou os créditos no portal. Com `aluno2@matraca.test`, há uma compra incluída pelo seed de exemplos. A entrada direta não substitui os vínculos escolares existentes.
 
+### Rotina, novas tentativas e revisão semanal
+
+1. Em Hoje, abra a rotina para indicar quantas práticas cabem na semana e quantos minutos quer reservar por prática. Pause e retome conforme precisar. Modifique a duração e veja que a rotina não registra uma prática por conta própria.
+2. Abra os modelos de prática, escolha uma situação e consulte roteiro, duração sugerida e pontos a observar. Use o estúdio para experimentar a fala ou crie uma tarefa para lembrar o que quer praticar. Tarefas próprias aceitam prazo, andamento e autorrelato.
+3. Em uma gravação ou avaliação concluída, use “Gravar nova tentativa” para começar outra gravação ligada à primeira. Em um relatório disponível, “Definir meu próximo foco” abre uma tarefa para escrever o que quer exercitar. Para pedir outra avaliação, confira a duração, o limite e o consumo antes de confirmar.
+4. Em Evolução, filtre por objetivo. Compare gravações feitas em contexto compatível. Relatórios removidos continuam identificáveis no histórico. A revisão semanal mostra as gravações salvas, avaliações concluídas por provedor e tarefas que você marcou como concluídas, com a janela no horário de São Paulo.
+
 ## Escola, professores e aluno parceiro
 
 1. Entre no parceiro com `admin@parceiro.test`. Abra Pessoas e turmas para gerir escolas, professores, certificações, alunos e grupos.

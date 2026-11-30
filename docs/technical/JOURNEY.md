@@ -36,6 +36,28 @@ O resumo de Hoje informa `courses.state` como `available`, `none` ou `disabled`;
 
 Objetivos e preferências atuais são dados de perfil da conta. O expurgo periódico de mídia em 30 dias e conteúdo de avaliações em 365 dias não os exclui nem é prorrogado por eles. A remoção explícita de pessoa ou organização inclui objetivos, onboarding e vínculos das gravações no manifesto; revisões entram no fingerprint para detectar mudanças entre prévia e confirmação. Após bloquear a conta ou organização para remoção, o procedimento desfaz os vínculos antes de excluir os registros. O conteúdo copiado para a gravação segue a retenção da gravação. [Procedimento local](../OPERATIONS.md#retenção-e-remoção-local).
 
+## Rotina, tarefas próprias e evolução
+
+A AV05 acrescenta dez modelos de situação para a prática livre. Cada versão descreve uma situação, um público, uma orientação de preparo, uma duração sugerida e aspectos observáveis. Abrir um modelo no estúdio sugere texto e cenário. A pessoa pode editar a sugestão antes de gravar e o modelo não altera por conta própria um objetivo salvo.
+
+| Rota | Contrato para o próprio cliente Matraca |
+| --- | --- |
+| `GET /api/me/practice-templates` | Catálogo do projeto, com chave e versão de cada modelo |
+| `GET /api/me/routine`, `PUT /api/me/routine` | Frequência de 1 a 7 práticas por semana, duração planejada de 5 a 120 minutos e estado ativo ou pausado. Primeiro registro requer frequência e duração. A atualização usa `expectedRevision` |
+| `GET/POST /api/me/practice-tasks` | Lista paginada ou criação de tarefa própria com `clientKey`, título e objetivo, instruções, autorrelato e data opcionais |
+| `GET/PATCH /api/me/practice-tasks/:id` | Leitura ou edição de tarefa própria. Cada edição leva `clientKey` e `expectedRevision` |
+| `GET /api/me/practice-tasks/:id/events` | Histórico de mudanças da tarefa, sem cópia dos campos de texto |
+| `GET /api/me/evolution` | Gravações e avaliações diretas, com filtro de objetivo e comparação nas tentativas compatíveis da página |
+| `GET /api/me/weekly-review` | Intervalo da semana no horário de São Paulo, contadores separados e próxima ação com motivo |
+
+Tarefas podem estar planejadas, em andamento, concluídas ou canceladas. Reabrir volta ao estado planejado e conserva o evento anterior. A pessoa registra seu próprio andamento e pode escrever um autorrelato. A revisão semanal separa tarefas declaradas de gravações salvas e avaliações concluídas por provedor. A atividade pertence à janela que começa na segunda-feira à meia-noite no horário de São Paulo e termina na segunda-feira seguinte. Pausar ou retomar muda o estado da rotina. Nenhuma dessas ações lança crédito, prêmio ou conclusão de curso.
+
+Uma gravação livre ou diagnóstica pode receber `previousRecordingId` para repetição, mesmo quando a tentativa anterior nunca teve avaliação. Um vínculo de tarefa inclui `practiceTaskId` e `practiceTaskRevision` no envio. O servidor confere titularidade, escopo e revisão antes de gravar a mídia. O relatório disponível permite abrir uma tarefa de próximo foco escrita pelo próprio cliente. A tarefa guarda as referências da gravação e da avaliação de origem sem copiar trechos, critérios escolhidos ou notas. O upload conserva duração verificada e continua independente do pedido de avaliação, que tem sua própria confirmação e aplica reserva, saldo elegível, consentimento e provedor conforme os contratos vigentes.
+
+A evolução avulsa separa avaliações pela meta e revisão, modalidade, provedor, rubrica, finalidade, cenário e objetivo da gravação. As modalidades distinguem áudio, vídeo com áudio e vídeo sem áudio. O comparativo exige gravações distintas compatíveis na mesma página e usa a avaliação compatível mais recente de cada gravação. Todas as avaliações continuam no histórico, inclusive quando a reavaliação falha. Critério sem evidência fica sem nota. O histórico identifica relatórios removidos sem recompor rubrica, resultados ou foco. O autorrelato vem da tarefa própria. A autoria de acompanhamento escolar continua em seu módulo. Os serviços de mentores serão ligados nas fases de entrega humana.
+
+A migração 024 conserva gravações antigas sem vínculos novos e acrescenta referências compostas de tarefa e tentativa anterior. Rotinas, tarefas e seus eventos entram no manifesto de remoção explícita. Antes de excluir as tarefas, o expurgo desassocia as gravações do escopo. As referências não ampliam prazos de mídia ou relatório. Pausas, reaberturas e repetições preservam os eventos existentes.
+
 ## Jornada escolar e progresso
 
 O perfil escolar conserva profissão, experiência, objetivos e entrada pela base ou pelo diagnóstico. O diagnóstico usa a fila de avaliação e o provedor selecionado no servidor; exemplos simulados e avaliações reais permanecem identificados. As prioridades partem dos menores níveis observáveis de um relatório disponível. Em cursos adaptativos, a sugestão de unidade usa títulos pertinentes e pré-requisitos satisfeitos. Uma organização com sequência obrigatória mantém a ordem publicada.
