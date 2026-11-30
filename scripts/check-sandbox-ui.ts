@@ -28,7 +28,9 @@ let output = '';
 
 async function start(examples: boolean) {
   output = '';
-  service = spawn(process.execPath, [...command, 'start', '--name', name, '--port', String(port), ...(examples ? ['--examples'] : [])]);
+  service = spawn(process.execPath, [...command, 'start', '--name', name, '--port', String(port), ...(examples ? ['--examples'] : [])], {
+    env: { ...process.env, EVALUATION_PROVIDER: 'mock' },
+  });
   for (const pipe of [service.stdout, service.stderr]) pipe?.on('data', chunk => { output += String(chunk); });
   exited = new Promise((done, reject) => {
     service?.once('exit', done);

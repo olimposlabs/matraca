@@ -30,6 +30,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: npm run security:check
       - run: npm ci
       - run: npm run db:start
       - run: npm run media:build
