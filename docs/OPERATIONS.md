@@ -69,7 +69,7 @@ Para suspender lembretes opcionais, inicie a API com `MATRACA_MARKETPLACE_REMIND
 
 O backoffice reúne os casos dos três serviços. Cancelamentos operacionais e declarações de ausência dos fluxos anteriores são espelhados na mesma transação. Um job confere prazos persistidos, perda de mídia necessária e suspensão. Uma ocorrência automática conserva o fato de origem. A decisão referencia a revisão consultada e encerra o atendimento com liberação das reservas futuras.
 
-O worker de repasse usa a autorização persistida e reconsulta pedido, caso, suspensão e saldo após adquirir suas travas. Consulta de extrato, devoluções e compensações seguem disponíveis com `MATRACA_MARKETPLACE_PAYOUTS=0`. Use a chave ao iniciar a API para suspender novas liquidações simuladas. Tentativas, próxima execução e situação ficam em `marketplace_payout_jobs`.
+O worker de repasse usa a autorização persistida e reconsulta pedido, caso, suspensão e saldo após adquirir suas travas. Uma suspensão ocorrida durante o atendimento retém o repasse mesmo quando a reaprovação antecede o processamento da ocorrência. A decisão registrada pelo operador controla a liberação. Consulta de extrato, devoluções e compensações seguem disponíveis com `MATRACA_MARKETPLACE_PAYOUTS=0`. Use a chave ao iniciar a API para suspender novas liquidações simuladas. Tentativas, próxima execução e situação ficam em `marketplace_payout_jobs`.
 
 ## Retenção e remoção local
 
