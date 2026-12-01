@@ -21,7 +21,10 @@ export const marketplaceOpenServiceCaseSchema = z.object({
   ? value.meetingNumber !== undefined && value.expectedBookingId !== undefined
   : value.meetingNumber === undefined && value.expectedBookingId === undefined);
 export const marketplaceServiceCaseResponseSchema = z.object({ clientKey: z.uuid(), expectedRevision: revision, narrative: text }).strict();
-const decisionFields = { clientKey: z.uuid(), expectedRevision: revision, reason: text, releasePayout: z.boolean() };
+export const marketplaceServiceCaseDecisionReasons = ['service_records', 'participant_agreement', 'retained_receipt'] as const;
+export type MarketplaceServiceCaseDecisionReason = typeof marketplaceServiceCaseDecisionReasons[number];
+const decisionFields = { clientKey: z.uuid(), expectedRevision: revision, reason: text.optional(),
+  reasonCode: z.enum(marketplaceServiceCaseDecisionReasons), releasePayout: z.boolean() };
 export const marketplaceServiceCaseDecisionSchema = z.discriminatedUnion('action', [
   z.object({ ...decisionFields, action: z.literal('close_without_refund') }).strict(),
   z.object({ ...decisionFields, action: z.literal('refund'),
@@ -83,8 +86,10 @@ export interface MarketplaceServiceCaseDetail {
   case: MarketplaceServiceCaseSummary;
   canRespond: boolean;
   canDecide: boolean;
+  canWriteNarrative: boolean;
   remainingGrossCents: number;
   canReleasePayout: boolean;
+  requiresFullRefund: boolean;
   narratives: {
     id: string; kind: 'opening' | 'response' | 'decision'; side: Exclude<MarketplaceServiceCaseSide, 'system'>;
     text: string; createdAt: string;
@@ -93,6 +98,8 @@ export interface MarketplaceServiceCaseDetail {
   decision: {
     id: string;
     action: MarketplaceServiceCaseDecisionInput['action'];
+    reasonCode: MarketplaceServiceCaseDecisionReason;
+    actorSide: 'operator' | 'client';
     releasePayout: boolean;
     refund: { grossCents: number; commissionCents: number; mentorCents: number; remainingGrossCents: number; currency: 'BRL' } | null;
   } | null;

@@ -4,7 +4,7 @@ CREATE TABLE marketplace_service_cases (
   revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
   reason TEXT NOT NULL CHECK(reason IN('cancellation_requested','quality_disputed','absence_reported','late_delivery',
     'attendance_disputed','material_unavailable','mentor_suspended','privacy_removed')),
-  opened_at TIMESTAMPTZ NOT NULL, resolved_at TIMESTAMPTZ,
+  opened_at TIMESTAMPTZ NOT NULL, resolved_at TIMESTAMPTZ, full_refund_protected BOOLEAN NOT NULL DEFAULT false,
   UNIQUE(id,org_id,order_id), FOREIGN KEY(order_id,org_id) REFERENCES marketplace_orders(id,org_id),
   CHECK((status='open' AND resolved_at IS NULL) OR (status='resolved' AND resolved_at IS NOT NULL AND resolved_at>=opened_at))
 );
@@ -40,6 +40,8 @@ CREATE INDEX marketplace_service_case_narratives_history ON marketplace_service_
 CREATE TABLE marketplace_service_case_decisions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(), org_id UUID NOT NULL, order_id UUID NOT NULL, case_id UUID NOT NULL UNIQUE,
   action TEXT NOT NULL CHECK(action IN('close_without_refund','refund')),
+  reason_code TEXT NOT NULL DEFAULT 'service_records' CHECK(reason_code IN('service_records','participant_agreement','retained_receipt')),
+  actor_side TEXT NOT NULL DEFAULT 'operator' CHECK(actor_side IN('operator','client')),
   release_payout BOOLEAN NOT NULL, policy_version TEXT NOT NULL CHECK(length(policy_version) BETWEEN 1 AND 100),
   requested_gross_cents INTEGER CHECK(requested_gross_cents BETWEEN 1 AND 100000000), refund_remaining BOOLEAN NOT NULL,
   balance_before_cents INTEGER NOT NULL CHECK(balance_before_cents>=0),
@@ -49,7 +51,8 @@ CREATE TABLE marketplace_service_case_decisions (
   FOREIGN KEY(actor_user_id,actor_org_id) REFERENCES users(id,org_id),
   CHECK((action='close_without_refund' AND requested_gross_cents IS NULL AND NOT refund_remaining)
     OR (action='refund' AND (requested_gross_cents IS NOT NULL)<>refund_remaining)),
-  CHECK(NOT refund_remaining OR NOT release_payout)
+  CHECK(NOT refund_remaining OR NOT release_payout),
+  CHECK(actor_side='operator' OR (action='refund' AND refund_remaining))
 );
 
 ALTER TABLE marketplace_payment_events ADD CONSTRAINT marketplace_payment_case_decision
@@ -81,7 +84,7 @@ CREATE FUNCTION preserve_marketplace_service_case() RETURNS trigger LANGUAGE plp
 BEGIN
   IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Caso financeiro preservado' USING ERRCODE='23514'; END IF;
   IF (NEW.id,NEW.org_id,NEW.order_id,NEW.opened_at) IS DISTINCT FROM (OLD.id,OLD.org_id,OLD.order_id,OLD.opened_at)
-    OR OLD.status<>'open' OR NEW.revision<>OLD.revision+1
+    OR OLD.status<>'open' OR NEW.revision<>OLD.revision+1 OR (OLD.full_refund_protected AND NOT NEW.full_refund_protected)
     OR (NEW.reason<>OLD.reason AND NOT(OLD.reason='absence_reported' AND NEW.reason='attendance_disputed' AND NEW.status='open')) THEN
     RAISE EXCEPTION 'Identidade e revisão do caso protegidas' USING ERRCODE='23514';
   END IF;
@@ -126,7 +129,7 @@ CREATE CONSTRAINT TRIGGER marketplace_service_case_decision_fact AFTER INSERT ON
 -- The exact order serializes case openings, financial adjudication and payout.
 CREATE FUNCTION marketplace_observe_service_case(
   target_org UUID,target_order UUID,reason_code TEXT,source TEXT,actor_side TEXT,at_time TIMESTAMPTZ,
-  meeting INTEGER DEFAULT NULL,booking UUID DEFAULT NULL
+  meeting INTEGER DEFAULT NULL,booking UUID DEFAULT NULL,refund_protected BOOLEAN DEFAULT false
 ) RETURNS UUID LANGUAGE plpgsql AS $$
 DECLARE active_case UUID;
 BEGIN
@@ -137,10 +140,10 @@ BEGIN
   IF FOUND THEN RETURN active_case; END IF;
   SELECT id INTO active_case FROM marketplace_service_cases WHERE org_id=target_org AND order_id=target_order AND status='open';
   IF NOT FOUND THEN
-    INSERT INTO marketplace_service_cases(org_id,order_id,reason,opened_at)
-      VALUES(target_org,target_order,reason_code,at_time) RETURNING id INTO active_case;
+    INSERT INTO marketplace_service_cases(org_id,order_id,reason,opened_at,full_refund_protected)
+      VALUES(target_org,target_order,reason_code,at_time,refund_protected) RETURNING id INTO active_case;
   ELSE
-    UPDATE marketplace_service_cases SET revision=revision+1,
+    UPDATE marketplace_service_cases SET revision=revision+1,full_refund_protected=full_refund_protected OR refund_protected,
       reason=CASE WHEN reason='absence_reported' AND reason_code='attendance_disputed' THEN reason_code ELSE reason END
       WHERE id=active_case AND org_id=target_org AND order_id=target_order;
   END IF;
