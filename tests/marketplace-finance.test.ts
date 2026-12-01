@@ -1,0 +1,194 @@
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { MarketplaceMentorFinancePage } from '../server/marketplace-finance-contract.js';
+import type { MarketplaceOrder } from '../server/marketplace-order-contract.js';
+import { orderMoney, type MarketplaceOrderRow } from '../server/marketplace-order-scope.js';
+import { readMarketplaceRefundBalanceTx, settleMarketplaceCaseRefundTx, settleMarketplacePayment } from '../server/marketplace-payments.js';
+import { runMarketplacePayoutJob } from '../server/marketplace-payout-worker.js';
+import { authorizeMarketplacePayoutByDecisionTx } from '../server/marketplace-payouts.js';
+import type { OfferPreview, OwnOffer } from '../server/mentor-offers.js';
+import type { JourneyActor } from './client-journey-fixture.js';
+import { createMarketplaceOrderFixture, orders } from './marketplace-order-fixture.js';
+import { completeOffer } from './mentor-offer-fixture.js';
+
+const financePath = '/api/marketplace/me/finance';
+type OrderKey = Pick<MarketplaceOrderRow, 'id' | 'org_id'>;
+
+describe('AV15 simulated marketplace finance', () => {
+  let f: Awaited<ReturnType<typeof createMarketplaceOrderFixture>>;
+  beforeEach(async () => { f = await createMarketplaceOrderFixture(); });
+  afterEach(async () => { await f?.close(); });
+
+  async function setup(priceCents = 10000) {
+    const parties = await f.setup();
+    const created = await f.call(parties.mentor, '/api/marketplace/me/offers', 'POST', {
+      clientKey: randomUUID(), draft: { ...completeOffer('human_review'), priceCents },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const { offer } = created.json<{ offer: OwnOffer }>();
+    const path = '/api/marketplace/me/offers/' + offer.id;
+    const preview = (await f.call(parties.mentor, path + '/preview')).json<OfferPreview>();
+    expect((await f.call(parties.mentor, path + '/publish', 'POST', {
+      expectedRevision: offer.revision, policyVersion: preview.policyVersion,
+    })).statusCode).toBe(200);
+    const source = { kind: 'offer' as const, offerId: offer.id, offerVersion: 1 };
+    const { order } = await f.create(parties.customer, source);
+    const paid = await f.call(parties.customer, orders + '/' + order.id + '/simulate-payment', 'POST', { eventId: randomUUID() });
+    expect(paid.statusCode, paid.body).toBe(200);
+    expect(paid.json<{ order: MarketplaceOrder }>().order.paymentStatus).toBe('approved');
+    return { ...parties, order: { org_id: parties.customer.orgId, id: order.id } };
+  }
+
+  async function locked<T>(order: OrderKey, run: (db: PoolClient, row: MarketplaceOrderRow) => Promise<T>) {
+    return f.db.transaction(async db => {
+      const { rows: [row] } = await db.query<MarketplaceOrderRow>(
+        'SELECT * FROM marketplace_orders WHERE (org_id,id)=($1,$2) FOR UPDATE', [order.org_id, order.id]);
+      return run(db, row);
+    });
+  }
+
+  async function openCase(order: OrderKey) {
+    return locked(order, async db => {
+      const { rows: [{ id }] } = await db.query<{ id: string }>(
+        "SELECT marketplace_observe_service_case($1,$2,'quality_disputed',$3,'client',clock_timestamp()) AS id",
+        [order.org_id, order.id, randomUUID()]);
+      return id;
+    });
+  }
+
+  async function decide(order: OrderKey, caseId: string, operator: JourneyActor, releasePayout: boolean,
+    amount?: number | 'remaining', decisionId = randomUUID()) {
+    return locked(order, async (db, row) => {
+      const actor = { orgId: operator.orgId, userId: operator.userId };
+      const { remainingGrossCents } = await readMarketplaceRefundBalanceTx(db, row);
+      const settled = amount === undefined ? null : await settleMarketplaceCaseRefundTx(db, row, {
+        caseId, decisionId, actor, grossCents: amount,
+      });
+      await db.query(`UPDATE marketplace_service_cases SET status='resolved',revision=revision+1,resolved_at=clock_timestamp()
+        WHERE (org_id,order_id,id)=($1,$2,$3)`, [row.org_id, row.id, caseId]);
+      await db.query(`INSERT INTO marketplace_service_case_decisions
+        (id,org_id,order_id,case_id,action,release_payout,policy_version,requested_gross_cents,refund_remaining,balance_before_cents,
+          actor_org_id,actor_user_id,decided_at)
+        VALUES($1,$2,$3,$4,$5,$6,'simulated-test-v1',$7,$8,$9,$10,$11,clock_timestamp())`, [
+        decisionId, row.org_id, row.id, caseId, settled ? 'refund' : 'close_without_refund', releasePayout,
+        typeof amount === 'number' ? amount : null, amount === 'remaining', remainingGrossCents, actor.orgId, actor.userId,
+      ]);
+      if (releasePayout) await authorizeMarketplacePayoutByDecisionTx(db, row, { caseId, decisionId });
+      return settled;
+    });
+  }
+
+  async function finance(actor: JourneyActor, search = '') {
+    const response = await f.call(actor, financePath + search);
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<MarketplaceMentorFinancePage>();
+  }
+
+  async function payoutJob(order: OrderKey) {
+    return (await f.db.query<{ state: string; attempts: number; lease_token: string | null }>(
+      'SELECT state,attempts,lease_token FROM marketplace_payout_jobs WHERE (org_id,order_id)=($1,$2)', [order.org_id, order.id])).rows[0];
+  }
+
+  it('allocates cumulative cents, rejects over-refund and keeps an immutable decision receipt on replay', async () => {
+    const { order, operator } = await setup(11);
+    const firstCase = await openCase(order);
+    const decisionId = randomUUID();
+    const first = await decide(order, firstCase, operator, false, 5, decisionId);
+    expect(first).toMatchObject({ replay: false, payment: { status: 'approved' },
+      refund: { grossCents: 5, commissionCents: 0, mentorCents: 5, remainingGrossCents: 6 } });
+    const second = await decide(order, await openCase(order), operator, false, 1);
+    expect(second).toMatchObject({ refund: { grossCents: 1, commissionCents: 1, mentorCents: 0, remainingGrossCents: 5 } });
+    const actor = { orgId: operator.orgId, userId: operator.userId };
+    const replay = await locked(order, db => settleMarketplaceCaseRefundTx(db, order,
+      { caseId: firstCase, decisionId, actor, grossCents: 5 }));
+    expect(replay).toMatchObject({ replay: true, refund: first!.refund });
+    await expect(locked(order, db => settleMarketplaceCaseRefundTx(db, order,
+      { caseId: firstCase, decisionId, actor, grossCents: 4 }))).rejects.toMatchObject({ statusCode: 409 });
+    await expect(decide(order, await openCase(order), operator, false, 6)).rejects.toMatchObject({ statusCode: 409 });
+    const final = await locked(order, async (db, row) => settleMarketplacePayment(db, {
+      orgId: row.org_id, orderId: row.id, action: 'cancel_order', eventId: randomUUID(), actor,
+      orderStatus: row.status, money: orderMoney(row),
+    }, async () => false));
+    expect(final).toMatchObject({ effect: 'reverse', payment: { status: 'refunded' } });
+    const { rows } = await f.db.query(`SELECT m.kind,m.gross_delta_cents AS gross,m.commission_delta_cents AS commission,
+      m.mentor_delta_cents AS mentor FROM marketplace_money_entries m WHERE order_id=$1 ORDER BY created_at,id`, [order.id]);
+    expect(rows).toEqual([
+      { kind: 'capture', gross: 11, commission: 1, mentor: 10 },
+      { kind: 'partial_refund', gross: -5, commission: 0, mentor: -5 },
+      { kind: 'partial_refund', gross: -1, commission: -1, mentor: 0 },
+      { kind: 'full_refund', gross: -5, commission: 0, mentor: -5 },
+    ]);
+  });
+
+  it('holds open and withholding decisions, recovers a lease once, and posts only excess payout as compensation', async () => {
+    const { order, operator, mentor, customer, person } = await setup();
+    const unrelatedMentor = await person(['mentor']);
+    expect(await runMarketplacePayoutJob(f.db)).toBe(false);
+    expect((await finance(mentor)).totals).toMatchObject({ mentorNetCents: 9000, awaitingPayoutCents: 9000 });
+    expect((await finance(unrelatedMentor)).entries).toEqual([]);
+    expect((await f.call(customer, financePath)).statusCode).toBe(403);
+
+    await decide(order, await openCase(order), operator, true);
+    const pending = await openCase(order);
+    expect(await runMarketplacePayoutJob(f.db)).toBe(true);
+    expect(await payoutJob(order)).toMatchObject({ state: 'held', attempts: 0 });
+    expect((await finance(mentor)).totals).toMatchObject({ awaitingPayoutCents: 0, retainedPayoutCents: 9000 });
+    await decide(order, pending, operator, false);
+    const later = new Date(Date.now() + 61_000);
+    expect(await runMarketplacePayoutJob(f.db, { clock: async () => later })).toBe(true);
+    expect(await payoutJob(order)).toMatchObject({ state: 'held', attempts: 0 });
+    expect((await finance(mentor)).totals.settledPayoutCents).toBe(0);
+    await decide(order, await openCase(order), operator, true, 2500);
+    await f.db.query(`UPDATE marketplace_payout_jobs SET state='leased',attempts=2,lease_token=$2,
+      lease_until=clock_timestamp()-interval '1 second',available_at=clock_timestamp()-interval '1 second' WHERE order_id=$1`,
+    [order.id, randomUUID()]);
+    expect(await runMarketplacePayoutJob(f.db, { payoutsEnabled: false })).toBe(false);
+    await Promise.all([runMarketplacePayoutJob(f.db), runMarketplacePayoutJob(f.db)]);
+    expect(await payoutJob(order)).toEqual({ state: 'settled', attempts: 3, lease_token: null });
+    expect((await finance(mentor)).totals).toMatchObject({
+      capturedGrossCents: 10000, refundedGrossCents: 2500, commissionCents: 750, mentorNetCents: 6750,
+      settledPayoutCents: 6750, awaitingPayoutCents: 0, retainedPayoutCents: 0, compensationCents: 0,
+    });
+
+    const adjustment = await decide(order, await openCase(order), operator, false, 1000);
+    expect(adjustment).toMatchObject({ refund: { grossCents: 1000, commissionCents: 100, mentorCents: 900 } });
+    const page = await finance(mentor, '?pageSize=2');
+    expect(page).toMatchObject({ simulated: true, page: 1, pageSize: 2, hasMore: true,
+      entries: [{ kind: 'payout_compensation', payoutDeltaCents: -900 }, { kind: 'partial_refund', grossDeltaCents: -1000 }] });
+    expect(page.totals).toMatchObject({ mentorNetCents: 5850, settledPayoutCents: 6750, compensationCents: 900 });
+    const full = await decide(order, await openCase(order), operator, false, 'remaining');
+    expect(full).toMatchObject({ payment: { status: 'refunded' }, refund: { remainingGrossCents: 0 } });
+    expect((await finance(mentor)).totals).toMatchObject({
+      refundedGrossCents: 10000, commissionCents: 0, mentorNetCents: 0,
+      settledPayoutCents: 6750, compensationCents: 6750, awaitingPayoutCents: 0, retainedPayoutCents: 0,
+    });
+  });
+
+  it('retains an authorized payout when the current mentor application is suspended', async () => {
+    const { order, operator, mentor } = await setup();
+    await decide(order, await openCase(order), operator, true);
+    const suspended = await f.decide(operator, mentor, 'suspend');
+    expect(suspended.statusCode, suspended.body).toBe(200);
+    expect(await runMarketplacePayoutJob(f.db)).toBe(true);
+    expect(await payoutJob(order)).toMatchObject({ state: 'held' });
+    expect((await finance(mentor)).totals).toMatchObject({ retainedPayoutCents: 9000, settledPayoutCents: 0 });
+  });
+
+  it('bounds payout worker retries after an atomic transaction failure', async () => {
+    const { order, operator } = await setup();
+    await decide(order, await openCase(order), operator, true);
+    await f.db.query(`CREATE FUNCTION fail_simulated_payout() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'synthetic transaction failure'; END;
+      $$;
+      CREATE TRIGGER fail_simulated_payout BEFORE INSERT ON marketplace_payout_entries
+        FOR EACH ROW EXECUTE FUNCTION fail_simulated_payout()`);
+    const start = Date.now() + 1000;
+    for (const elapsed of [0, 1100, 3300, 7700]) {
+      expect(await runMarketplacePayoutJob(f.db, { clock: async () => new Date(start + elapsed) })).toBe(true);
+    }
+    expect(await payoutJob(order)).toEqual({ state: 'failed', attempts: 4, lease_token: null });
+    expect(await runMarketplacePayoutJob(f.db, { clock: async () => new Date(start + 90_000) })).toBe(false);
+    expect((await f.db.query('SELECT 1 FROM marketplace_payout_entries WHERE order_id=$1', [order.id])).rowCount).toBe(0);
+  });
+});

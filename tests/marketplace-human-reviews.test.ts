@@ -100,6 +100,9 @@ describe('human review versions and workflow',()=>{
    const response=await f.call(s.customer,`${s.path}/accept`,'POST',input);expect(response.statusCode,response.body).toBe(200);
    expect(response.json().review).toMatchObject({state:'completed',canAccept:false,nextPracticePath:`/app/recordings?previousRecordingId=${s.media.id}`});
    expect((await f.call(s.customer,`${s.path}/accept`,'POST',input)).json().replay).toBe(true);
+   expect((await f.db.query(`SELECT a.kind,j.state FROM marketplace_payout_authorizations a
+     JOIN marketplace_payout_jobs j USING(org_id,order_id) WHERE a.order_id=$1`,[s.order.id])).rows)
+     .toEqual([{kind:'acceptance',state:'queued'}]);
    expect((await f.db.query("SELECT recipient_id FROM marketplace_human_review_outbox WHERE order_id=$1 AND kind='accepted'",[s.order.id])).rows).toEqual([{recipient_id:s.mentor.userId}]);
    expect((await f.call(s.mentor,`${s.path}/draft`,'PUT',{expectedRevision:response.json().review.revision,clientKey:randomUUID(),document:complete(s.review)})).statusCode).toBe(409);
  });

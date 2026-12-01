@@ -1,0 +1,73 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { withMarketplaceActor } from './marketplace-access-scope.js';
+import { MarketplaceOrderError } from './marketplace-order-contract.js';
+import type { MarketplaceFinanceEntry, MarketplaceFinanceTotals, MarketplaceMentorFinancePage } from './marketplace-finance-contract.js';
+import { marketplacePayoutContextJoins } from './marketplace-payouts.js';
+
+const pagination = z.object({
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+}).strict();
+
+function cents(value: string) {
+  const amount = Number(value);
+  if (!Number.isSafeInteger(amount)) throw new Error('Valor financeiro supera os limites do extrato.');
+  return amount;
+}
+
+export async function registerMarketplaceFinance(app: FastifyInstance, payoutsEnabled = true) {
+  app.get('/api/marketplace/me/finance', request => {
+    const query = pagination.safeParse(request.query);
+    if (!query.success) throw new MarketplaceOrderError(400, 'Confira os dados da consulta financeira.');
+    const { page, pageSize } = query.data;
+    return withMarketplaceActor(request, 'mentor', async (db, actor) => {
+      const { rows: [row] } = await db.query<{
+        captured: string; refunded: string; fee: string; net: string; awaiting: string; retained: string;
+        settled: string; compensation: string; entries: MarketplaceFinanceEntry[];
+      }>(`WITH owned AS (
+        SELECT o.id,o.org_id, NOT $3::boolean OR payout_context.blocked
+          OR (payout_context.decision_withheld AND NOT payout_context.authorized) AS held
+        FROM marketplace_orders o ${marketplacePayoutContextJoins}
+        WHERE (o.org_id,o.mentor_id)=($1,$2)
+      ), movements AS (
+        SELECT m.id,m.order_id,m.kind,m.gross_delta_cents,m.commission_delta_cents,m.mentor_delta_cents,
+          0 AS payout_delta_cents,m.currency,m.created_at
+        FROM marketplace_money_entries m JOIN owned o ON (o.org_id,o.id)=(m.org_id,m.order_id)
+        UNION ALL
+        SELECT p.id,p.order_id,CASE p.kind WHEN 'settlement' THEN 'payout_settled' ELSE 'payout_compensation' END,
+          0,0,0,p.payout_delta_cents,p.currency,p.created_at
+        FROM marketplace_payout_entries p JOIN owned o ON (o.org_id,o.id)=(p.org_id,p.order_id)
+      ), balances AS (
+        SELECT m.order_id,o.held,
+          COALESCE(SUM(m.gross_delta_cents) FILTER (WHERE m.kind='capture'),0) AS captured,
+          COALESCE(-SUM(m.gross_delta_cents) FILTER (WHERE m.kind IN ('partial_refund','full_refund')),0) AS refunded,
+          SUM(m.commission_delta_cents) AS fee,SUM(m.mentor_delta_cents) AS net,
+          COALESCE(SUM(m.payout_delta_cents) FILTER (WHERE m.kind='payout_settled'),0) AS settled,
+          COALESCE(-SUM(m.payout_delta_cents) FILTER (WHERE m.kind='payout_compensation'),0) AS compensation
+        FROM movements m JOIN owned o ON o.id=m.order_id GROUP BY m.order_id,o.held
+      ), portion AS (
+        SELECT id,order_id AS "orderId",kind,gross_delta_cents AS "grossDeltaCents",
+          commission_delta_cents AS "commissionDeltaCents",mentor_delta_cents AS "mentorDeltaCents",
+          payout_delta_cents AS "payoutDeltaCents",currency,created_at AS sort_at,
+          to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"
+        FROM movements ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5
+      )
+      SELECT COALESCE(SUM(captured),0) AS captured,COALESCE(SUM(refunded),0) AS refunded,
+        COALESCE(SUM(fee),0) AS fee,COALESCE(SUM(net),0) AS net,
+        COALESCE(SUM(net-settled+compensation) FILTER (WHERE NOT held),0) AS awaiting,
+        COALESCE(SUM(net-settled+compensation) FILTER (WHERE held),0) AS retained,
+        COALESCE(SUM(settled),0) AS settled,COALESCE(SUM(compensation),0) AS compensation,
+        COALESCE((SELECT jsonb_agg(to_jsonb(portion)-'sort_at' ORDER BY sort_at DESC,id DESC) FROM portion),'[]'::jsonb) AS entries
+      FROM balances`, [actor.org.id, actor.user.id, payoutsEnabled, pageSize + 1, (page - 1) * pageSize]);
+      const totals: MarketplaceFinanceTotals = {
+        currency: 'BRL', capturedGrossCents: cents(row.captured), refundedGrossCents: cents(row.refunded),
+        commissionCents: cents(row.fee), mentorNetCents: cents(row.net),
+        awaitingPayoutCents: cents(row.awaiting), retainedPayoutCents: cents(row.retained),
+        settledPayoutCents: cents(row.settled), compensationCents: cents(row.compensation),
+      };
+      return { totals, entries: row.entries.slice(0, pageSize), page, pageSize,
+        hasMore: row.entries.length > pageSize, simulated: true } satisfies MarketplaceMentorFinancePage;
+    });
+  });
+}
