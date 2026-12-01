@@ -6,7 +6,10 @@ import { createPasswordIdentity, PASSWORD_ACCEPTED, PasswordIdentityError, verif
 
 const email = z.string().trim().max(254).email().transform(value=>value.toLowerCase());
 const password = z.string().max(2048);
-const registerSchema = z.object({name:z.string().trim().min(1).max(120),email,password}).strict();
+const registerSchema = z.object({
+  name: z.string().trim().min(1).max(120), email, password,
+  adultConfirmed: z.literal(true), pilotTermsAccepted: z.literal(true),
+}).strict();
 const emailSchema = z.object({email}).strict();
 const idSchema = z.object({challengeId:z.uuid()}).strict();
 const codeSchema = idSchema.extend({code:z.string().regex(/^\d{8}$/u)});

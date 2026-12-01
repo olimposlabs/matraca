@@ -10,6 +10,7 @@ import {
   testPassword,
   type PasswordMail,
 } from '../tests/password-identity-fixture.js';
+import { confirmPilotRegistration } from './password-ui-fixture.js';
 
 const port = 3024,
   base = `http://av03-matraca.localhost:${port}`;
@@ -83,6 +84,7 @@ try {
   await page.getByLabel('Como podemos chamar você?', { exact: true }).fill('Conta sintética privada');
   await page.getByLabel('Seu e-mail', { exact: true }).fill('mentor-av06@example.test');
   await page.getByLabel('Crie sua senha', { exact: true }).fill(testPassword);
+  await confirmPilotRegistration(page);
   const challenge = (
     await (await action(page, '/api/auth/register/mentor', 'POST', 'Criar conta de mentor', 202)).json()
   ).challengeId;

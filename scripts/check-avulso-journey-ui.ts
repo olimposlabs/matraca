@@ -9,6 +9,7 @@ import { createPasswordFixture, testPassword, type PasswordMail } from '../tests
 import { journeyIntents } from '../client/journey-intent.js';
 import { MockEvaluationProvider } from '../server/evaluation/provider.js';
 import { startEvaluationWorker } from '../server/evaluation/worker.js';
+import { confirmPilotRegistration } from './password-ui-fixture.js';
 
 // Synthetic identities, disposable database/storage, real browser and mock evaluation.
 const port = 3022, base = `http://av03-matraca.localhost:${port}`;
@@ -63,6 +64,7 @@ try {
     await page.getByLabel('Como podemos chamar você?', { exact: true }).fill('Cliente sintético');
     await page.getByLabel('Seu e-mail', { exact: true }).fill(addresses[index]);
     await page.getByLabel('Crie sua senha', { exact: true }).fill(testPassword);
+    await confirmPilotRegistration(page);
     const created = await action(page, '/api/auth/register/client', 'POST', 'Criar conta de cliente', 202);
     const challengeId = (await created.json()).challengeId;
     await expect(page).toHaveURL(`${base}/verify-email?challengeId=${challengeId}&intent=${intent}`);

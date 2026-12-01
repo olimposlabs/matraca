@@ -8,7 +8,7 @@ import { createApp } from '../server/app.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { createDatabase } from '../server/db.js';
 import { createPasswordProvider } from '../server/passwords.js';
-import { testPassword } from './password-identity-fixture.js';
+import { registrationConfirmations, testPassword } from './password-identity-fixture.js';
 import { clientAddressHeader, clientProofHeader, signDevAddress } from '../server/request-origin.js';
 
 const hosts = ['localhost', 'parceiro.localhost', 'empresa.localhost', 'backoffice.localhost'] as const;
@@ -138,7 +138,8 @@ describe('identidade isolada por organização e host', () => {
 
   it('cadastro público concede somente student na organização Matraca', async () => {
     const email = `${randomUUID()}@example.test`;
-    const response = await app.inject({ method: 'POST', url: '/api/auth/register/client', headers: headers('localhost'), payload: { name: 'Aluno novo', email, password: testPassword } });
+    const response = await app.inject({ method: 'POST', url: '/api/auth/register/client', headers: headers('localhost'),
+      payload: { name: 'Aluno novo', email, password: testPassword, ...registrationConfirmations } });
     expect(response.statusCode).toBe(202);
     expect(response.body.includes('token=')).toBe(false);
     expect((await db.query('SELECT id FROM users WHERE email=$1', [email])).rowCount).toBe(0);
@@ -153,9 +154,12 @@ describe('identidade isolada por organização e host', () => {
 
   it('não aceita cadastro público em parceiro nem elevação de papel por payload', async () => {
     const email = `${randomUUID()}@example.test`;
-    const partner = await app.inject({ method: 'POST', url: '/api/auth/register/client', headers: headers('parceiro.localhost'), payload: { name: 'Intruso', email, password: testPassword } });
+    const partner = await app.inject({ method: 'POST', url: '/api/auth/register/client', headers: headers('parceiro.localhost'),
+      payload: { name: 'Intruso', email, password: testPassword, ...registrationConfirmations } });
     expect(partner.statusCode).toBe(403);
-    const elevation = await app.inject({ method: 'POST', url: '/api/auth/register/client', headers: headers('localhost'), payload: { name: 'Intruso', email, password: testPassword, roles: ['operator', 'org_admin'], orgId: orgIds.get('parceiro.localhost') } });
+    const elevation = await app.inject({ method: 'POST', url: '/api/auth/register/client', headers: headers('localhost'),
+      payload: { name: 'Intruso', email, password: testPassword, ...registrationConfirmations,
+        roles: ['operator', 'org_admin'], orgId: orgIds.get('parceiro.localhost') } });
     expect(elevation.statusCode).toBe(400);
     expect((await db.query('SELECT id FROM users WHERE email=$1', [email])).rowCount).toBe(0);
   });
@@ -176,7 +180,8 @@ describe('identidade isolada por organização e host', () => {
   it('novo cadastro não reativa uma conta suspensa existente', async () => {
     const account = await user('localhost', { status: 'suspended' });
     const before = await mailbox('localhost');
-    const response = await app.inject({ method: 'POST', url: '/api/auth/register/client', headers: headers('localhost'), payload: { name: 'Outro nome', email: account.email, password: testPassword } });
+    const response = await app.inject({ method: 'POST', url: '/api/auth/register/client', headers: headers('localhost'),
+      payload: { name: 'Outro nome', email: account.email, password: testPassword, ...registrationConfirmations } });
     expect(response.statusCode).toBe(202);
     expect((await db.query('SELECT status,name FROM users WHERE id=$1', [account.id])).rows[0]).toEqual({ status: 'suspended', name: 'Pessoa de teste' });
     expect((await mailbox('localhost')).files.length).toBe(before.files.length);

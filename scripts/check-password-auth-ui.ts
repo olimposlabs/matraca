@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
-import { createPasswordFixture, testPassword, replacementPassword, type PasswordMail, type PasswordTenant } from '../tests/password-identity-fixture.js';
+import { createPasswordFixture, registrationConfirmations, testPassword, replacementPassword, type PasswordMail, type PasswordTenant } from '../tests/password-identity-fixture.js';
+import { adultAttestationLabel, pilotTermsLabel } from './password-ui-fixture.js';
 
 // Run after npm run build. Real HTTP, Argon2, PostgreSQL and Chromium; no external mail.
 // Only existing organizational/dual-profile identities are seeded. Public accounts
@@ -83,6 +84,32 @@ try {
     else await expect(page.getByRole('alert')).toContainText('inválida ou expirada');
   }
 
+  async function confirmRegistrationWithKeyboard(target: Page, submitLabel: string) {
+    const adult = target.getByRole('checkbox', { name: adultAttestationLabel, exact: true });
+    const terms = target.getByRole('checkbox', { name: pilotTermsLabel, exact: true });
+    const submit = target.getByRole('button', { name: submitLabel, exact: true });
+    await expect(adult).not.toBeChecked();
+    await expect(terms).not.toBeChecked();
+    await expect(terms).toHaveAccessibleDescription(/Pagamentos e repasses no marketplace são simulados/u);
+    await submit.click();
+    await expect(adult).toBeFocused();
+    await target.keyboard.press('Space');
+    await expect(adult).toBeChecked();
+    await target.keyboard.press('Tab');
+    await expect(terms).toBeFocused();
+    await target.keyboard.press('Tab');
+    await expect(submit).toBeFocused();
+    await target.keyboard.press('Enter');
+    await expect(terms).toBeFocused();
+    await target.keyboard.press('Space');
+    await expect(terms).toBeChecked();
+    assert.equal(await target.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+
+  function assertRegistrationConfirmations(payload: { adultConfirmed?: unknown; pilotTermsAccepted?: unknown }) {
+    assert.deepEqual({ adultConfirmed: payload.adultConfirmed, pilotTermsAccepted: payload.pilotTermsAccepted }, registrationConfirmations);
+  }
+
   // Blank screenshots only: no credentials, codes or reset proofs are captured.
   await page.goto(`${base}/login`);
   await expect(page.getByLabel('Sua senha', { exact: true })).toHaveAttribute('autocomplete', 'current-password');
@@ -106,7 +133,9 @@ try {
   await expect(passwordField).toHaveAttribute('type', 'text');
   await page.getByRole('button', { name: 'Ocultar crie sua senha', exact: true }).click();
   await expect(passwordField).toHaveAttribute('type', 'password');
+  await confirmRegistrationWithKeyboard(page, 'Criar conta de cliente');
   const registered = await submit(page, 'register/client', 'Criar conta de cliente', 202);
+  assertRegistrationConfirmations(registered.request().postDataJSON());
   const challengeId = (await registered.json()).challengeId as string;
   await expect(page).toHaveURL(`${base}/verify-email?challengeId=${challengeId}`);
   assert.equal((await db.query('SELECT id FROM users WHERE org_id=$1 AND email=$2', [org.orgId, email])).rowCount, 0);
@@ -224,7 +253,9 @@ try {
   await mentorPage.getByLabel('Como podemos chamar você?', { exact: true }).fill('Mentora sintética');
   await mentorPage.getByLabel('Seu e-mail', { exact: true }).fill('mentora@example.test');
   await mentorPage.getByLabel('Crie sua senha', { exact: true }).fill(testPassword);
+  await confirmRegistrationWithKeyboard(mentorPage, 'Criar conta de mentor');
   const mentorResponse = await submit(mentorPage, 'register/mentor', 'Criar conta de mentor', 202);
+  assertRegistrationConfirmations(mentorResponse.request().postDataJSON());
   const mentorChallengeId = (await mentorResponse.json()).challengeId as string;
   const restartMentor = mentorPage.getByRole('link', { name: 'Começar novamente', exact: true });
   await expect(restartMentor).toHaveAttribute('href', '/register/mentor?intent=find_mentor');
@@ -317,6 +348,7 @@ try {
   await writeFile(resultPath, JSON.stringify({ ok: true, phase: 'AV03', recordedAt: new Date().toISOString(),
     head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), browser: 'Chromium',
     syntheticOnly: true, signupProfiles: ['client', 'mentor'], realms: 3, duplicateWelcomeGrant: false,
+    adultAndPilotTermsRequiredByKeyboardOnMobile: true,
     resetGetInert: true, resetReplayRejected: true, resetExpiryRejected: true, noAutomaticSession: true,
     resetLinkReplacedInSameTab: true, staleResetResponseIgnored: true, mentorSignupRestartPreserved: true,
     expiredSessionCanLoginAgain: true, invitationPreservesRole: true, dualIdentityPreserved: true,

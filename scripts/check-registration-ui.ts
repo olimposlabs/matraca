@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import { createApp } from '../server/app.js';
 import { mailboxRoot } from '../server/auth.js';
-import { passwordLogin, redactIdentitySecrets, syntheticPassword } from './password-ui-fixture.js';
+import { confirmPilotRegistration, passwordLogin, redactIdentitySecrets, syntheticPassword } from './password-ui-fixture.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { courseDocumentSchema, emptyCourse, validatePublication, type CourseDocument } from '../server/course-model.js';
 import { createDatabase } from '../server/db.js';
@@ -96,6 +96,7 @@ try {
   await name.fill(identity.name);
   await email.fill(identity.email);
   await password.fill(syntheticPassword);
+  await confirmPilotRegistration(page);
   const registered = page.waitForResponse(response => response.url().endsWith('/api/auth/register/client') && response.request().method() === 'POST');
   await submit.click();
   const registration = await registered;
