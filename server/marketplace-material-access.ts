@@ -6,7 +6,7 @@ import type { MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
 import { MARKETPLACE_MATERIAL_NOTICE_VERSION, MarketplaceMaterialError, type MaterialKind, type MaterialReason } from './marketplace-material-contract.js';
 import { withMarketplaceOrder, type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { offerProfileCompatibilityIssues, publishedOfferDocumentSchema, type PublishedOfferDocument } from './mentor-offer-schema.js';
-import { marketplaceRecordingMimeTypes, marketplaceRecordingPurposes, materialResourceCompatibility } from './marketplace-material-policy.js';
+import { isMarketplaceRecordingMimeType, marketplaceRecordingPurposes, materialResourceCompatibility } from './marketplace-material-policy.js';
 
 export interface MaterialGrantRow {
   id: string; org_id: string; order_id: string; client_id: string; mentor_id: string;
@@ -111,7 +111,7 @@ export async function loadMarketplaceMaterialResource(client: PoolClient, scope:
   const document = (await client.query<{ document: unknown }>('SELECT document FROM marketplace_order_documents WHERE org_id=$1 AND order_id=$2',
     [scope.orgId, order.id])).rows[0]?.document;
   const parsed = publishedOfferDocumentSchema.safeParse(document);
-  if (!reason && (!recording.has_audio && !recording.has_video || !marketplaceRecordingMimeTypes.some(mime => mime === recording.mime_type))) reason = 'media_incompatible';
+  if (!reason && (!recording.has_audio && !recording.has_video || !isMarketplaceRecordingMimeType(recording.mime_type))) reason = 'media_incompatible';
   if (!reason && parsed.success) reason = materialResourceCompatibility(parsed.data, recording);
   return { kind: resource.kind, recordingId, evaluationId: resource.kind === 'evaluation_report' ? resource.evaluationId : null,
     resourceExpiresAt, recording, reportMetadata, reason };
