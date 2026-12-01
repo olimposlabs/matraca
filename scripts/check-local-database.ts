@@ -420,6 +420,7 @@ async function checkRuntimeTables(db: Database) {
     await client.query('SAVEPOINT partial_refund_immutable_probe');
     await assert.rejects(() => client.query('DELETE FROM marketplace_money_entries WHERE id=$1', [partial.refund.entryId]), { code: '23514' });
     await client.query('ROLLBACK TO SAVEPOINT partial_refund_immutable_probe');
+    await client.query('SET CONSTRAINTS ALL IMMEDIATE');
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });
