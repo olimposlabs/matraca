@@ -71,6 +71,7 @@ const ServiceOrdersPage = lazy(() => import('./service-orders').then(page => ({ 
 const ServiceOrderPage = lazy(() => import('./service-orders').then(page => ({ default: page.ServiceOrderPage })));
 const MarketplaceNotificationsPage = lazy(() => import('./marketplace-notifications').then(page => ({ default: page.MarketplaceNotificationsPage })));
 const MentorMarketplaceFinancePage = lazy(() => import('./marketplace-finance').then(page => ({ default: page.MentorMarketplaceFinancePage })));
+const MarketplacePayoutRecoveryPage = lazy(() => import('./marketplace-finance').then(page => ({ default: page.MarketplacePayoutRecoveryPage })));
 const BlockedPeoplePage = lazy(() => import('./blocked-people').then(page => ({ default: page.BlockedPeoplePage })));
 const HelpRequestsPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestsPage })));
 const HelpRequestCreatePage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestCreatePage })));
@@ -366,6 +367,7 @@ function AppShell() {
       '/backoffice/marketplace/reports': 'Denúncias do marketplace — Matraca',
       '/backoffice/marketplace/order-reports': 'Denúncias de pedidos — Matraca',
       '/backoffice/marketplace/cases': 'Casos de atendimento — Matraca',
+      '/backoffice/marketplace/payouts': 'Repasses com falha — Matraca',
       '/mentor/offers': 'Minhas ofertas — Matraca',
       '/mentor/offers/new': 'Criar oferta — Matraca',
       '/offers': 'Serviços dos mentores — Matraca',
@@ -465,6 +467,7 @@ function AppShell() {
             <Route path="/backoffice/marketplace/order-reports/:id" element={<MarketplaceOrderReportDetailPage />} />
             <Route path="/backoffice/marketplace/cases" element={<MarketplaceServiceCasesPage />} />
             <Route path="/backoffice/marketplace/cases/:id" element={<MarketplaceServiceCaseDetailPage />} />
+            <Route path="/backoffice/marketplace/payouts" element={<MarketplacePayoutRecoveryPage />} />
             <Route path="/mentor/offers" element={<MentorOffersPage />} />
             <Route path="/mentor/offers/new" element={<OfferCreatePage />} />
             <Route path="/mentor/offers/:id" element={<OfferEditPage />} />

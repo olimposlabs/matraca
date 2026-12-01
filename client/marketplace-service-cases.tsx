@@ -32,6 +32,32 @@ const decisionLabels: Record<DecisionAction, string> = {
   close_without_refund: 'Encerrar sem estorno',
   refund: 'Encerrar com estorno',
 };
+const decisionBasisLabels = {
+  service_records: 'Registros do atendimento',
+  participant_agreement: 'Acordo entre as partes',
+  retained_receipt: 'Comprovante financeiro preservado',
+};
+
+function useVisibleCaseRead<Value>(endpoint: string) {
+  const read = useJourneyRead<Value>(endpoint);
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const retry = read.retry;
+  useEffect(() => {
+    function refresh() { if (!document.hidden) retry(); }
+    function onVisibility() {
+      const shown = !document.hidden;
+      if (shown) retry();
+      setVisible(shown);
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [retry]);
+  return visible ? read : { ...read, data: null, error: null };
+}
 
 export function OrderServiceCases({ order, orderChanged }: { order: MarketplaceOrder; orderChanged: () => void }) {
   const { org, user } = useAuth();
@@ -42,9 +68,11 @@ export function OrderServiceCases({ order, orderChanged }: { order: MarketplaceO
 
 function ParticipantCases({ order, orderChanged }: { order: MarketplaceOrder; orderChanged: () => void }) {
   const endpoint = `/api/marketplace/orders/${order.id}/cases`;
-  const read = useJourneyRead<MarketplaceServiceCasesPage>(endpoint);
+  const read = useVisibleCaseRead<MarketplaceServiceCasesPage>(endpoint);
   const [selected, setSelected] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+  const [detailReload, setDetailReload] = useState(0);
+  const knownCase = useRef(order.serviceCaseOpen);
   const section = useRef<HTMLElement>(null);
   const { hash } = useLocation();
   useEffect(() => {
@@ -54,13 +82,24 @@ function ParticipantCases({ order, orderChanged }: { order: MarketplaceOrder; or
     }
   }, [hash]);
   const open = read.data?.cases.some(item => item.status === 'open');
+  const retry = read.retry;
+  useEffect(() => {
+    if (knownCase.current === order.serviceCaseOpen) return;
+    knownCase.current = order.serviceCaseOpen;
+    retry();
+    setDetailReload(value => value + 1);
+  }, [order.serviceCaseOpen, retry]);
   useEffect(() => {
     if (open !== undefined && open !== order.serviceCaseOpen) orderChanged();
   }, [open, order.serviceCaseOpen, orderChanged]);
+  function refresh() {
+    retry();
+    setDetailReload(value => value + 1);
+  }
   function opened(id: string) {
     setOpening(false);
     setSelected(id);
-    read.retry();
+    refresh();
     orderChanged();
   }
   return (
@@ -70,7 +109,7 @@ function ParticipantCases({ order, orderChanged }: { order: MarketplaceOrder; or
           <h2 id="service-cases-title">Atendimento do pedido</h2>
           <p>Relate problemas com este serviço e acompanhe as decisões da operação.</p>
         </div>
-        <button className="button button-secondary" type="button" onClick={read.retry}>Atualizar casos</button>
+        <button className="button button-secondary" type="button" onClick={refresh}>Atualizar casos</button>
       </header>
       {!read.data || read.error ? <RequestState error={read.error} retry={read.retry} label="os casos deste pedido" /> : (
         <>
@@ -94,7 +133,7 @@ function ParticipantCases({ order, orderChanged }: { order: MarketplaceOrder; or
         </>
       )}
       {opening && <OpenServiceCase page={read.data} endpoint={endpoint} opened={opened} reload={read.retry} close={() => setOpening(false)} />}
-      {selected && <ParticipantCaseDetail key={selected} endpoint={`${endpoint}/${selected}`} />}
+      {selected && <ParticipantCaseDetail key={selected} endpoint={`${endpoint}/${selected}`} reloadRevision={detailReload} />}
     </section>
   );
 }
@@ -188,8 +227,15 @@ function OpenServiceCase({ page, endpoint, opened, reload, close }: {
   );
 }
 
-function ParticipantCaseDetail({ endpoint }: { endpoint: string }) {
-  const read = useJourneyRead<MarketplaceServiceCaseDetail>(endpoint);
+function ParticipantCaseDetail({ endpoint, reloadRevision }: { endpoint: string; reloadRevision: number }) {
+  const read = useVisibleCaseRead<MarketplaceServiceCaseDetail>(endpoint);
+  const requestedRevision = useRef(reloadRevision);
+  const retry = read.retry;
+  useEffect(() => {
+    if (requestedRevision.current === reloadRevision) return;
+    requestedRevision.current = reloadRevision;
+    retry();
+  }, [reloadRevision, retry]);
   const [narrative, setNarrative] = useState('');
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
@@ -259,7 +305,8 @@ function ServiceCaseHistory({ detail }: { detail: MarketplaceServiceCaseDetail }
         </ol>
       )}
       {verdict && <div className="marketplace-finance-section" role="status">
-        <strong>{decisionLabels[verdict.action]}.</strong>
+        <strong>{verdict.actorSide === 'client' ? 'Cancelamento registrado pelo cliente' : decisionLabels[verdict.action]}.</strong>
+        <p>Fundamento registrado · {decisionBasisLabels[verdict.reasonCode]}.</p>
         {verdict.refund && <p>Estorno simulado de {offerMoney(verdict.refund.grossCents)}.
           Saldo da captura {offerMoney(verdict.refund.remainingGrossCents)}.</p>}
         {verdict.releasePayout && <p>A decisão autorizou o repasse simulado do saldo elegível.</p>}
@@ -310,13 +357,14 @@ function CaseQueue() {
   const raw = Number(params.get('page') ?? 1);
   const page = Number.isSafeInteger(raw) && raw >= 1 && raw <= 1000 ? raw : 1;
   const status = params.get('status') === 'resolved' ? 'resolved' : 'open';
-  const read = useJourneyRead<MarketplaceOperatorServiceCasesPage>(`/api${operationsPath}?status=${status}&page=${page}&pageSize=20`);
+  const read = useVisibleCaseRead<MarketplaceOperatorServiceCasesPage>(`/api${operationsPath}?status=${status}&page=${page}&pageSize=20`);
   return (
     <section className="avulso-page container">
       <header className="avulso-heading">
         <div><h1>Casos de atendimento</h1><p>Confira os fatos do pedido antes de registrar a decisão.</p></div>
         <button className="button button-secondary" type="button" onClick={read.retry}>Atualizar fila</button>
       </header>
+      <Link className="button button-text" to="/backoffice/marketplace/payouts">Repasses com falha</Link>
       <div className="service-order-filters">
         <label>
           Situação do caso
@@ -352,11 +400,12 @@ export function MarketplaceServiceCaseDetailPage() {
 
 function CaseOperation({ caseId }: { caseId: string }) {
   const endpoint = `/api${operationsPath}/${encodeURIComponent(caseId)}`;
-  const read = useJourneyRead<MarketplaceServiceCaseDetail>(endpoint);
+  const read = useVisibleCaseRead<MarketplaceServiceCaseDetail>(endpoint);
   const [action, setAction] = useState<DecisionAction | ''>('');
   const [refundMode, setRefundMode] = useState('remaining');
   const [gross, setGross] = useState('');
   const [reason, setReason] = useState('');
+  const [reasonCode, setReasonCode] = useState<'service_records' | 'participant_agreement'>('service_records');
   const [releasePayout, setReleasePayout] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -366,10 +415,15 @@ function CaseOperation({ caseId }: { caseId: string }) {
   const busy = useRef(false);
   const remainder = read.data?.remainingGrossCents ?? 0;
   const partial = offerCents(gross);
-  const refundValid = action !== 'refund' || (remainder > 0 &&
-    (refundMode === 'remaining' || (partial !== null && partial > 0 && partial < remainder)));
-  const payoutAllowed = !!read.data?.canReleasePayout && (action === 'close_without_refund' || action === 'refund' && refundMode === 'partial');
-  const valid = !!read.data?.canDecide && !!action && !!reason.trim() && refundValid;
+  const mandatoryRefund = read.data?.requiresFullRefund === true;
+  const selectedAction = mandatoryRefund ? 'refund' : action;
+  const refundKind = mandatoryRefund ? 'remaining' : refundMode;
+  const refundValid = selectedAction !== 'refund' || (remainder > 0 &&
+    (refundKind === 'remaining' || (partial !== null && partial > 0 && partial < remainder)));
+  const payoutAllowed = !!read.data?.canReleasePayout &&
+    (selectedAction === 'close_without_refund' || selectedAction === 'refund' && refundKind === 'partial');
+  const canWrite = read.data?.canWriteNarrative === true;
+  const valid = !!read.data?.canDecide && !!selectedAction && (!canWrite || !!reason.trim()) && refundValid;
 
   async function submit() {
     if (busy.current || !valid || !read.data) return;
@@ -379,8 +433,9 @@ function CaseOperation({ caseId }: { caseId: string }) {
     setError(null);
     setConflict(false);
     const input = {
-      expectedRevision: read.data.case.revision, action, reason: reason.trim(), releasePayout: payoutAllowed && releasePayout,
-      ...(action === 'refund' ? { grossCents: refundMode === 'remaining' ? 'remaining' : partial } : {}),
+      expectedRevision: read.data.case.revision, action: selectedAction, releasePayout: payoutAllowed && releasePayout,
+      ...(canWrite ? { reasonCode, reason: reason.trim() } : { reasonCode: 'retained_receipt' }),
+      ...(selectedAction === 'refund' ? { grossCents: refundKind === 'remaining' ? 'remaining' : partial } : {}),
     };
     try {
       await apiJson<MarketplaceServiceCaseDetail>(`${endpoint}/decision`, {
@@ -417,7 +472,7 @@ function CaseOperation({ caseId }: { caseId: string }) {
           {read.data.canDecide && <form className="avulso-card service-case-panel service-case-form"
             onSubmit={event => { event.preventDefault(); void submit(); }}>
             <h2>Registrar decisão</h2>
-            <label>
+            {mandatoryRefund ? <p role="status">As condições deste pedido exigem a devolução do saldo restante de {offerMoney(remainder)}.</p> : <label>
               Decisão do caso
               <select aria-label="Decisão do caso" required disabled={pending} value={action} onChange={event => {
                 const next = event.target.value;
@@ -428,8 +483,8 @@ function CaseOperation({ caseId }: { caseId: string }) {
                 <option value="close_without_refund">{decisionLabels.close_without_refund}</option>
                 {remainder > 0 && <option value="refund">{decisionLabels.refund}</option>}
               </select>
-            </label>
-            {action === 'refund' && (
+            </label>}
+            {selectedAction === 'refund' && !mandatoryRefund && (
               <>
                 <label>
                   Tipo de estorno
@@ -452,11 +507,25 @@ function CaseOperation({ caseId }: { caseId: string }) {
               <input type="checkbox" disabled={pending} checked={releasePayout} onChange={event => setReleasePayout(event.target.checked)} />
               Autorizar o repasse simulado do saldo pelo trabalho comprovado
             </label>}
-            <label>
-              Fundamente a decisão
-              <textarea aria-label="Fundamente a decisão" required maxLength={2000} disabled={pending}
-                value={reason} onChange={event => setReason(event.target.value)} />
-            </label>
+            {canWrite ? (
+              <>
+                <label>
+                  Fundamento da decisão
+                  <select aria-label="Fundamento da decisão" value={reasonCode} disabled={pending} onChange={event =>
+                    setReasonCode(event.target.value === 'participant_agreement' ? 'participant_agreement' : 'service_records')}>
+                    <option value="service_records">{decisionBasisLabels.service_records}</option>
+                    <option value="participant_agreement">{decisionBasisLabels.participant_agreement}</option>
+                  </select>
+                </label>
+                <label>
+                  Fundamente a decisão
+                  <textarea aria-label="Fundamente a decisão" required maxLength={2000} disabled={pending}
+                    value={reason} onChange={event => setReason(event.target.value)} />
+                </label>
+              </>
+            ) : <p role="status">
+              O contexto do atendimento foi retirado pela retenção. A decisão será vinculada ao comprovante financeiro preservado.
+            </p>}
             <MentorError error={error} />
             {conflict && <button className="button button-secondary" type="button" onClick={read.retry}>Atualizar sem perder a decisão</button>}
             <button className="button button-primary" disabled={!valid || pending}>

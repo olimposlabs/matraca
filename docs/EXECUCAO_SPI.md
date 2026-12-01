@@ -338,6 +338,8 @@ As migrações 037 e 038 acrescentam o ledger de ajustes, a autorização e fila
 
 O roteiro Chromium da AV15 usa cliente, mentor e operador sintéticos. Confere caso em 360 px e isolamento de conta, resposta protegida, revisão obsoleta com rascunho preservado, estorno após repasse e encaminhamentos de aula e programa. O ensaio de banco usa conexão restrita antes e depois de restaurar o schema e verifica estorno parcial e autorização persistida.
 
+A revisão independente da primeira versão identificou que um caso aberto podia interferir no estorno integral garantido e que a retirada do conteúdo podia ocultar uma suspensão anterior ao aceite. O fluxo usa a mesma regra contratual no pedido e no caso, e o repasse reconsulta a suspensão mesmo após a retirada do documento. A fila de operação permite reencaminhar falhas com auditoria. Ao voltar à aba, os dados do caso são revalidados e o formulário mantém o rascunho. Após expurgo, a decisão usa o fundamento estruturado e o comprovante. [PR #83](https://github.com/olimposlabs/matraca/pull/83)
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.

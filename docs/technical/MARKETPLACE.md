@@ -220,7 +220,7 @@ A migração 038 unifica os encaminhamentos em um caso aberto por pedido, com fa
 
 A migração 037 mantém a captura congelada e permite estornos parciais sucessivos até o saldo original. O integral posterior devolve o remanescente. A autorização de repasse preserva prova mínima de aceite ou decisão, independente da retenção da entrega. A fila realiza uma liquidação simulada por pedido, com lease e repetição limitada. Um estorno posterior gera compensação ligada ao lançamento de estorno. [Arredondamento e exemplos](../CREDITOS_E_COBRANCA.md#estorno-e-repasse-na-simulação)
 
-O extrato paginado de `GET /api/marketplace/me/finance` usa a identidade de mentor do Matraca e os pedidos do próprio perfil. O comprovante do pedido exibe a devolução bruta acumulada. A retenção remove as manifestações, a fundamentação e as leituras conforme a vigência. Casos abertos continuam encaminhados, com os fatos necessários e os valores preservados. [Operações](../OPERATIONS.md#casos-de-serviço-e-repasse-local)
+O extrato paginado de `GET /api/marketplace/me/finance` usa a identidade de mentor do Matraca e os pedidos do próprio perfil. O comprovante do pedido exibe a devolução bruta acumulada. A operação pode reencaminhar falhas de repasse com revisão da geração e uma chave de comando. A retenção remove as manifestações, os textos de fundamentação e as leituras conforme a vigência. O fundamento estruturado e os valores permanecem consultáveis. O caso conserva o direito a estorno integral quando a política do pedido o determina. [Operações](../OPERATIONS.md#casos-de-serviço-e-repasse-local)
 
 ## Invariantes aprovadas para as fases seguintes
 

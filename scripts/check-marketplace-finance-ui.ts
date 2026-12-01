@@ -10,6 +10,7 @@ import type { MarketplaceMentorFinancePage } from '../server/marketplace-finance
 import type { MarketplaceOrder } from '../server/marketplace-order-contract.js';
 import { startMarketplacePayoutWorker } from '../server/marketplace-payout-worker.js';
 import type { MarketplaceServiceCasesPage } from '../server/marketplace-service-case-contract.js';
+import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import type { JourneyActor } from '../tests/client-journey-fixture.js';
 import { createMarketplaceOrderFixture, orders } from '../tests/marketplace-order-fixture.js';
 import { allServices } from '../tests/mentor-offer-fixture.js';
@@ -46,6 +47,14 @@ async function submit(page: Page, path: string, trigger: Locator, expected?: num
   if (expected !== undefined) assert.equal(response.status(), expected, scrub(await response.text()));
   else assert.ok(response.ok(), scrub(await response.text()));
   return response;
+}
+
+async function switchCaseTab(page: Page, hidden: boolean) {
+  // Client, mentor and operator use separate browser contexts. Headless Chromium may keep all of them visible.
+  await page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
 }
 
 try {
@@ -99,15 +108,7 @@ try {
     expectedRevision: delivered.revision, clientKey: randomUUID(),
   });
 
-  step = 'Liquidar uma avaliação aceita com o worker local';
   const finance = async () => (await call(mentor, financeApi)).json<MarketplaceMentorFinancePage>();
-  stopPayouts = startMarketplacePayoutWorker(f.db, { clock: f.app.marketplaceCalendarClock });
-  await expect.poll(async () => (await finance()).totals.settledPayoutCents, { timeout: 15_000 }).toBe(9000);
-  await stopPayouts();
-  stopPayouts = undefined;
-  assert.equal((await f.call(customer, financeApi)).statusCode, 403);
-  checks.push('explicit_acceptance_authorizes_simulated_payout');
-
   await f.app.listen({ host: '127.0.0.1', port });
   const activeBrowser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--host-resolver-rules=MAP *.localhost 127.0.0.1'] });
   browser = activeBrowser;
@@ -129,7 +130,28 @@ try {
   const customerReview = origin(customer) + '/app/services/' + reviewOrder.id;
   const mentorReview = origin(mentor) + '/mentor/services/' + reviewOrder.id;
 
+  step = 'Retomar um repasse após o ciclo de falhas e liquidar a avaliação aceita';
+  const failure = await f.db.query(`UPDATE marketplace_payout_jobs
+    SET state='failed',attempts=4,available_at=clock_timestamp(),failed_at=clock_timestamp()
+    WHERE order_id=$1 AND state='queued'`, [reviewOrder.id]);
+  assert.equal(failure.rowCount, 1);
+  assert.equal((await finance()).totals.failedPayoutCents, 9000);
+  assert.equal((await f.call(customer, financeApi)).statusCode, 403);
+  await office.bringToFront();
+  await office.goto(origin(operator) + '/backoffice/marketplace/payouts');
+  await expect(office.getByRole('heading', { name: 'Repasses com falha', exact: true })).toBeVisible();
+  const retry = '/api/backoffice/marketplace/payouts/' + reviewOrder.id + '/retry';
+  const requeued = await submit(office, retry, office.getByRole('button', { name: 'Reenfileirar repasse', exact: true }));
+  assert.equal((await requeued.json()).generation, 2);
+  await expect(office.getByText('Repasse simulado reenfileirado.', { exact: true })).toBeVisible();
+  stopPayouts = startMarketplacePayoutWorker(f.db, { clock: f.app.marketplaceCalendarClock });
+  await expect.poll(async () => (await finance()).totals.settledPayoutCents, { timeout: 15_000 }).toBe(9000);
+  await stopPayouts();
+  stopPayouts = undefined;
+  checks.push('operator_recovers_failed_job_and_acceptance_authorizes_single_payout');
+
   step = 'Abrir caso pelo pedido em tela estreita';
+  await client.bringToFront();
   await client.goto(customerReview + '#service-cases');
   await expect(casePanel(client)).toBeFocused();
   await casePanel(client).getByRole('button', { name: 'Relatar um problema no serviço', exact: true }).click();
@@ -145,6 +167,7 @@ try {
 
   step = 'Reter o relato da contraparte e preservar o rascunho do operador em conflito';
   const officeApi = `/api${operatorQueue}/${id}`;
+  await office.bringToFront();
   await office.goto(origin(operator) + operatorQueue);
   await office.getByRole('link', { name: 'Abrir caso', exact: true }).click();
   await expect(office.getByText(privateReport, { exact: true })).toBeVisible();
@@ -153,26 +176,40 @@ try {
   await office.getByLabel('Valor do estorno em reais', { exact: true }).fill('33,33');
   const reason = 'Ajuste proporcional pela divergência de escopo apresentada no caso.';
   await office.getByLabel('Fundamente a decisão', { exact: true }).fill(reason);
+  await switchCaseTab(office, true);
+  await expect(office.getByText(privateReport, { exact: true })).toHaveCount(0);
+  await adviser.bringToFront();
   await adviser.goto(mentorReview);
   await casePanel(adviser).getByRole('button', { name: 'Consultar caso', exact: true }).click();
   await expect(casePanel(adviser).getByText(privateReport, { exact: true })).toHaveCount(0);
   const privateResponse = 'Resposta sintética do mentor com o contexto do pedido.';
   await casePanel(adviser).getByLabel('Sua resposta', { exact: true }).fill(privateResponse);
-  await submit(adviser, path + '/' + id + '/responses',
+  const answered = await submit(adviser, path + '/' + id + '/responses',
     casePanel(adviser).getByRole('button', { name: 'Registrar resposta no caso', exact: true }));
+  const answeredRevision = (await answered.json()).case.revision;
+  await office.bringToFront();
+  await switchCaseTab(office, false);
+  await expect(office.getByText(privateResponse, { exact: true })).toBeVisible();
+  await expect(office.getByLabel('Fundamente a decisão', { exact: true })).toHaveValue(reason);
+  const laterResponse = 'Informação complementar sintética após o retorno da aba.';
+  await call(mentor, path + '/' + id + '/responses', 'POST', {
+    expectedRevision: answeredRevision, clientKey: randomUUID(), narrative: laterResponse,
+  });
   const decisionButton = office.getByRole('button', { name: 'Registrar decisão do caso', exact: true });
   await submit(office, officeApi + '/decision', decisionButton, 409);
   await expect(office.getByLabel('Fundamente a decisão', { exact: true })).toHaveValue(reason);
   await office.getByRole('button', { name: 'Atualizar sem perder a decisão', exact: true }).click();
-  await expect(office.getByText(privateResponse, { exact: true })).toBeVisible();
+  await expect(office.getByText(laterResponse, { exact: true })).toBeVisible();
   await expect(office.getByLabel('Valor do estorno em reais', { exact: true })).toHaveValue('33,33');
-  checks.push('case_response_is_scoped_and_operator_cas_preserves_draft');
+  checks.push('case_response_is_scoped_and_operator_refresh_preserves_draft');
 
   step = 'Estornar parcialmente após repasse e mostrar os lançamentos reconciliados';
   await submit(office, officeApi + '/decision', decisionButton);
   await expect(office.getByText('Decisão registrada.', { exact: true })).toBeVisible();
+  await client.bringToFront();
   await client.goto(customerReview);
   await expect(client.getByText('Parcialmente reembolsado na simulação', { exact: true })).toBeVisible();
+  await adviser.bringToFront();
   await adviser.goto(origin(mentor) + '/mentor/finance');
   await expect(adviser.getByRole('heading', { name: 'Extrato simulado', exact: true })).toBeVisible();
   await expect(adviser.getByRole('heading', { name: 'Estorno parcial', exact: true })).toBeVisible();
@@ -210,11 +247,35 @@ try {
   });
   const programCases = (await call(customer, orderPath(program) + '/cases')).json<MarketplaceServiceCasesPage>();
   assert.equal(programCases.cases[0].reason, 'cancellation_requested');
+  await office.bringToFront();
   await office.goto(origin(operator) + operatorQueue);
   await expect(office.getByRole('heading', { name: 'Ausência informada', exact: true })).toBeVisible();
   await expect(office.getByRole('heading', { name: 'Solicitação de cancelamento', exact: true })).toBeVisible();
   assert.ok((await finance()).totals.retainedPayoutCents >= 18000);
   checks.push('lesson_absence_and_program_cancellation_open_cases_and_hold_payout');
+
+  step = 'Concluir pelo comprovante após expurgo, com revalidação ao voltar à aba';
+  const programCaseId = programCases.cases[0].id;
+  await office.goto(origin(operator) + operatorQueue + '/' + programCaseId);
+  await expect(office.getByLabel('Fundamente a decisão', { exact: true })).toBeVisible();
+  await office.getByLabel('Fundamente a decisão', { exact: true }).fill('Rascunho operacional sintético antes da retenção.');
+  await switchCaseTab(office, true);
+  await adviser.bringToFront();
+  const scope = { orgId: customer.orgId, userId: customer.userId };
+  const selection = await privacyPlan(f.db, f.storage, scope);
+  await applyPrivacy(f.db, f.storage, scope, selection.fingerprint);
+  await office.bringToFront();
+  await switchCaseTab(office, false);
+  await expect(office.getByText(/O contexto do atendimento foi retirado pela retenção/)).toBeVisible();
+  await expect(office.getByLabel('Fundamente a decisão', { exact: true })).toHaveCount(0);
+  await office.getByLabel('Decisão do caso', { exact: true }).selectOption('refund');
+  const preserved = await submit(office, '/api' + operatorQueue + '/' + programCaseId + '/decision',
+    office.getByRole('button', { name: 'Registrar decisão do caso', exact: true }));
+  const transmitted = preserved.request().postDataJSON();
+  assert.equal(transmitted.reasonCode, 'retained_receipt');
+  assert.equal(Object.hasOwn(transmitted, 'reason'), false);
+  await expect(office.getByText(/Fundamento registrado · Comprovante financeiro preservado/)).toBeVisible();
+  checks.push('privacy_removes_stale_context_and_preserves_structured_financial_decision');
 
   assert.deepEqual(errors, []);
   await mkdir(dirname(artifact), { recursive: true });

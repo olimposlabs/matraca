@@ -1,11 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import type { MarketplaceMentorFinancePage } from '../server/marketplace-finance-contract';
+import type {
+  MarketplaceFailedPayoutPage, MarketplaceMentorFinancePage, MarketplacePayoutRetryResult,
+} from '../server/marketplace-finance-contract';
+import { apiJson } from './api';
 import { AuthenticatedArea, useAuth } from './auth';
 import { RequestState, useJourneyRead } from './avulso-journey';
 import { Pagination } from './mentor-offers';
-import { mentorDate } from './mentor-shared';
+import { MentorError, mentorDate, mentorError, mentorServices } from './mentor-shared';
 import { offerMoney } from './offer-content';
+import { useCommandKey } from './proposal-conversation';
 import { ServiceSimulationNotice } from './service-shared';
 import './marketplace-finance.css';
 
@@ -56,6 +60,7 @@ function MentorFinance() {
               <FinanceValue label="Líquido dos serviços" cents={data.totals.mentorNetCents} />
               <FinanceValue label="Aguardando repasse" cents={data.totals.awaitingPayoutCents} />
               <FinanceValue label="Repasse retido" cents={data.totals.retainedPayoutCents} />
+              <FinanceValue label="Repasse com falha de processamento" cents={data.totals.failedPayoutCents} />
               <FinanceValue label="Repasses simulados liquidados" cents={data.totals.settledPayoutCents} />
               <FinanceValue label="Compensações após repasse" cents={data.totals.compensationCents} />
             </dl>
@@ -99,4 +104,71 @@ function FinanceEntry({ entry }: { entry: Entry }) {
       </Link>
     </li>
   );
+}
+
+const payoutsApi = '/api/backoffice/marketplace/payouts';
+export function MarketplacePayoutRecoveryPage() {
+  const { org, user } = useAuth();
+  return <AuthenticatedArea area="backoffice"><PayoutRecovery key={`${org?.id}:${user?.id}`} /></AuthenticatedArea>;
+}
+
+function PayoutRecovery() {
+  const [params, setParams] = useSearchParams();
+  const number = Number(params.get('page') ?? 1);
+  const page = Number.isSafeInteger(number) && number >= 1 && number <= 1000 ? number : 1;
+  const read = useJourneyRead<MarketplaceFailedPayoutPage>(`${payoutsApi}/failed?page=${page}&pageSize=20`);
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const busy = useRef(false);
+  const command = useCommandKey();
+  async function requeue(job: MarketplaceFailedPayoutPage['jobs'][number]) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(job.orderId);
+    setError(null);
+    setNotice('');
+    try {
+      const intent = { orderId: job.orderId, expectedGeneration: job.generation };
+      await apiJson<MarketplacePayoutRetryResult>(`${payoutsApi}/${job.orderId}/retry`, {
+        method: 'POST', body: { expectedGeneration: intent.expectedGeneration, clientKey: command.forPayload(intent) },
+      });
+      command.acknowledged();
+      setNotice('Repasse simulado reenfileirado.');
+      read.retry();
+    } catch (cause) {
+      setError(mentorError(cause));
+    } finally {
+      busy.current = false;
+      setPending(null);
+    }
+  }
+  return <section className="avulso-page container">
+    <Link className="button button-text" to="/backoffice/marketplace/cases">Casos de atendimento</Link>
+    <header className="avulso-heading">
+      <div><h1>Repasses com falha</h1><p>Reencaminhe as liquidações simuladas que esgotaram as tentativas.</p></div>
+      <button className="button button-secondary" type="button" onClick={read.retry}>Atualizar fila</button>
+    </header>
+    {notice && <p role="status">{notice}</p>}
+    <MentorError error={error} />
+    {!read.data || read.error ? <RequestState error={read.error} retry={read.retry} label="as falhas de repasse" /> : (
+      <>
+        {!read.data.jobs.length && <p className="avulso-card">Nenhuma falha de repasse nesta página.</p>}
+        <ul className="service-case-list">
+          {read.data.jobs.map(job => <li className="avulso-card" key={job.orderId}>
+            <h2>{mentorServices[job.serviceType]}</h2>
+            <p>{job.attempts} tentativas · <time dateTime={job.failedAt}>{mentorDate(job.failedAt)}</time></p>
+            <div className="avulso-actions">
+              <Link className="button button-text" to={`/backoffice/marketplace/orders/${job.orderId}`}>Consultar pedido</Link>
+              <button className="button button-primary" disabled={pending !== null} type="button" onClick={() => void requeue(job)}>
+                {pending === job.orderId ? 'Encaminhando…' : 'Reenfileirar repasse'}
+              </button>
+            </div>
+          </li>)}
+        </ul>
+        <Pagination page={page} hasMore={read.data.hasMore} label="Páginas de repasses com falha"
+          change={next => setParams({ page: String(next) })} />
+      </>
+    )}
+  </section>;
 }
