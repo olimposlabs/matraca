@@ -2,7 +2,9 @@
 
 ## Acesso
 
-Entre com e-mail e senha. Para a primeira entrada numa conta de demonstração sem senha, use “Esqueci minha senha”, abra a recuperação da caixa local, defina a senha e faça login. Novos clientes e mentores confirmam o cadastro por código. Convites escolares têm ativação por código. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md) · [Caixa de e-mail do sandbox](OPERATIONS.md#sandbox-com-dados-separados)
+Entre com e-mail e senha. Para a primeira entrada numa conta de demonstração sem senha, use “Esqueci minha senha”, abra a recuperação da caixa local, defina a senha e faça login. Novos clientes e mentores declaram ter 18 anos ou mais, aceitam os termos do piloto e confirmam o cadastro por código. Convites escolares têm ativação por código. Use o domínio de cada portal para repetir a experiência com `ana@exemplo.test` no Matraca e no parceiro. As contas têm jornadas, extratos, arquivos e sessões próprias. [URLs e contas](../README.md) · [Caixa de e-mail do sandbox](OPERATIONS.md#sandbox-com-dados-separados)
+
+O sandbox avulso reúne perfis de cliente, mentor, conta dupla, aluno parceiro e operação, além dos três serviços contratados pelo catálogo e por proposta. O roteiro reúne entrada, prática, contratação e entrega para a rodada manual. [Sandbox e homologação](HOMOLOGACAO_AVULSO.md)
 
 ## Cliente avulso
 
