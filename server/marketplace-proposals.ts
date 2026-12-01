@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { marketplaceCurationAllowsSql } from './marketplace-curation-state.js';
 import type { AuthIdentity } from './auth.js';
 import type { MarketplacePairScope } from './marketplace-access-scope.js';
 import { readPublicRequestSummary } from './marketplace-request-schema.js';
@@ -68,8 +69,10 @@ export async function currentProposalRequest(client: PoolClient, scope: Marketpl
       clock_timestamp() AS server_now
     FROM marketplace_requests r LEFT JOIN marketplace_request_versions v
       ON (v.org_id,v.request_id,v.client_id,v.version)=(r.org_id,r.id,r.client_id,r.published_version)
-    WHERE (r.org_id,r.id,r.client_id)=($1,$2,$3) AND r.created_at>clock_timestamp()-interval '365 days'`,
-  [scope.orgId, scope.requestId, scope.clientId])).rows[0];
+    WHERE (r.org_id,r.id,r.client_id)=($1,$2,$3) AND r.created_at>clock_timestamp()-interval '365 days'
+      AND ${marketplaceCurationAllowsSql('profile','r.org_id','$4')}
+      AND ${marketplaceCurationAllowsSql('request','r.org_id','r.id')}`,
+  [scope.orgId, scope.requestId, scope.clientId, scope.mentorId])).rows[0];
   if (!row || !scope.contentAvailable) throw missing();
   return row;
 }
@@ -199,7 +202,7 @@ type ProposalReadRow = {
   status: 'submitted' | 'withdrawn'; version: number; request_version: number; valid_until: Date;
   document: unknown; request_status: string; request_expires_at: Date | null; request_version_now: number | null;
   request_title: string | null; professional: unknown; avatar_available: boolean; mentor_eligible: boolean;
-  client_active: boolean; blocked: boolean; server_now: Date;
+  client_active: boolean; blocked: boolean; curation_available: boolean; server_now: Date;
 };
 
 async function proposalRows(client: PoolClient, orgId: string, filter: {
@@ -210,7 +213,8 @@ async function proposalRows(client: PoolClient, orgId: string, filter: {
       r.status AS request_status,r.expires_at AS request_expires_at,r.published_version AS request_version_now,
       rv.summary->>'title' AS request_title,profile.published AS professional,clock_timestamp() AS server_now,
       EXISTS(SELECT 1 FROM mentor_assets a WHERE (a.org_id,a.user_id,a.id)=(p.org_id,p.mentor_id,profile.published_avatar_asset_id)
-        AND a.kind='avatar' AND a.retired_at IS NULL AND a.removed_at IS NULL) AS avatar_available,
+        AND a.kind='avatar' AND a.retired_at IS NULL AND a.removed_at IS NULL) AND cur.profile_visible AS avatar_available,
+      cur.profile_visible AND ${marketplaceCurationAllowsSql('request','r.org_id','r.id')} AS curation_available,
       COALESCE(app.status='approved' AND m.status='active' AND m.archived_at IS NULL AND 'mentor'=ANY(m.roles),false) AS mentor_eligible,
       c.status='active' AND c.archived_at IS NULL AND 'student'=ANY(c.roles) AS client_active,
       EXISTS(SELECT 1 FROM marketplace_blocks b WHERE b.org_id=p.org_id AND b.active
@@ -223,6 +227,7 @@ async function proposalRows(client: PoolClient, orgId: string, filter: {
     JOIN users m ON (m.org_id,m.id)=(p.org_id,p.mentor_id)
     LEFT JOIN mentor_applications app ON (app.org_id,app.user_id)=(p.org_id,p.mentor_id)
     LEFT JOIN mentor_profiles profile ON (profile.org_id,profile.user_id)=(p.org_id,p.mentor_id)
+    CROSS JOIN LATERAL (SELECT ${marketplaceCurationAllowsSql('profile','p.org_id','p.mentor_id')} AS profile_visible) cur
     WHERE p.org_id=$1 AND c.privacy_erasure_started_at IS NULL AND m.privacy_erasure_started_at IS NULL
       AND r.created_at>clock_timestamp()-interval '365 days'
       AND ($2::uuid IS NULL OR p.client_id=$2) AND ($3::uuid IS NULL OR p.mentor_id=$3)
@@ -246,7 +251,7 @@ function proposalView(row: ProposalReadRow, viewer: ProposalViewer, selection: M
   const status: ProposalStatus = accepted ? 'accepted' : row.status === 'withdrawn' ? 'withdrawn' :
     contracted ? 'not_selected' : selected ? 'selected' : expired ? 'expired' : outdated ? 'outdated' : 'submitted';
   const open = row.request_status === 'open' || row.request_status === 'selection_reserved' && !held;
-  const available = !!mentor && row.client_active && !row.blocked;
+  const available = !!mentor && row.client_active && !row.blocked && row.curation_available;
   const compatible = !!mentor && offerProfileCompatibilityIssues(source.data, mentor).length === 0;
   const eligible = status === 'submitted' && open && available && compatible && !held;
   const reason = accepted ? 'A proposta deu origem a um pedido de serviço.' :

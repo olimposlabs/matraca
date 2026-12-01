@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { MarketplaceService } from './marketplace-access.js';
+import { marketplaceOrderCurationAllowsSql } from './marketplace-curation-state.js';
 import { MARKETPLACE_CLARIFICATION_HOURS, MARKETPLACE_RESPONSE_HOURS } from './marketplace-material-contract.js';
 import type { MarketplaceOrderAction, MarketplaceOrderAttention, MarketplaceQueueDeadline, MarketplaceQueueFocus } from './marketplace-order-attention-contract.js';
 
@@ -74,6 +75,7 @@ export async function readMarketplaceOrderQueueTx(
         ELSE false END OR o.checkout_expires_at<=$4 AS expired,
         access.content_scope AND o.service_type=ANY($9::text[])
         AND (o.source_kind='offer' OR selection.status IS NOT DISTINCT FROM 'reserved')
+        AND ${marketplaceOrderCurationAllowsSql}
         AND NOT EXISTS(SELECT 1 FROM marketplace_blocks blocked WHERE blocked.org_id=o.org_id
           AND blocked.updated_at>=o.created_at
           AND ((blocked.blocker_id,blocked.blocked_id)=(o.client_id,o.mentor_id)

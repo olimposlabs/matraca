@@ -6,6 +6,7 @@ import type { MarketplaceService,MarketplaceServiceAvailability } from './market
 import { offerProfileCompatibilityIssues,readPublishedOfferDocument,publishedOfferDocumentSchema,
   type OfferVersionContentRow,type PublishedOfferDocument } from './mentor-offer-schema.js';
 import { readRequestSelection } from './marketplace-selection-state.js';
+import { marketplaceOrderCurationAllowsSql, readMarketplaceCurationState } from './marketplace-curation-state.js';
 import { MarketplaceOrderError,type CheckoutSource,type MoneySnapshot,type OrderStatus,type OrderCancellationReason } from './marketplace-order-contract.js';
 
 export interface MarketplaceOrderRow {
@@ -19,7 +20,7 @@ export interface MarketplaceOrderRow {
 }
 export interface MarketplaceCheckoutSource {
  source:CheckoutSource;document:PublishedOfferDocument;mentorLabel:string;requestVersion:number|null;
- checkoutExpiresAt:Date|null;contentExpiresAt:Date;serverNow:Date;
+ checkoutExpiresAt:Date|null;contentExpiresAt:Date;serverNow:Date;curationRevisions:[number,number];
 }
 export const orderMissing=()=>new MarketplaceOrderError(404,'Pedido de serviço não encontrado.');
 export const orderConflict=()=>new MarketplaceOrderError(409,'As condições mudaram. Confira a versão atual antes de continuar.');
@@ -72,6 +73,11 @@ export async function withMarketplaceCheckout<T>(request:FastifyRequest,source:C
 export async function readMarketplaceCheckoutSource(client:PoolClient,scope:MarketplaceParticipantsScope,source:CheckoutSource,
  services:MarketplaceServiceAvailability):Promise<MarketplaceCheckoutSource> {
  if(scope.actorSide!=='client'||!scope.clientActive||!scope.partiesAvailable||!scope.mentorApproved||!scope.mentorProfile||scope.blocked) throw forbidden();
+ const profileCuration=await readMarketplaceCurationState(client,scope.orgId,'profile',scope.mentorId);
+ const sourceCuration=source.kind==='offer'
+   ?await readMarketplaceCurationState(client,scope.orgId,'offer',source.offerId)
+   :await readMarketplaceCurationState(client,scope.orgId,'request',source.requestId);
+ if(profileCuration.hidden||sourceCuration.hidden) throw orderConflict();
  let document:PublishedOfferDocument|null;let checkoutExpiresAt:Date|null=null,requestVersion:number|null=null;
  let time=(await client.query<{server_now:Date;content_expires_at:Date}>(`SELECT clock_timestamp() AS server_now,clock_timestamp()+interval '365 days' AS content_expires_at`)).rows[0];
  if(source.kind==='offer') {
@@ -97,21 +103,24 @@ export async function readMarketplaceCheckoutSource(client:PoolClient,scope:Mark
  if(!document||offerProfileCompatibilityIssues(document,scope.mentorProfile).length) throw orderConflict();
  if(!services[document.serviceType]) throw forbidden();
  return {source,document,mentorLabel:scope.mentorProfile.displayName,requestVersion,checkoutExpiresAt,
-   contentExpiresAt:time.content_expires_at,serverNow:time.server_now};
+   contentExpiresAt:time.content_expires_at,serverNow:time.server_now,curationRevisions:[profileCuration.revision,sourceCuration.revision]};
 }
 /** No new locks: caller already holds participants, source and order, then financial locks. */
 export async function marketplaceOrderAdmission(client:PoolClient,scope:MarketplaceParticipantsScope,row:MarketplaceOrderRow,
  services:MarketplaceServiceAvailability):Promise<OrderCancellationReason|null> {
- const data=(await client.query<{server_now:Date;document:unknown;content_removed_at:Date|null;suspended:boolean;blocked_history:boolean}>(`SELECT clock_timestamp() AS server_now,
+ const data=(await client.query<{server_now:Date;document:unknown;content_removed_at:Date|null;suspended:boolean;blocked_history:boolean;curation_allowed:boolean}>(`SELECT clock_timestamp() AS server_now,
    d.document,d.content_removed_at,EXISTS(SELECT 1 FROM mentor_profile_events e WHERE e.org_id=$1 AND e.user_id=$3
      AND e.action='suspend' AND e.created_at>=$4) AS suspended,
    EXISTS(SELECT 1 FROM marketplace_blocks b WHERE b.org_id=$1 AND(b.active OR b.updated_at>=$4)
-     AND((b.blocker_id,b.blocked_id)=($2,$3) OR(b.blocker_id,b.blocked_id)=($3,$2))) AS blocked_history
-   FROM marketplace_order_documents d WHERE d.org_id=$1 AND d.order_id=$5`,[row.org_id,row.client_id,row.mentor_id,row.created_at,row.id])).rows[0];
+     AND((b.blocker_id,b.blocked_id)=($2,$3) OR(b.blocker_id,b.blocked_id)=($3,$2))) AS blocked_history,
+   (${marketplaceOrderCurationAllowsSql}) AS curation_allowed
+   FROM marketplace_order_documents d JOIN marketplace_orders o ON (o.org_id,o.id)=(d.org_id,d.order_id)
+   WHERE d.org_id=$1 AND d.order_id=$5`,[row.org_id,row.client_id,row.mentor_id,row.created_at,row.id])).rows[0];
  if(!scope.partiesAvailable||!data||data.content_removed_at||row.source_removed_at||row.content_expires_at<=data.server_now) return 'privacy_removed';
  if(row.checkout_expires_at<=data.server_now) return 'checkout_expired';
  if(!services[row.service_type]) return 'service_unavailable';
  if(scope.blocked||data.blocked_history) return 'pair_blocked';
+ if(!data.curation_allowed) return row.source_kind==='selection'?'selection_unavailable':'service_unavailable';
  const document=publishedOfferDocumentSchema.safeParse(data.document);
  if(!scope.clientActive||!scope.mentorApproved||!scope.mentorProfile||data.suspended||!document.success
    ||offerProfileCompatibilityIssues(document.data,scope.mentorProfile).length) return 'mentor_ineligible';

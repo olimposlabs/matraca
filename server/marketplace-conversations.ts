@@ -1,6 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { PoolClient } from 'pg';
+import { marketplaceCurationAllowsSql } from './marketplace-curation-state.js';
 import { z } from 'zod';
 import { assertMutation } from './auth.js';
 import { withMarketplacePair,withMarketplaceActor,withMarketplaceOwnBlock,type MarketplacePairScope,type MarketplaceOwnBlockScope } from './marketplace-access-scope.js';
@@ -41,7 +42,9 @@ export async function conversationAccess(client:PoolClient,scope:MarketplacePair
   if(canSend) {
     const version=(await client.query<{document:unknown;current:boolean}>(`SELECT v.document,
       v.valid_until>clock_timestamp() AND r.expires_at>clock_timestamp() AND r.created_at>clock_timestamp()-interval '365 days'
-      AND r.published_version=v.request_version AND r.status IN ('open','selection_reserved') AS current
+      AND r.published_version=v.request_version AND r.status IN ('open','selection_reserved')
+      AND ${marketplaceCurationAllowsSql('profile','v.org_id','v.mentor_id')}
+      AND ${marketplaceCurationAllowsSql('request','r.org_id','r.id')} AS current
       FROM marketplace_proposal_versions v JOIN marketplace_requests r ON (r.org_id,r.id)=(v.org_id,v.request_id)
       WHERE v.org_id=$1 AND v.proposal_id=$2 AND v.version=$3`,
     [scope.orgId,scope.proposalId,scope.proposal?.currentVersion])).rows[0];

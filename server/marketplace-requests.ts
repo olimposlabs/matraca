@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import type { MarketplaceCurationState } from './marketplace-curation-contract.js';
+import { marketplaceCurationAllowsSql,marketplaceCurationState,readMarketplaceCurationState,readMarketplaceCurationStates } from './marketplace-curation-state.js';
 import type { AuthIdentity } from './auth.js';
 import type { EducationQuery } from './permissions.js';
 import type { MarketplaceService } from './marketplace-access.js';
@@ -12,10 +14,10 @@ import { boardHasLiveSelection,readRequestSelection,readRequestSelections,reconc
 export interface OwnRequest {
   id:string;serviceType:MarketplaceService;status:RequestStatus;effectiveStatus:RequestStatus;revision:number;draftRevision:number;draft:RequestDraft;
   published:{version:number;summary:PublicRequestSummary;publicationDays:number;createdAt:string}|null;
-  expiresAt:string|null;contentExpiresAt:string;serverNow:string;pendingChanges:boolean;selection:MarketplaceSelection|null;
+  expiresAt:string|null;contentExpiresAt:string;serverNow:string;pendingChanges:boolean;selection:MarketplaceSelection|null;curation:MarketplaceCurationState;
 }
 export interface OwnRequestSummary {id:string;title:string;serviceType:MarketplaceService;status:RequestStatus;effectiveStatus:RequestStatus;
-  revision:number;publishedVersion:number|null;expiresAt:string|null;updatedAt:string;pendingChanges:boolean}
+  revision:number;publishedVersion:number|null;expiresAt:string|null;updatedAt:string;pendingChanges:boolean;curation:MarketplaceCurationState}
 export interface BoardRequest {id:string;version:number;serviceType:MarketplaceService;summary:PublicRequestSummary;publishedAt:string;expiresAt:string;serverNow:string}
 export interface RequestPreview {requestId:string;expectedRevision:number;publishable:boolean;issues:RequestIssue[];summary:PublicRequestSummary|null;
   publicationDays:number;proposedExpiresAt:string;contentExpiresAt:string;serverNow:string}
@@ -47,25 +49,28 @@ async function rowFor(query:EducationQuery,actor:AuthIdentity,id:string,lock=fal
     AND r.created_at>clock_timestamp()-interval '365 days'`,[id,actor.org.id,actor.user.id])).rows[0];
   if(!row) throw missing();return row;
 }
-function ownView(row:RequestRow,selection:MarketplaceSelection|null):OwnRequest {
+function ownView(row:RequestRow,selection:MarketplaceSelection|null,curation:MarketplaceCurationState):OwnRequest {
   const draft=normalizeRequestDraft(row.draft),summary=readPublicRequestSummary(row.summary);
   return {id:row.id,serviceType:row.service_type,status:row.status,effectiveStatus:effective(row,selection),revision:row.revision,
     draftRevision:row.draft_revision,draft,published:row.published_version&&summary&&row.published_at&&row.publication_days
       ?{version:row.published_version,summary,publicationDays:row.publication_days,createdAt:row.published_at.toISOString()}:null,
     expiresAt:row.expires_at?.toISOString()??null,contentExpiresAt:row.content_expires_at.toISOString(),serverNow:row.server_now.toISOString(),
-    pendingChanges:different(draft,row),selection};
+    pendingChanges:different(draft,row),selection,curation};
 }
 export async function readOwnRequest(query:EducationQuery,actor:AuthIdentity,id:string):Promise<OwnRequest> {
-  const row=await rowFor(query,actor,id);return ownView(row,await readRequestSelection(query,actor.org.id,id));
+  const row=await rowFor(query,actor,id);
+  return ownView(row,await readRequestSelection(query,actor.org.id,id),await readMarketplaceCurationState(query,actor.org.id,'request',id));
 }
 export async function listOwnRequests(query:EducationQuery,actor:AuthIdentity,input:RequestPage) {
   const rows=(await query.query<RequestRow>(`SELECT ${columns} ${join} WHERE r.org_id=$1 AND r.client_id=$2
     AND r.created_at>clock_timestamp()-interval '365 days' ORDER BY r.updated_at DESC,r.id LIMIT $3 OFFSET $4`,
   [actor.org.id,actor.user.id,input.pageSize+1,(input.page-1)*input.pageSize])).rows;
   const selected=rows.slice(0,input.pageSize),selections=await readRequestSelections(query,actor.org.id,selected.map(row=>row.id));
+  const curation=await readMarketplaceCurationStates(query,actor.org.id,'request',selected.map(row=>row.id));
   const requests:OwnRequestSummary[]=selected.map(row=>({id:row.id,title:normalizeRequestDraft(row.draft).title,serviceType:row.service_type,
     status:row.status,effectiveStatus:effective(row,selections.get(row.id)??null),revision:row.revision,publishedVersion:row.published_version,
-    expiresAt:row.expires_at?.toISOString()??null,updatedAt:row.updated_at.toISOString(),pendingChanges:different(normalizeRequestDraft(row.draft),row)}));
+    expiresAt:row.expires_at?.toISOString()??null,updatedAt:row.updated_at.toISOString(),pendingChanges:different(normalizeRequestDraft(row.draft),row),
+    curation:curation.get(row.id)??marketplaceCurationState()}));
   return {requests,...input,hasMore:rows.length>input.pageSize};
 }
 async function event(client:PoolClient,actor:AuthIdentity,id:string,action:string,revision:number) {
@@ -151,6 +156,7 @@ export async function listBoardRequests(client:PoolClient,actor:AuthIdentity,inp
      FROM marketplace_requests r JOIN marketplace_request_versions v ON(v.org_id,v.request_id,v.version)=(r.org_id,r.id,r.published_version)
      JOIN users c ON(c.id,c.org_id)=(r.client_id,r.org_id)
      WHERE r.org_id=$1 AND r.client_id<>$2 AND r.status IN('open','selection_reserved') AND r.expires_at>clock_timestamp()
+       AND ${marketplaceCurationAllowsSql('request','r.org_id','r.id')}
        AND (r.status='open' OR NOT ${boardHasLiveSelection})
        AND r.created_at>clock_timestamp()-interval '365 days' AND c.status='active' AND c.archived_at IS NULL
        AND c.privacy_erasure_started_at IS NULL AND 'student'=ANY(c.roles)

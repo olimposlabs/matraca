@@ -3,6 +3,8 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { identityContext, requireIdentity, type AuthIdentity } from './auth.js';
 import type { EducationQuery } from './permissions.js';
+import type { MarketplaceCurationState } from './marketplace-curation-contract.js';
+import { marketplaceCurationAllowsSql,readMarketplaceCurationState } from './marketplace-curation-state.js';
 import type { MarketplaceService, MentorApplicationStatus } from './marketplace-access.js';
 
 export interface ProfessionalProfile {
@@ -22,7 +24,7 @@ export interface MentorProfileView {
   profile:{revision:number;reviewStatus:MentorReviewStatus;submittedRevision:number|null;publishedRevision:number|null;
     publishedAt:string|null;draft:ProfessionalProfile;avatarAssetId:string|null;proofAssetIds:string[];
     lastDecision:{action:MentorDecision;reason:string|null;at:string;profileRevision:number}|null};
-  published:PublicMentor|null;assets:MentorAssetSummary[];
+  published:PublicMentor|null;assets:MentorAssetSummary[];curation:MarketplaceCurationState;
 }
 export interface MentorQueueRow {mentorId:string;orgId:string;displayName:string;applicationStatus:MentorApplicationStatus;
   applicationRevision:number;reviewStatus:MentorReviewStatus;revision:number;submittedRevision:number|null;
@@ -117,13 +119,14 @@ export async function readMentorProfile(query:EducationQuery,target:MentorTarget
   const last=(await query.query<{action:MentorDecision;reason:string|null;created_at:Date;profile_revision:number}>(
     `SELECT action,reason,created_at,profile_revision FROM mentor_profile_events WHERE org_id=$1 AND user_id=$2
       AND action IN ('approve','reject','suspend','reopen') ORDER BY created_at DESC,id DESC LIMIT 1`,[target.orgId,target.userId])).rows[0];
+  const curation=await readMarketplaceCurationState(query,target.orgId,'profile',target.userId);
   return {application:target.application,profile:{revision:row?.revision??0,reviewStatus:row?.review_status??'draft',
     submittedRevision:row?.submitted_revision??null,publishedRevision:row?.published_revision??null,publishedAt:iso(row?.published_at??null),
     draft:row?professionalProfileSchema.parse({...emptyDraft(),...row.draft as object}):emptyDraft(),
     avatarAssetId:row?.avatar_asset_id??null,proofAssetIds:proofs,
     lastDecision:last?{action:last.action,reason:last.reason,at:last.created_at.toISOString(),profileRevision:last.profile_revision}:null},
     published:target.application.status==='approved'&&row?.published
-      ?publicMentorFromSnapshot(target.userId,row.published,assets.some(item=>item.id===row.published_avatar_asset_id&&item.available)):null,assets};
+      ?publicMentorFromSnapshot(target.userId,row.published,assets.some(item=>item.id===row.published_avatar_asset_id&&item.available)):null,assets,curation};
 }
 export async function readMentorProfileHistory(query:EducationQuery,target:MentorTarget):Promise<MentorProfileHistory> {
   const rows=await query.query<{id:string;action:MentorProfileEvent['action'];reason:string|null;profile_revision:number;application_revision:number;created_at:Date}>(
@@ -236,7 +239,8 @@ export async function withPublicMentor<T>(request:FastifyRequest,userId:string,
     await requirePublicHost(client,initial.org.id,initial.hostname);
     const target=await lockTarget(client,initial.org.id,userId,false);
     const row=await profileRow(client,target);
-    if(target.application.status!=='approved'||!row?.published) throw missing();
+    if(target.application.status!=='approved'||!row?.published
+      ||(await readMarketplaceCurationState(client,target.orgId,'profile',target.userId)).hidden) throw missing();
     const assets=await readMentorAssetSummaries(client,target,row.published_avatar_asset_id?[row.published_avatar_asset_id]:[]);
     const mentor=publicMentorFromSnapshot(userId,row.published,assets.some(item=>item.available));
     if(!mentor) throw missing();
@@ -259,6 +263,7 @@ export async function listPublicMentors(request:FastifyRequest,input:{page:numbe
       JOIN users u ON u.org_id=p.org_id AND u.id=p.user_id
       WHERE p.org_id=$1 AND a.status='approved' AND p.published IS NOT NULL AND u.status='active' AND u.archived_at IS NULL
         AND 'mentor'=ANY(u.roles) AND u.privacy_erasure_started_at IS NULL
+        AND ${marketplaceCurationAllowsSql('profile','p.org_id','p.user_id')}
       ORDER BY p.published_at DESC,p.user_id LIMIT $2 OFFSET $3`,
     [initial.org.id,input.pageSize+1,(input.page-1)*input.pageSize])).rows;
     const mentors=rows.slice(0,input.pageSize).map(row=>publicMentorFromSnapshot(row.user_id,row.published,row.avatar_available)).filter((mentor):mentor is PublicMentor=>!!mentor);

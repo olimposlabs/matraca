@@ -72,6 +72,7 @@ async function previewView(client: PoolClient, source: MarketplaceCheckoutSource
     throw new MarketplaceOrderError(409, 'O período da mentoria precisa terminar antes do prazo do pedido. Escolha um horário anterior.');
   }
   const previewFingerprint = hash({ source: source.source, document: source.document, finance,
+    ...(source.curationRevisions.some(Boolean) ? { curation: source.curationRevisions } : {}),
     ...(quote ? { booking: quote } : {}), ...(programWindow ? { programWindow } : {}) });
   return { source: source.source, previewFingerprint, mentorLabel: source.mentorLabel, document: source.document, finance,
     checkoutExpiresAt: source.checkoutExpiresAt?.toISOString() ?? null,

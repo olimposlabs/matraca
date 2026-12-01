@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { marketplaceCurationAllowsSql } from './marketplace-curation-state.js';
 import { offerProfileCompatibilityIssues, publishedOfferDocumentSchema } from './mentor-offer-schema.js';
 import { professionalProfileSchema } from './mentor-profiles.js';
 import type { EducationQuery } from './permissions.js';
@@ -42,6 +43,8 @@ const selectionJoins = `
 const selectionScope = `
     reserved_request.status='selection_reserved' AND reserved_request.published_version=s.request_version
         AND reserved_request.created_at>time.server_now-interval '365 days'
+        AND ${marketplaceCurationAllowsSql('profile','s.org_id','s.mentor_id','s.created_at')}
+        AND ${marketplaceCurationAllowsSql('request','s.org_id','s.request_id','s.created_at')}
         AND p.status='submitted' AND p.current_version=s.proposal_version
         AND o.kind='matraca' AND o.status='active' AND o.privacy_erasure_started_at IS NULL
         AND c.status='active' AND c.archived_at IS NULL AND c.privacy_erasure_started_at IS NULL AND 'student'=ANY(c.roles)
