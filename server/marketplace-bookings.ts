@@ -122,6 +122,16 @@ export async function releaseMarketplaceBookingsTx(
   [orgId, orderId, reason]);
 }
 
+/** Cancel future capacity while retaining any confirmed appointment that already started. */
+export async function releaseFutureMarketplaceBookingsTx(
+  db: PoolClient, orgId: string, orderId: string, reason: 'order_cancelled' | 'privacy_removed', now: Date,
+): Promise<void> {
+  await db.query(`
+    UPDATE marketplace_bookings SET status='released',revision=revision+1,ended_at=$4,updated_at=$4,end_reason=$3
+    WHERE org_id=$1 AND order_id=$2 AND (status='held' OR (status='confirmed' AND starts_at>$4))`,
+  [orgId, orderId, reason, now]);
+}
+
 export async function readPendingMarketplaceRescheduleTx(
   db: PoolClient, orgId: string, orderId: string, now: Date, meetingNumber = 1,
 ): Promise<MarketplaceBookingRow | null> {
