@@ -28,7 +28,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV14 | Concluída tecnicamente | PR #81, merge `c6b2a3f`; fechamento PR #82, merge `8a18452`; CI e revisões verdes, 118 regressões e 12 verificações Chromium no merge |
 | AV15 | Concluída tecnicamente | PR #83, merge `20a3803`; CI e revisões verdes, 121 regressões e 33 verificações Chromium no merge |
 | AV16 | Concluída tecnicamente | PR #85, merge `4c79007`; fechamento PR #86, merge `d739006`; 169 regressões e 39 verificações Chromium no merge |
-| AV17 | Em implementação | Base `d739006`, sandbox, aceite integrado e roteiro de homologação |
+| AV17 | Concluída tecnicamente | PR #87, merge `1be4c9f`; 1012 testes e 25 roteiros Chromium; homologação AM35 pendente |
 
 #### AV01 — baseline e fronteiras
 
@@ -379,6 +379,24 @@ Branch `codex/av17-integrated-acceptance`, base `d739006b44ab67a75ecbe65e991bf02
 O sandbox acrescenta personas sintéticas de cliente e mentor, conta dupla, parceiro e os três serviços pelos caminhos de oferta e proposta. O seed é repetível, mantém o histórico assentado e usa o provedor simulado. O cadastro público nativo explicita o requisito de maioridade aprovado no plano. Convites e contas de parceiro preservam seus contratos.
 
 Validar instalação limpa, atualização a partir das migrações anteriores, restauração, reinício, escopo do runtime, retenção, navegação, acessibilidade automatizável e estados adversos. Usar ambiente descartável, sem recursos de produção. A reversão conserva pedidos e identidades e mantém a proteção de senha e de privacidade. As verificações em dispositivos físicos e com participantes pertencem à homologação manual.
+
+#### AV17 — integração e aceite técnico
+
+O sandbox usa `--marketplace` para acrescentar três personas do Matraca avulso e seis pedidos simulados, com cada serviço presente por oferta e por proposta. Dois horários de aula e dois primeiros encontros de mentoria começam confirmados. O primeiro acesso das contas sintéticas usa recuperação na caixa local. Rodar o seed sobre o exemplo legado preservou credenciais, curso, mídia, carteira, compras e fatura. A retomada de um pedido já ativado após remover seu recibo do marcador conservou os IDs, capturas e reservas. Os eventos do seed têm origem sintética, e um sandbox que recebeu os exemplos usa avaliação simulada nas retomadas.
+
+O cadastro público de cliente e mentor passou a exigir autodeclaração de 18 anos ou mais e aceite dos termos do piloto antes do código. A validação acontece no envio e dispensa armazenamento adicional. O código emitido anteriormente continua verificável. A conta dupla, a ativação escolar e a recuperação seguem o contrato de identidade existente. O ensaio integrado encontrou e corrigiu a recusa de WebM com parâmetros de codec. O Chromium agora envia WAV e WebM pelo estúdio, compra uma proposta que exige vídeo, compartilha o arquivo e comprova a reprodução pelo mentor autorizado.
+
+O registro npm passou a assinalar `glob@14.0.4` durante a fase. O refresh alterou somente versão, URL e integridade do pacote transitivo de `@fastify/static@10.1.10`, dentro de `^14.0.0`. O lockfile passou a resolver `14.0.7`. A instalação limpa e o gate de segurança confirmaram zero alertas npm e zero alertas de Gitleaks. SHA-256 de `package-lock.json` antes `be25cb77c95bdf1bc915759a9821c486334914822bdcfd42999ee7333a660be9` e depois `8e378c7e3119b691cb1ea525409a1a1c1d22f5e65d361e223af52772088f971b`. [Alerta GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c)
+
+Sobre o head `23d2e6cbd5bc5b23694f786114e9200e4da37e45`, passaram instalação limpa com Node 24.22.3, segurança da cadeia, lint, tipos, build, CSP/HMR, mídia FFmpeg 8.1.3, **1012 testes em 92 arquivos** e **25 roteiros Chromium**. O ensaio de banco reaplicou a cadeia de migrações até 041 e conferiu o runtime restrito, a restauração, a rotação e a imutabilidade dos lançamentos. A AV17 usa o esquema 041 já integrado. As provas de upgrade 036→038 na AV15 e 038→041 na AV16 preservaram recibos, casos e o histórico. A [matriz de aceite](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md#execução-integrada-av17) vincula AM01–AM34, J01–J20 e S01–S08 aos roteiros executados.
+
+O backup de um sandbox com dados sintéticos comparou os registros de 154 relações por hash e três objetos byte a byte num banco novo. Foram preservados seis pedidos pagos, seis capturas, quatro reservas, 26 registros da fila de notificações, 12 matrículas e duas credenciais estabelecidas por recuperação. Na cópia foi possível entrar nos dois portais, listar os três pedidos próprios da conta dupla e ler uma faixa do áudio privado. A mesma confirmação negou marketplace ao parceiro. O runtime ficou impedido de ler o registro de migrações, criar esquema e alterar a captura. O ensaio usou banco e objetos descartáveis e registrou `.data/av17-restore-results.json`.
+
+Os checks `validate` e `business-e2e` da PR #87 passaram sobre o head `23d2e6cbd5bc5b23694f786114e9200e4da37e45`. O Codex e a revisão independente aprovaram esse SHA. A revisão do head funcional anterior `f262655fb7cc35e800f0f95384fea75d39599a38` também passou. O último ajuste reconciliou o roteiro legado com o checkout simulado e identificou a cobertura de J06 por Chromium e HTTP. [PR #87](https://github.com/olimposlabs/matraca/pull/87) · [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46571084942) · [Business E2E da PR](https://github.com/olimposlabs/matraca/actions/runs/46571085092) · [Revisão Codex](https://github.com/olimposlabs/matraca/pull/87#issuecomment-7299966950)
+
+A integração em `1be4c9f3685b9a860b6e33094ef6ef625c12eabd` preservou a árvore `1dc24b59fe6c375f26de6579b86a1f5398ebc653`. Depois da integração, passaram 67 regressões em seis arquivos, build, teste de banco e três roteiros Chromium de sandbox, senha e avaliação humana. O checkout de entrega usa o sandbox local `avulso` na porta `5179`. O smoke confirmou HTTP 200 nas três origens, três ofertas públicas e seis pedidos sintéticos. Avaliações automáticas, pagamentos, repasses e caixa de e-mail são simulados. Deploy não se aplica ao escopo da fase. Os checks após a integração ficam vinculados ao merge funcional. [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46572509794) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46572509801)
+
+AM35 permanece pendente pelo [roteiro de homologação](HOMOLOGACAO_AVULSO.md), que cobre os cinco perfis, os três serviços, dispositivos físicos, teclado, leitores de tela e avaliação pedagógica. A evidência de fechamento documental e dos checks da sua integração fica na respectiva PR de fechamento.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
