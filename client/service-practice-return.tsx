@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { ServicePracticeSuggestion } from '../server/client-journey';
-import { useJourneyRead } from './avulso-journey';
+import { useVisibleJourneyRead } from './avulso-journey';
 import { NextPractice } from './practice-next-action';
 
 const context = {
@@ -10,7 +10,7 @@ const context = {
 };
 
 export function ServicePracticeReturn({ orderId, refreshRevision }: { orderId: string; refreshRevision: number }) {
-  const { data, retry } = useJourneyRead<{ suggestion: ServicePracticeSuggestion | null }>(
+  const { data, retry } = useVisibleJourneyRead<{ suggestion: ServicePracticeSuggestion | null }>(
     `/api/me/practice/after-service/${encodeURIComponent(orderId)}`,
   );
   const previous = useRef(refreshRevision);

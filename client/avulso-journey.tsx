@@ -60,6 +60,27 @@ export function useJourneyRead<Value>(path: string) {
   return { data: current?.data ?? null, error: current?.error ?? null, status: current?.status ?? null, retry };
 }
 
+export function useVisibleJourneyRead<Value>(path: string) {
+  const read = useJourneyRead<Value>(path);
+  const [visible, setVisible] = useState(() => !document.hidden);
+  const retry = read.retry;
+  useEffect(() => {
+    function onFocus() { if (!document.hidden) retry(); }
+    function onVisibility() {
+      const shown = !document.hidden;
+      if (shown) retry();
+      setVisible(shown);
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [retry]);
+  return visible ? read : { ...read, data: null, error: null, status: null };
+}
+
 export function TodayPage() { return <ClientArea><TodayContent /></ClientArea>; }
 function TodayContent() {
   const { org, user } = useAuth();

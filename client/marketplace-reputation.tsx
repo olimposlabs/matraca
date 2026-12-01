@@ -8,19 +8,20 @@ import {
 } from '../server/marketplace-reputation-contract';
 import { ApiError, apiJson } from './api';
 import { AuthenticatedArea, useAuth } from './auth';
-import { RequestState, useJourneyRead } from './avulso-journey';
+import { RequestState, useVisibleJourneyRead } from './avulso-journey';
 import { Pagination } from './mentor-offers';
 import { MentorError, mentorDate, mentorError, mentorServices } from './mentor-shared';
 import { reportCategories, useCommandKey } from './proposal-conversation';
 import './marketplace-reputation.css';
 
 const labels = { write: 'Publicar avaliação', reply: 'Publicar resposta', report: 'Enviar denúncia' };
+const textLabels = { write: 'Comentário público (opcional)', reply: 'Resposta pública', report: 'O que a operação deve verificar?' };
 const limit = MARKETPLACE_REPUTATION_TEXT_LIMIT;
 type Mode = keyof typeof labels;
 
 export function MarketplaceOrderReputation({ orderId, refreshRevision = 0 }: { orderId: string; refreshRevision?: number }) {
   const path = `/api/marketplace/orders/${encodeURIComponent(orderId)}/reputation`;
-  const { data, error, status, retry } = useJourneyRead<MarketplaceOrderReputationView>(path);
+  const { data, error, status, retry } = useVisibleJourneyRead<MarketplaceOrderReputationView>(path);
   const [draft, setDraft] = useState<{ mode: Mode; revision: number; rating: string; text: string; category: ReportCategory } | null>(null);
   const [pending, setPending] = useState(false), busy = useRef(false), observedRefresh = useRef(refreshRevision);
   const [message, setMessage] = useState(''), [failure, setFailure] = useState<string | null>(null);
@@ -102,8 +103,8 @@ export function MarketplaceOrderReputation({ orderId, refreshRevision = 0 }: { o
             {Object.entries(reportCategories).map(([category, name]) => <option key={category} value={category}>{name}</option>)}
           </select>
         </label>}
-        <label>{draft.mode === 'write' ? 'Comentário público (opcional)' : draft.mode === 'reply' ? 'Resposta pública' : 'O que a operação deve verificar?'}
-          <textarea maxLength={limit} required={draft.mode !== 'write'} disabled={pending} value={draft.text}
+        <label>{textLabels[draft.mode]}
+          <textarea aria-label={textLabels[draft.mode]} maxLength={limit} required={draft.mode !== 'write'} disabled={pending} value={draft.text}
             onChange={event => setDraft({ ...draft, text: event.target.value })} />
         </label>
         {draft.mode !== 'report' && <p className="avulso-muted">Este texto aparece no perfil do mentor. Evite dados pessoais e detalhes privados do atendimento.</p>}
@@ -136,7 +137,7 @@ function ReviewText({ rating, comment, reply }: { rating: number | null; comment
 
 export function PublicMentorReputation({ mentorId }: { mentorId: string }) {
   const [page, setPage] = useState(1);
-  const { data, error, status, retry } = useJourneyRead<PublicMarketplaceReputation>(
+  const { data, error, status, retry } = useVisibleJourneyRead<PublicMarketplaceReputation>(
     `/api/marketplace/mentors/${encodeURIComponent(mentorId)}/reputation?page=${page}&pageSize=10`,
   );
   if (status === 404) return null;
@@ -172,7 +173,7 @@ function ReputationModeration() {
   const candidate = Number(params.get('page'));
   const page = Number.isInteger(candidate) && candidate >= 1 && candidate <= 1000 ? candidate : 1;
   const reportId = params.get('report');
-  const { data, error, status: requestStatus, retry } = useJourneyRead<MarketplaceReputationReportsPage>(`${moderationPath}?status=${status}&page=${page}`);
+  const { data, error, status: requestStatus, retry } = useVisibleJourneyRead<MarketplaceReputationReportsPage>(`${moderationPath}?status=${status}&page=${page}`);
   if (requestStatus === 404) return <section className="avulso-page container">
     <h1>Moderação de avaliações</h1>
     <p>O recurso de avaliações do marketplace está desativado.</p>
@@ -202,12 +203,14 @@ function ReputationModeration() {
 
 function ModerationDetail({ reportId, refreshList }: { reportId: string; refreshList: () => void }) {
   const path = `${moderationPath}/${encodeURIComponent(reportId)}`;
-  const { data, error, retry } = useJourneyRead<MarketplaceReputationModeration>(path);
-  const [action, setAction] = useState<MarketplaceReputationModerationAction>('keep'), [reason, setReason] = useState('');
+  const { data, error, retry } = useVisibleJourneyRead<MarketplaceReputationModeration>(path);
+  const [decision, setDecision] = useState<{ action: MarketplaceReputationModerationAction; revision: number } | null>(null);
+  const [reason, setReason] = useState('');
   const [failure, setFailure] = useState<string | null>(null), [conflict, setConflict] = useState(false);
   const [success, setSuccess] = useState(false), [pending, setPending] = useState(false), busy = useRef(false);
   const command = useCommandKey();
-  const selected = data?.allowedActions.includes(action) ? action : data?.allowedActions[0];
+  const currentDecision = !!data && !!decision && decision.revision === data.expectedRevision && data.allowedActions.includes(decision.action);
+  const selected = currentDecision ? decision.action : '';
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy.current || !data || !selected || !reason.trim()) return;
@@ -220,6 +223,7 @@ function ModerationDetail({ reportId, refreshList }: { reportId: string; refresh
     try {
       await apiJson(path + '/decision', { method: 'POST', body: { ...input, clientKey: command.forPayload(input) } });
       command.acknowledged();
+      setDecision(null);
       setReason('');
       setSuccess(true);
       retry();
@@ -245,18 +249,23 @@ function ModerationDetail({ reportId, refreshList }: { reportId: string; refresh
         <strong>{decisions[decision.action]}</strong> · {mentorDate(decision.createdAt)}
         <p className="marketplace-reputation-text">{decision.reason}</p>
       </li>)}</ul>}
-      {selected && <form className="marketplace-reputation-form" onSubmit={submit}>
+      {!!data.allowedActions.length && <form className="marketplace-reputation-form" onSubmit={submit}>
         <label>Decisão
-          <select aria-label="Decisão" value={selected} disabled={pending}
-            onChange={event => setAction(event.target.value as MarketplaceReputationModerationAction)}>
+          <select aria-label="Decisão" value={selected} required disabled={pending} onChange={event => {
+            const action = data.allowedActions.find(option => option === event.target.value);
+            setDecision(action ? { action, revision: data.expectedRevision } : null);
+          }}>
+            <option value="">Selecione a decisão</option>
             {data.allowedActions.map(option => <option key={option} value={option}>{decisions[option]}</option>)}
           </select>
         </label>
+        {decision && !currentDecision && <p role="status">A denúncia mudou. Confira a versão atual e escolha a decisão para esta revisão.</p>}
         <label>Justificativa da decisão
-          <textarea required disabled={pending} maxLength={limit} value={reason} onChange={event => setReason(event.target.value)} />
+          <textarea aria-label="Justificativa da decisão" required disabled={pending} maxLength={limit} value={reason}
+            onChange={event => setReason(event.target.value)} />
         </label>
         <MentorError error={failure} conflict={conflict} reload={retry} />
-        <button type="submit" className="button button-primary" disabled={pending}>{pending ? 'Registrando…' : 'Registrar decisão'}</button>
+        <button type="submit" className="button button-primary" disabled={pending || !selected}>{pending ? 'Registrando…' : 'Registrar decisão'}</button>
       </form>}
     </>}
   </section>;

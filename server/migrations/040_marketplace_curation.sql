@@ -38,7 +38,8 @@ CREATE FUNCTION guard_marketplace_curation_event() RETURNS trigger LANGUAGE plpg
 DECLARE
   prior marketplace_curation_events%ROWTYPE;
 BEGIN
-  IF TG_OP='DELETE' AND current_setting('matraca.privacy_maintenance',true)='on' THEN RETURN OLD; END IF;
+  IF TG_OP='DELETE' AND current_setting('matraca.privacy_maintenance',true)='on'
+    AND current_user=pg_get_userbyid((SELECT relowner FROM pg_class WHERE oid=TG_RELID)) THEN RETURN OLD; END IF;
   IF TG_OP<>'INSERT' THEN
     RAISE EXCEPTION 'marketplace curation history is immutable' USING ERRCODE='23514';
   END IF;

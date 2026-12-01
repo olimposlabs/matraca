@@ -6,6 +6,8 @@ import { resolve } from 'node:path';
 import { chromium, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import type { HTTPMethods } from 'fastify';
 import type { MarketplaceOrder } from '../server/marketplace-order-contract.js';
+import type { MarketplaceReputationModeration } from '../server/marketplace-reputation-contract.js';
+import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import { deliverAvulsoHumanReview } from '../tests/avulso-service-fixture.js';
 import type { JourneyActor } from '../tests/client-journey-fixture.js';
 import { createMarketplaceOrderFixture, orders } from '../tests/marketplace-order-fixture.js';
@@ -20,13 +22,21 @@ let fixture: Awaited<ReturnType<typeof createMarketplaceOrderFixture>> | undefin
 let browser: Browser | undefined;
 let step = 'Preparar pedido AV16';
 
-async function command(page: Page, path: string, method: string, trigger: Locator) {
+async function command(page: Page, path: string, method: string, trigger: Locator, expected?: number) {
   const [response] = await Promise.all([
     page.waitForResponse(res => new URL(res.url()).pathname === path && res.request().method() === method),
     trigger.click(),
   ]);
-  assert.ok(response.ok(), scrub(await response.text()));
+  if (expected === undefined) assert.ok(response.ok(), scrub(await response.text()));
+  else assert.equal(response.status(), expected, scrub(await response.text()));
   return response;
+}
+
+async function changeVisibility(page: Page, hidden: boolean) {
+  await page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
 }
 
 try {
@@ -112,7 +122,8 @@ try {
   await client.reload();
   await panel(client).getByRole('button', { name: 'Denunciar resposta', exact: true }).click();
   await panel(client).getByLabel('Motivo da denúncia', { exact: true }).selectOption('privacy');
-  await panel(client).getByLabel('O que a operação deve verificar?', { exact: true }).fill('Demonstração sintética de solicitação de moderação.');
+  const reportText = 'Demonstração sintética de solicitação de moderação.';
+  await panel(client).getByLabel('O que a operação deve verificar?', { exact: true }).fill(reportText);
   await command(client, reputation + '/reports', 'POST', panel(client).getByRole('button', { name: 'Enviar denúncia', exact: true }));
   await visitor.reload();
   await expect(publicPanel().getByText(reply, { exact: true })).toBeVisible();
@@ -121,14 +132,32 @@ try {
   await office.getByRole('button', { name: 'Consultar denúncia', exact: true }).click();
   const evidence = office.getByRole('region', { name: 'Detalhes da denúncia' });
   await expect(evidence.getByText(reply, { exact: true })).toBeVisible();
-  await evidence.getByLabel('Decisão', { exact: true }).selectOption('hide');
-  await evidence.getByLabel('Justificativa da decisão', { exact: true }).fill('Ocultar a resposta da demonstração após revisão.');
-  await evidence.getByRole('button', { name: 'Registrar decisão', exact: true }).click();
-  await expect(evidence.getByText('Decisão registrada.', { exact: true })).toBeVisible();
+  const reportId = new URL(office.url()).searchParams.get('report');
+  assert.ok(reportId);
+  const moderation = '/api/backoffice/marketplace/reputation/' + reportId;
+  const action = evidence.getByLabel('Decisão', { exact: true });
+  const justification = evidence.getByLabel('Justificativa da decisão', { exact: true });
+  const decisionButton = evidence.getByRole('button', { name: 'Registrar decisão', exact: true });
+  const reason = 'Ocultar a resposta da demonstração após revisão.';
+  await action.selectOption('hide');
+  await justification.fill(reason);
+  const prior = await call<MarketplaceReputationModeration>(operator, moderation);
+  await call(operator, moderation + '/decision', 'POST', {
+    action: 'hide', expectedRevision: prior.expectedRevision, clientKey: randomUUID(), reason,
+  });
+  await command(office, moderation + '/decision', 'POST', decisionButton, 409);
+  await changeVisibility(office, true);
+  await expect(evidence.getByText(reportText, { exact: true })).toHaveCount(0);
+  await changeVisibility(office, false);
+  await expect(action.locator('option[value="restore"]')).toHaveCount(1);
+  await expect(action).toHaveValue('');
+  await expect(justification).toHaveValue(reason);
+  await expect(decisionButton).toBeDisabled();
   await visitor.reload();
   await expect(publicPanel().getByText(comment, { exact: true })).toBeVisible();
   await expect(publicPanel().getByText(reply, { exact: true })).toHaveCount(0);
   checks.push('report_requires_operator_action_and_hiding_reply_keeps_rating');
+  checks.push('stale_moderation_intent_requires_explicit_selection_for_new_revision');
 
   step = 'Ocultar e restaurar uma oferta sem trocar os termos do pedido';
   const curation = host(operator) + '/backoffice/marketplace/curation?kind=offer&target=' + offer.id;
@@ -177,6 +206,24 @@ try {
   await expect(client.getByText('DEPOIS DA AVALIAÇÃO HUMANA', { exact: true })).toHaveCount(0);
   await expect(panel(client).getByRole('button', { name: 'Editar avaliação', exact: true })).toBeVisible();
   checks.push('practice_preference_persists_without_affecting_review');
+
+  step = 'Retirar relato e versões após o expurgo ao voltar à aba';
+  await office.goto(host(operator) + '/backoffice/marketplace/reputation?status=resolved&report=' + reportId);
+  await expect(evidence.getByText(reportText, { exact: true })).toBeVisible();
+  await changeVisibility(office, true);
+  const scope = { orgId: customer.orgId, userId: customer.userId };
+  const manifest = await privacyPlan(f.db, f.storage, scope);
+  await applyPrivacy(f.db, f.storage, scope, manifest.fingerprint);
+  const [again] = await Promise.all([
+    office.waitForResponse(res => new URL(res.url()).pathname === moderation && res.request().method() === 'GET'),
+    changeVisibility(office, false),
+  ]);
+  assert.equal(again.status(), 404);
+  await expect(evidence.getByText(reportText, { exact: true })).toHaveCount(0);
+  await expect(evidence.getByText(reply, { exact: true })).toHaveCount(0);
+  await visitor.reload();
+  await expect(publicPanel().getByText('Nenhuma avaliação publicada.', { exact: true })).toBeVisible();
+  checks.push('moderation_and_public_projection_refresh_after_erasure');
 
   assert.deepEqual(errors, []);
   await mkdir(resolve('.data'), { recursive: true });

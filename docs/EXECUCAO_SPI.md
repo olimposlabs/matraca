@@ -362,6 +362,8 @@ O funil mede eventos do Matraca por período, separa a origem dos dados e o prov
 
 As migrações 039–041 acrescentam reputação, curadoria e eventos do funil. O pedido exibe avaliação após aceite e um próximo passo de prática conforme a preferência do cliente. O backoffice permite revisar o conteúdo denunciado e a versão pública sujeita à curadoria. O painel de métricas distingue origem dos dados, provedor e operações financeiras simuladas. Os metadados usam conteúdo geral e o piloto local declara `noindex`. [Guia](GUIA_DO_PILOTO.md#avaliações-públicas-e-continuidade-da-prática) · [Operações](OPERATIONS.md#curadoria-reputação-e-métricas-avulsas) · [Contrato de métricas](technical/OPERATIONS_CONSOLE.md#funil-da-jornada-avulsa)
 
+A revisão independente identificou que o histórico da curadoria precisava exigir o papel proprietário na manutenção. A guarda no banco preserva a ocultação e a invalidação dos checkouts perante o papel restrito. As telas reconsultam curadoria e reputação ao voltar à aba. Após uma decisão concorrente, o formulário preserva a justificativa e exige a escolha explícita da nova ação. [PR #85](https://github.com/olimposlabs/matraca/pull/85)
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.

@@ -6,7 +6,7 @@ import {
 } from '../server/marketplace-curation-contract';
 import { ApiError, apiJson } from './api';
 import { AuthenticatedArea, useAuth } from './auth';
-import { RequestState, useJourneyRead } from './avulso-journey';
+import { RequestState, useVisibleJourneyRead } from './avulso-journey';
 import { Pagination } from './mentor-offers';
 import { mentorDate } from './mentor-shared';
 import { useCommandKey } from './proposal-conversation';
@@ -63,7 +63,7 @@ function CurationQueue() {
   const page = pageNumber(params.get('page'));
   const historyPage = pageNumber(params.get('history'));
   const filter = new URLSearchParams({ kind, visibility, page: String(page), ...(q ? { q } : {}) });
-  const read = useJourneyRead<MarketplaceCurationPage>(`${endpoint}?${filter.toString()}`);
+  const read = useVisibleJourneyRead<MarketplaceCurationPage>(`${endpoint}?${filter.toString()}`);
   const queueParams = new URLSearchParams(filter);
 
   function updateFilter(event: FormEvent<HTMLFormElement>) {
@@ -141,7 +141,7 @@ function CurationDetail({ kind, id, page, closePath, changePage, refreshQueue }:
   const target = `${endpoint}/${kind}/${id}`;
   const panel = useRef<HTMLElement>(null);
   useEffect(() => { panel.current?.focus(); }, []);
-  const read = useJourneyRead<MarketplaceCurationHistory>(`${target}?page=${page}`);
+  const read = useVisibleJourneyRead<MarketplaceCurationHistory>(`${target}?page=${page}`);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
