@@ -25,8 +25,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV11 | Concluída tecnicamente | PR #75, merge `5d61652`; fechamento PR #76, merge `9d3c56d`; CI/revisões e smoke de 90 regressões mais Chromium |
 | AV12 | Concluída tecnicamente | PR #77, merge `e673570`; fechamento PR #78, merge `35725bd`; CI e revisões verdes, 148 regressões e Chromium no merge |
 | AV13 | Concluída tecnicamente | PR #79, merge `07134bd`; fechamento PR #80, merge `5b2bc12`; CI e revisões verdes, 148 regressões e nove verificações Chromium no merge |
-| AV14 | Em implementação | Base `5b2bc12`, painéis, conversas, notificações e página Hoje |
-| AV15–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV14 | Concluída tecnicamente | PR #81, merge `c6b2a3f`; fechamento PR #82, merge `8a18452`; CI e revisões verdes, 118 regressões e 12 verificações Chromium no merge |
+| AV15 | Em revisão | PR #83, base `8a18452`; casos de serviço, estornos e repasses simulados |
+| AV16–AV17 | Aguardando as fases anteriores | Dependem do gate técnico e documental da fase precedente |
 
 #### AV01 — baseline e fronteiras
 
@@ -340,7 +341,7 @@ O roteiro Chromium da AV15 usa cliente, mentor e operador sintéticos. Confere c
 
 A revisão independente da primeira versão identificou que um caso aberto podia interferir no estorno integral garantido e que a retirada do conteúdo podia ocultar uma suspensão anterior ao aceite. O fluxo usa a mesma regra contratual no pedido e no caso, e o repasse reconsulta a suspensão mesmo após a retirada do documento. A fila de operação permite reencaminhar falhas com auditoria. Ao voltar à aba, os dados do caso são revalidados e o formulário mantém o rascunho. Após expurgo, a decisão usa o fundamento estruturado e o comprovante. [PR #83](https://github.com/olimposlabs/matraca/pull/83)
 
-A segunda leitura reproduziu a janela entre suspensão e conciliação e o reenvio de resposta após perda de conexão. A prova do estorno integral é reconsultada antes da decisão e preservada antes da remoção da agenda. Se a resposta da API se perde, uma tentativa com o mesmo texto reutiliza a revisão e a chave originais.
+A segunda leitura identificou a janela entre suspensão e conciliação e o reenvio de resposta após perda de conexão. A prova do estorno integral é reconsultada antes da decisão e preservada antes da remoção da agenda. Se a resposta da API se perde, uma tentativa com o mesmo texto reutiliza a revisão e a chave originais.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
