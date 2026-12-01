@@ -27,8 +27,8 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV13 | Concluída tecnicamente | PR #79, merge `07134bd`; fechamento PR #80, merge `5b2bc12`; CI e revisões verdes, 148 regressões e nove verificações Chromium no merge |
 | AV14 | Concluída tecnicamente | PR #81, merge `c6b2a3f`; fechamento PR #82, merge `8a18452`; CI e revisões verdes, 118 regressões e 12 verificações Chromium no merge |
 | AV15 | Concluída tecnicamente | PR #83, merge `20a3803`; CI e revisões verdes, 121 regressões e 33 verificações Chromium no merge |
-| AV16 | Integrada e validada | PR #85, merge `4c79007`; CI e revisões verdes, 169 regressões e 39 verificações Chromium no merge |
-| AV17 | Aguardando a AV16 | Aceite técnico integrado e entrega para homologação posterior |
+| AV16 | Concluída tecnicamente | PR #85, merge `4c79007`; fechamento PR #86, merge `d739006`; 169 regressões e 39 verificações Chromium no merge |
+| AV17 | Em implementação | Base `d739006`, sandbox, aceite integrado e roteiro de homologação |
 
 #### AV01 — baseline e fronteiras
 
@@ -369,6 +369,16 @@ No head `deb5f1bc7ae2de6c425b2c4f4fa14483fcbcbfa2`, passaram 1010 testes em 92 a
 A segunda revisão independente confirmou os ajustes no head exato, com 12 testes dirigidos de PostgreSQL e a validação do roteiro de interface. O Codex encerrou sem achados antes do limite de cinco minutos. [Solicitação](https://github.com/olimposlabs/matraca/pull/85#issuecomment-7299104864) · [Veredito Codex](https://github.com/olimposlabs/matraca/pull/85#issuecomment-7299142398)
 
 A integração em `4c7900776f865b94ec03bc25dc26d18248599dd9` preservou a árvore `c3c006b37da869958e865a840dd39822b7e22735`. Passaram 169 testes em 15 arquivos e 39 verificações em três roteiros Chromium de avaliação humana, financeiro e qualidade. Build, migrações, restauração e papéis restritos passaram. A integração acionou CI e Business E2E na main. Deploy não aplicável. A homologação manual permanece posterior. [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46566071858) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46566071872)
+
+O fechamento da AV16 integrou em `d739006b44ab67a75ecbe65e991bf0254593f3a8`. A CI da PR e as duas revisões aprovaram o head `7a11459b4a705fbe85789cb13ae488e0c7357f21`. A CI funcional, o Business E2E funcional e a CI documental terminaram verdes na main. [PR #86](https://github.com/olimposlabs/matraca/pull/86) · [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46566290800) · [CI documental na main](https://github.com/olimposlabs/matraca/actions/runs/46567327730)
+
+#### AV17 — baseline e fronteiras
+
+Branch `codex/av17-integrated-acceptance`, base `d739006b44ab67a75ecbe65e991bf0254593f3a8`. A fase final consolida AM01–AM34 e repete as regressões J01–J20 e S01–S08 aplicáveis. AM35 é a homologação manual posterior, com roteiro entregue nesta fase.
+
+O sandbox acrescenta personas sintéticas de cliente e mentor, conta dupla, parceiro e os três serviços pelos caminhos de oferta e proposta. O seed é repetível, mantém o histórico assentado e usa o provedor simulado. O cadastro público nativo explicita o requisito de maioridade aprovado no plano. Convites e contas de parceiro preservam seus contratos.
+
+Validar instalação limpa, atualização a partir das migrações anteriores, restauração, reinício, escopo do runtime, retenção, navegação, acessibilidade automatizável e estados adversos. Usar ambiente descartável, sem recursos de produção. A reversão conserva pedidos e identidades e mantém a proteção de senha e de privacidade. As verificações em dispositivos físicos e com participantes pertencem à homologação manual.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
