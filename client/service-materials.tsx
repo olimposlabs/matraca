@@ -58,9 +58,11 @@ const candidateReference = (candidate: MaterialCandidate) =>
 export function ServiceMaterials({
   order,
   orderChanged,
+  onRecordingGrants,
 }: {
   order: MarketplaceOrder;
   orderChanged?: () => void;
+  onRecordingGrants?: (available: string[] | null) => void;
 }) {
   const { user } = useAuth();
   if (!order.contractedAt) return null;
@@ -72,11 +74,18 @@ export function ServiceMaterials({
       key={`${order.id}:${order.viewer}:${order.status}:${user?.id}`}
       order={order}
       orderChanged={orderChanged}
+      onRecordingGrants={onRecordingGrants}
     />
   );
 }
 
-function Materials({ order, orderChanged }: { order: MarketplaceOrder; orderChanged?: () => void }) {
+function Materials({
+  order, orderChanged, onRecordingGrants,
+}: {
+  order: MarketplaceOrder;
+  orderChanged?: () => void;
+  onRecordingGrants?: (available: string[] | null) => void;
+}) {
   const isProgram = order.serviceType === 'development_mentoring';
   const path = `${order.viewer === 'operator' ? '/api/backoffice/marketplace/orders' : '/api/marketplace/orders'}/${order.id}/materials`;
   const [data, setData] = useState<MarketplaceMaterialsView | null>(null);
@@ -84,22 +93,27 @@ function Materials({ order, orderChanged }: { order: MarketplaceOrder; orderChan
   const [editor, setEditor] = useState<MaterialKind | null>(null);
   const [notice, setNotice] = useState('');
   const generation = useRef(0);
+  const publishMaterials = useCallback((result: MarketplaceMaterialsView | null) => {
+    setData(result);
+    onRecordingGrants?.(result?.grants.filter(grant => grant.kind === 'recording' && grant.available)
+      .map(grant => grant.id) ?? null);
+  }, [onRecordingGrants]);
   const refresh = useCallback(
     async (clear = false) => {
       const version = ++generation.current;
-      if (clear) setData(null);
+      if (clear) publishMaterials(null);
       setError(null);
       try {
         const result = await apiJson<MarketplaceMaterialsView>(path);
-        if (generation.current === version) setData(result);
+        if (generation.current === version) publishMaterials(result);
       } catch (cause) {
         if (generation.current === version) {
-          setData(null);
+          publishMaterials(null);
           setError(mentorError(cause));
         }
       }
     },
-    [path],
+    [path, publishMaterials],
   );
   useEffect(() => {
     void refresh(true);
@@ -109,7 +123,7 @@ function Materials({ order, orderChanged }: { order: MarketplaceOrder; orderChan
     const visibility = () => {
       if (document.hidden) {
         generation.current++;
-        setData(null);
+        publishMaterials(null);
       } else void refresh(true);
     };
     window.addEventListener('focus', focus);
@@ -123,10 +137,10 @@ function Materials({ order, orderChanged }: { order: MarketplaceOrder; orderChan
       window.removeEventListener('focus', focus);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [refresh]);
+  }, [refresh, publishMaterials]);
   function changed(result: MaterialCommandResult, message: string) {
     generation.current++;
-    setData(result.materials);
+    publishMaterials(result.materials);
     setEditor(null);
     setNotice(message);
     orderChanged?.();
@@ -533,7 +547,7 @@ function MaterialCard({
     }
   }
   return (
-    <article className="avulso-card service-material-card">
+    <article id={'service-grant-' + grant.id} className="avulso-card service-material-card">
       <h3>{labels[grant.kind]}</h3>
       <p>
         <strong>{states[grant.status]}</strong> · Até {mentorDate(grant.expiresAt)}.

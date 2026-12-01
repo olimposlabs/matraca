@@ -38,7 +38,13 @@ const time = (us: number) =>
   `${Math.floor(us / 60_000_000)}:${Math.floor((us / 1_000_000) % 60)
     .toString()
     .padStart(2, '0')}`;
-export function HumanReview({ order, orderChanged }: { order: MarketplaceOrder; orderChanged: () => void }) {
+export function HumanReview({
+  order, orderChanged, recordingGrants,
+}: {
+  order: MarketplaceOrder;
+  orderChanged: () => void;
+  recordingGrants: string[] | null;
+}) {
   const { user } = useAuth();
   if (
     order.serviceType !== 'human_review' ||
@@ -52,10 +58,17 @@ export function HumanReview({ order, orderChanged }: { order: MarketplaceOrder; 
       key={`${order.id}:${order.status}:${order.cancellationPending}:${user.id}`}
       orderId={order.id}
       orderChanged={orderChanged}
+      recordingGrants={recordingGrants}
     />
   );
 }
-function Review({ orderId, orderChanged }: { orderId: string; orderChanged: () => void }) {
+function Review({
+  orderId, orderChanged, recordingGrants,
+}: {
+  orderId: string;
+  orderChanged: () => void;
+  recordingGrants: string[] | null;
+}) {
   const path = `/api/marketplace/orders/${orderId}/human-review`,
     read = useJourneyRead<HumanReviewView>(path);
   return (
@@ -70,6 +83,7 @@ function Review({ orderId, orderChanged }: { orderId: string; orderChanged: () =
           path={path}
           refresh={read.retry}
           orderChanged={orderChanged}
+          recordingGrants={recordingGrants}
         />
       )}
     </section>
@@ -80,11 +94,13 @@ function ReviewDetails({
   path,
   refresh,
   orderChanged,
+  recordingGrants,
 }: {
   initial: HumanReviewView;
   path: string;
   refresh: () => void;
   orderChanged: () => void;
+  recordingGrants: string[] | null;
 }) {
   const [review, setReview] = useState(initial),
     [pending, setPending] = useState(false),
@@ -97,8 +113,9 @@ function ReviewDetails({
   const [clarification, setClarification] = useState(''),
     [showClarification, setShowClarification] = useState(false),
     [version, setVersion] = useState<number | null>(null);
+  const canClarify = review.canClarify && !!review.sourceGrantId && !!recordingGrants?.includes(review.sourceGrantId);
   async function command(action: 'start' | 'clarification' | 'accept', extra: object = {}) {
-    if (busy.current) return;
+    if (busy.current || (action === 'clarification' && !canClarify)) return;
     busy.current = true;
     setPending(true);
     setError(null);
@@ -153,7 +170,7 @@ function ReviewDetails({
           trabalho e encaminha o atendimento para tratamento.
         </p>
       )}
-      {review.state === 'delivered' && review.canClarify && (
+      {review.state === 'delivered' && canClarify && (
         <p>
           O esclarecimento usa a gravação original. Se você revogar o acesso, a versão entregue continua
           disponível para consulta e aceite.
@@ -247,7 +264,7 @@ function ReviewDetails({
           )}
         </section>
       )}
-      {review.canClarify && (
+      {canClarify && (
         <section className="avulso-card">
           <h3>Esclarecer ou pedir ajuste</h3>
           <p>

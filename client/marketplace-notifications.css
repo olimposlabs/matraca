@@ -1,0 +1,35 @@
+.marketplace-reminders {
+  margin-bottom: 24px;
+}
+.marketplace-reminders label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.marketplace-notice-list {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.marketplace-notice-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+}
+.marketplace-notice-item h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.marketplace-notice-item > svg {
+  margin-top: 3px;
+  color: var(--color-primary);
+}
+.marketplace-notice-actions {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+}

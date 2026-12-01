@@ -8,9 +8,10 @@ import { evaluationConfiguration, loadOpenAIKey } from './evaluation/openai-conf
 import { createOpenAIProvider } from './evaluation/openai-runtime.js';
 import { verifiedMediaExecutor } from './media/executor.js';
 import { requireRuntimeDatabase } from './db-runtime.js';
+import { startMarketplaceNotificationWorker } from './marketplace-notification-worker.js';
 const evaluation = evaluationConfiguration();
 const { values: { sandbox } } = parseArgs({ options: { sandbox: { type: 'string' } } });
-const { databaseUrl, storageRoot, port } = configuration();
+const { databaseUrl, storageRoot, port, marketplaceRemindersEnabled } = configuration();
 const allowEarlySandboxClose = sandbox === undefined ? undefined : sandboxCloseGuard(sandbox, { databaseUrl, storageRoot });
 const app = await createApp({
   databaseUrl, storageRoot, clientRoot: process.env.APP_CLIENT_ROOT, evaluationProvider: evaluation.kind, liveLimits: evaluation.liveLimits,
@@ -33,12 +34,15 @@ const provider = await (async () => {
 })();
 await app.listen({ host: '127.0.0.1', port });
 process.stdout.write(`Matraca API local disponível na porta ${port}. Avaliações: ${evaluation.kind}.\n`);
-const stopWorker = startEvaluationWorker(app.db, provider);
+const stopEvaluation = startEvaluationWorker(app.db, provider);
+const stopNotifications = startMarketplaceNotificationWorker(app.db, storageRoot, {
+  clock: app.marketplaceCalendarClock, remindersEnabled: marketplaceRemindersEnabled,
+});
 let stopping = false;
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     if (stopping) return;
     stopping = true;
-    void stopWorker().then(() => app.close()).then(() => process.exit(0), () => process.exit(1));
+    void Promise.all([stopEvaluation(), stopNotifications()]).then(() => app.close()).then(() => process.exit(0), () => process.exit(1));
   });
 }

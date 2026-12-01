@@ -24,8 +24,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; fechamento PR #73, merge `37349cb`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
 | AV11 | Concluída tecnicamente | PR #75, merge `5d61652`; fechamento PR #76, merge `9d3c56d`; CI/revisões e smoke de 90 regressões mais Chromium |
 | AV12 | Concluída tecnicamente | PR #77, merge `e673570`; fechamento PR #78, merge `35725bd`; CI e revisões verdes, 148 regressões e Chromium no merge |
-| AV13 | Concluída tecnicamente | PR #79, merge `07134bd`; CI e revisões verdes, 148 regressões e nove verificações Chromium no merge |
-| AV14–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV13 | Concluída tecnicamente | PR #79, merge `07134bd`; fechamento PR #80, merge `5b2bc12`; CI e revisões verdes, 148 regressões e nove verificações Chromium no merge |
+| AV14 | Em implementação | Base `5b2bc12`, painéis, conversas, notificações e página Hoje |
+| AV15–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -306,6 +307,20 @@ A AV13 habilita o terceiro serviço por oferta e por proposta. A captura simulad
 A PR #79 integrou na main em `07134bda1345086d761d65f6f572bfebd9692ec0`. O head `0bd77dabc65d78cb9a822b64140526ea337a70d5` passou em validate e Business E2E. A revisão independente conferiu os escopos, a ocupação concorrente, o expurgo e as correções do prazo, do rascunho, da validade da evidência e do limite do plano. O Codex encerrou o exame do mesmo head sem achados. [PR #79](https://github.com/olimposlabs/matraca/pull/79) · [CI](https://github.com/olimposlabs/matraca/actions/runs/46539949274) · [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46539949265) · [Resumo do Codex](https://github.com/olimposlabs/matraca/pull/79#issuecomment-7295563050)
 
 Passaram 957 testes em 84 arquivos no checkout normal, lint, tipos, build, proteção web e restauração do PostgreSQL com a migração 034. O roteiro Chromium da AV13 passou nove critérios, e o Business E2E passou os 21 roteiros no Linux. A árvore integrada coincide com a validada. No merge passaram 148 regressões em 13 arquivos e os nove critérios Chromium com zero erros de página. A integração acionou CI e Business E2E na main. A homologação manual permanece posterior. [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46541577493) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46541577505)
+
+O fechamento documental da AV13 foi integrado em `5b2bc12a11c479e6939248be67ceb6ec775031c0`. O head `049f50502ec3a1f4e81000b22504bfae1b25190e` passou em CI, revisão independente e Codex. A árvore integrada coincide com o head validado. Passaram os checks da integração e do registro na main. [PR #80](https://github.com/olimposlabs/matraca/pull/80) · [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46541868595) · [Resumo do Codex](https://github.com/olimposlabs/matraca/pull/80#issuecomment-7295856673) · [CI funcional](https://github.com/olimposlabs/matraca/actions/runs/46541577493) · [Business E2E funcional](https://github.com/olimposlabs/matraca/actions/runs/46541577505) · [CI documental na main](https://github.com/olimposlabs/matraca/actions/runs/46542571954)
+
+#### AV14 — baseline e fronteiras
+
+Branch `codex/av14-marketplace-workspaces`, base `5b2bc12a11c479e6939248be67ceb6ec775031c0`. Escopo AM23, AM28–AM29 e AM31–AM32. Consolidar pedidos por ação e prazo, conversa vinculada ao pedido pago, notificações e preferências, e retomada da prática na página Hoje. A conversa de uma seleção herda somente o contexto da proposta contratada. Referências de materiais usam as autorizações existentes.
+
+As notificações registram apenas dados necessários para chegar ao pedido ou à proposta. O job recupera eventos pendentes e impede entregas duplicadas. O mailbox continua local. Testar reinício, preferências, remarcação, atraso, alternância de papel e retirada de acesso. A revogação da gravação atualiza de imediato a opção de esclarecer uma avaliação entregue. A reversão pode suspender novos lembretes e conserva pedidos, mensagens e histórico.
+
+A leitura de pedidos calcula a próxima ação no lado consultado e aplica os filtros antes da paginação. Hoje abre o pedido que requer ação ou acompanhamento de atraso ou ocorrência. A conversa projeta apenas o histórico da proposta contratada e as mensagens escritas no pedido. As versões entregues da avaliação continuam disponíveis após revogar a gravação. O formulário de esclarecimento segue a disponibilidade da concessão original.
+
+As migrações 035 e 036 acrescentam a central e o worker local, as mensagens, os cursores de leitura e a referência de moderação. O expurgo limpa mensagens, avisos e mailbox, inclusive artefatos da contraparte, com preservação do comprovante. `MATRACA_MARKETPLACE_REMINDERS=0` suspende lembretes opcionais. O [Guia](GUIA_DO_PILOTO.md#acompanhamento-e-notificações) cobre os dois perfis. [Operações](OPERATIONS.md#caixa-local-de-notificações) · [Contrato técnico](technical/MARKETPLACE.md#av14--acompanhamento-conversa-e-notificações)
+
+A revisão independente confirmou a separação de participantes, versões e escopos de moderação. Três correções alinham a fila à resposta de presença ainda autorizada, à vigência da concessão antes de iniciar trabalho e à consulta da devolutiva do cliente. Se o processo cair na última tentativa de notificação, a fila remove os artefatos da tentativa interrompida sob a trava da entrega e preserva o aviso da central. [PR #81](https://github.com/olimposlabs/matraca/pull/81)
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

@@ -311,7 +311,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
     await client.query('DELETE FROM sensitive_access_events WHERE id=ANY($1::bigint[])', [manifest.access]);
     await client.query('DELETE FROM mentor_asset_access_events WHERE id=ANY($1::bigint[])', [manifest.mentorAssetAccess]);
     await redactMentoring(client, manifest);
-    await eraseMarketplaceRetention(client, manifest.marketplace, filters(scope));
+    await eraseMarketplaceRetention(client, manifest.marketplace, filters(scope), storage.root);
     await eraseMarketplaceMaterialRetention(client, manifest.marketplaceMaterials);
     await client.query(`UPDATE recordings SET filename='midia-removida',objective='Conteúdo removido',probe='{}'
       WHERE id=ANY($1::uuid[]) AND media_removed_at IS NOT NULL`, [manifest.metadata]);

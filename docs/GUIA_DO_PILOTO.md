@@ -69,6 +69,14 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 4. Abra **Pessoas bloqueadas** na navegação de cliente ou mentor para desfazer um bloqueio que você fez. A opção continua disponível quando a conversa deixa de existir.
 5. No backoffice, abra as denúncias do marketplace. Confira o contexto disponível do caso aberto e registre a decisão. É possível ocultar a mensagem denunciada ao resolver o caso.
 
+### Acompanhamento e notificações
+
+1. Abra **Serviços** na área de cliente ou **Atendimentos** na área de mentor. Filtre por próxima ação, análise pela operação ou prazo. Na área de cliente, **Hoje** reúne a retomada da prática e o próximo atendimento, com acesso ao pedido.
+2. Com pagamento confirmado, abra **Conversa privada do pedido** nos detalhes. Em compras a partir do mural, o histórico da proposta contratada aparece junto das mensagens do pedido. Use apenas referências a materiais já autorizados para o atendimento. A disponibilidade da mídia é conferida ao consultar.
+3. Em **Notificações**, abra o pedido ou a proposta e marque o aviso como lido. A preferência **Lembretes opcionais** vale para os dois perfis da mesma conta e pode ser alterada a qualquer momento.
+4. Para relatar um problema com a conversa, use a denúncia no pedido. No backoffice, **Denúncias de pedidos** reúne esses casos. Quando a denúncia se refere a uma mensagem da proposta, ela segue o histórico de moderação da proposta.
+5. Se revogar a gravação original após receber uma avaliação humana, a opção de esclarecimento é retirada. A versão assinada continua disponível para consulta e aceite durante a retenção do pedido.
+
 ## Escola, professores e aluno parceiro
 
 1. Entre no parceiro com `admin@parceiro.test`. Abra Pessoas e turmas para gerir escolas, professores, certificações, alunos e grupos.

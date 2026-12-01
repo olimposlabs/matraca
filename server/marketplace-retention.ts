@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { unlink } from 'node:fs/promises';
 import type { PoolClient } from 'pg';
+import { marketplaceNotificationMailboxPaths } from './marketplace-notification-worker.js';
+import { listMarketplaceNotificationErasureTx, purgeMarketplaceNotificationEventsTx } from './marketplace-notifications.js';
 import type { MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { cancelMarketplaceOrderTx, requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
 import { marketplacePrivateLessonRefundHours, marketplaceProgramRefundHours } from './marketplace-payment-policy.js';
@@ -44,9 +47,20 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
       OR (org_id=$1 AND ($2::uuid IS NULL OR client_id=$2 OR mentor_id=$2))
     ORDER BY id`, [...scope, requestIds])).rows;
   const proposalIds = proposals.map(row => row.id);
+  const orderIds = orders.map(row => row.id);
   const reports = (await client.query<RevisionRow>(`
-    SELECT id,revision FROM marketplace_reports WHERE proposal_id=ANY($1::uuid[]) ORDER BY id`, [proposalIds])).rows;
+    SELECT id,revision FROM marketplace_reports WHERE proposal_id=ANY($1::uuid[]) OR order_id=ANY($2::uuid[]) ORDER BY id`,
+  [proposalIds, orderIds])).rows;
   const reportIds = reports.map(row => row.id);
+  const notifications = await listMarketplaceNotificationErasureTx(client, {
+    orderIds, proposalIds, orgId: scope[0], userId: scope[1],
+  });
+  const orderMessages = (await client.query(`
+    SELECT id,revision,hidden_at,body_removed_at,grant_id FROM marketplace_order_messages
+    WHERE order_id=ANY($1::uuid[]) ORDER BY id`, [orderIds])).rows;
+  const orderReads = (await client.query(`
+    SELECT order_id,reader_id,last_read_revision FROM marketplace_order_conversation_reads
+    WHERE order_id=ANY($1::uuid[]) ORDER BY order_id,reader_id`, [orderIds])).rows;
   const access = (await client.query<{ id: string }>(`
     SELECT id::text FROM marketplace_moderation_access_events WHERE report_id=ANY($1::uuid[])
       OR ($2::uuid IS NULL AND occurred_at<=now()-interval '90 days') ORDER BY id`, [reportIds, scope[0]])).rows;
@@ -69,7 +83,7 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
     (SELECT count(*)::int FROM marketplace_program_progress WHERE order_id=ANY($4::uuid[])) AS "programProgress",
     (SELECT count(*)::int FROM marketplace_program_check_ins WHERE order_id=ANY($4::uuid[])) AS "programCheckIns",
     (SELECT count(*)::int FROM marketplace_program_final_deliveries WHERE order_id=ANY($4::uuid[])) AS "programFinalDeliveries"`,
-  [requestIds, proposalIds, reportIds, orders.map(row => row.id)])).rows[0];
+  [requestIds, proposalIds, reportIds, orderIds])).rows[0];
   const blocks = scope[0] ? (await client.query<{ blocker_id: string; blocked_id: string; revision: number }>(`
     SELECT blocker_id,blocked_id,revision FROM marketplace_blocks
     WHERE org_id=$1 AND ($2::uuid IS NULL OR blocker_id=$2 OR blocked_id=$2) ORDER BY blocker_id,blocked_id`, scope)).rows : [];
@@ -78,18 +92,19 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
     WHERE scope_key=ANY($3::text[])
       OR (org_id=$1 AND ($2::uuid IS NULL OR actor_id=$2))
       OR ($1::uuid IS NULL AND window_started_at+make_interval(secs=>window_seconds)<=now())
-    ORDER BY org_id,actor_id,action,scope_key`, [...scope, proposalIds])).rows;
+    ORDER BY org_id,actor_id,action,scope_key`, [...scope, [...proposalIds, ...orderIds]])).rows;
   const calendars = scope[0] ? (await client.query<{ mentor_id: string; revision: number }>(`
     SELECT mentor_id,revision FROM marketplace_mentor_calendars
     WHERE org_id=$1 AND ($2::uuid IS NULL OR mentor_id=$2) ORDER BY mentor_id`, scope)).rows : [];
   return {
-    requests, orders, proposals, reports, access, counts, blocks, limits, calendars,
+    requests, orders, proposals, reports, access, counts, blocks, limits, calendars, notifications, orderMessages, orderReads,
     preview: { requests: requests.length, proposals: proposals.length, reports: reports.length,
       orderDocuments: orders.length, humanReviews: orders.filter(row => row.review_revision !== null).length,
       privateLessons: orders.filter(row => row.lesson_revision !== null).length,
       developmentPrograms: orders.filter(row => row.program_revision !== null).length,
       bookings: orders.reduce((total, row) => total + row.booking_revisions.length, 0), mentorCalendars: calendars.length,
-      accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, ...counts },
+      accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, notifications: notifications.length,
+      orderMessages: orderMessages.length, orderConversationReads: orderReads.length, ...counts },
   };
 }
 
@@ -119,14 +134,7 @@ async function mayRefundBeforeFirstMeeting(client: PoolClient, order: Marketplac
   return booking?.refundable === true;
 }
 
-async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) {
-  if (!orders.length) return;
-  const selectionIds = orders.flatMap(order => order.selection_id ? [order.selection_id] : []);
-  if (selectionIds.length) {
-    await client.query('SELECT id FROM marketplace_selections WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [selectionIds]);
-  }
-  const rows = (await client.query<MarketplaceOrderRow>(
-    'SELECT * FROM marketplace_orders WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [orders.map(order => order.id)])).rows;
+async function eraseOrderDocuments(client: PoolClient, rows: MarketplaceOrderRow[]) {
   for (const row of rows) {
     if (row.status !== 'cancelled') {
       if (row.human_review_work_started_at) {
@@ -158,7 +166,12 @@ async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) 
       offer_id=NULL,offer_version=NULL,request_id=NULL,request_version=NULL,proposal_id=NULL,proposal_version=NULL,selection_id=NULL,
       source_removed_at=clock_timestamp() WHERE org_id=$1 AND id=$2 AND source_removed_at IS NULL`, [row.org_id, row.id]);
   }
-  const orderIds = rows.map(row => row.id);
+}
+
+async function eraseOrderActivity(client: PoolClient, orderIds: string[]) {
+  if (!orderIds.length) return;
+  await client.query('DELETE FROM marketplace_order_conversation_reads WHERE order_id=ANY($1::uuid[])', [orderIds]);
+  await client.query('DELETE FROM marketplace_order_messages WHERE order_id=ANY($1::uuid[])', [orderIds]);
   await client.query('DELETE FROM marketplace_human_review_outbox WHERE order_id=ANY($1::uuid[])', [orderIds]);
   await client.query('DELETE FROM marketplace_human_review_commands WHERE order_id=ANY($1::uuid[])', [orderIds]);
   await client.query('DELETE FROM marketplace_human_review_deliveries WHERE order_id=ANY($1::uuid[])', [orderIds]);
@@ -178,10 +191,13 @@ async function eraseOrderDocuments(client: PoolClient, orders: RetainedOrder[]) 
 }
 
 /** The caller has entered privacy maintenance as schema owner. All physical removal here is transactional. */
-export async function eraseMarketplaceRetention(client: PoolClient, manifest: MarketplaceRetention, scope: ParticipantScope) {
+export async function eraseMarketplaceRetention(
+  client: PoolClient, manifest: MarketplaceRetention, scope: ParticipantScope, storageRoot: string,
+) {
   const requestIds = manifest.requests.map(row => row.id);
   const proposalIds = manifest.proposals.map(row => row.id);
   const reportIds = manifest.reports.map(row => row.id);
+  const orderIds = manifest.orders.map(row => row.id);
   const orderRequestIds = manifest.orders.flatMap(order => order.request_id ? [order.request_id] : []);
   const lockRequestIds = [...new Set([...requestIds, ...orderRequestIds])];
   if (lockRequestIds.length) {
@@ -192,15 +208,34 @@ export async function eraseMarketplaceRetention(client: PoolClient, manifest: Ma
       WHERE request_id=ANY($1::uuid[]) AND NOT (id=ANY($2::uuid[])) LIMIT 1`, [requestIds, proposalIds]);
     if (changed.rowCount) throw new Error('A seleção de pedidos mudou. Emita nova simulação antes de aplicar.');
   }
-  // Refresh dependent report identities once the request or the erased organization is locked.
-  const latestReports = (await client.query<{ id: string }>(
-    'SELECT id FROM marketplace_reports WHERE proposal_id=ANY($1::uuid[]) ORDER BY id', [proposalIds])).rows;
-  if (latestReports.length !== reportIds.length || latestReports.some((row, index) => row.id !== reportIds[index])) {
+  const selectionIds = manifest.orders.flatMap(order => order.selection_id ? [order.selection_id] : []);
+  if (proposalIds.length) {
+    await client.query('SELECT id FROM marketplace_proposals WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [proposalIds]);
+  }
+  if (selectionIds.length) {
+    await client.query('SELECT id FROM marketplace_selections WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [selectionIds]);
+  }
+  const orders = orderIds.length ? (await client.query<MarketplaceOrderRow>(
+    'SELECT * FROM marketplace_orders WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE', [orderIds])).rows : [];
+  // Refresh dependent cases only after their commercial scope is locked.
+  const latestReports = (await client.query<RevisionRow>(
+    'SELECT id,revision FROM marketplace_reports WHERE proposal_id=ANY($1::uuid[]) OR order_id=ANY($2::uuid[]) ORDER BY id FOR UPDATE',
+  [proposalIds, orderIds])).rows;
+  if (latestReports.length !== reportIds.length || latestReports.some((row, index) =>
+    row.id !== reportIds[index] || row.revision !== manifest.reports[index].revision)) {
     throw new Error('A seleção de denúncias mudou. Emita nova simulação antes de aplicar.');
   }
 
   // Keep receipts and finance, unlink source versions, and clear copied terms before source retention.
-  await eraseOrderDocuments(client, manifest.orders);
+  await eraseOrderDocuments(client, orders);
+  const noticeScope = { orderIds, proposalIds, orgId: scope[0], userId: scope[1] };
+  const noticeRefs = await listMarketplaceNotificationErasureTx(client, noticeScope);
+  const noticeFiles = new Set([...manifest.notifications, ...noticeRefs]
+    .flatMap(ref => marketplaceNotificationMailboxPaths(storageRoot, ref)));
+  for (const file of noticeFiles) {
+    await unlink(file).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
+  }
+  await purgeMarketplaceNotificationEventsTx(client, noticeScope);
   if (scope[0]) await client.query('DELETE FROM marketplace_mentor_calendars WHERE org_id=$1 AND mentor_id=ANY($2::uuid[])',
     [scope[0], manifest.calendars.map(row => row.mentor_id)]);
 
@@ -218,6 +253,7 @@ export async function eraseMarketplaceRetention(client: PoolClient, manifest: Ma
     [reportIds, manifest.access.map(row => row.id)]);
   await client.query('DELETE FROM marketplace_report_decisions WHERE report_id=ANY($1::uuid[])', [reportIds]);
   await client.query('DELETE FROM marketplace_reports WHERE id=ANY($1::uuid[])', [reportIds]);
+  await eraseOrderActivity(client, orderIds);
   await client.query('DELETE FROM marketplace_messages WHERE proposal_id=ANY($1::uuid[])', [proposalIds]);
   await client.query('DELETE FROM marketplace_selections WHERE proposal_id=ANY($1::uuid[])', [proposalIds]);
   await client.query('DELETE FROM marketplace_proposal_versions WHERE proposal_id=ANY($1::uuid[])', [proposalIds]);
@@ -229,5 +265,5 @@ export async function eraseMarketplaceRetention(client: PoolClient, manifest: Ma
   await client.query(`DELETE FROM marketplace_action_limits WHERE scope_key=ANY($3::text[])
     OR (org_id=$1 AND ($2::uuid IS NULL OR actor_id=$2))
     OR ($1::uuid IS NULL AND window_started_at+make_interval(secs=>window_seconds)<=clock_timestamp())`,
-  [...scope, proposalIds]);
+  [...scope, [...proposalIds, ...orderIds]]);
 }

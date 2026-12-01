@@ -17,6 +17,7 @@ import { applyMarketplacePaymentEffect } from '../server/marketplace-order-trans
 import type { MarketplaceOrderRow } from '../server/marketplace-order-scope.js';
 import { initializeMarketplacePrivateLessonTx, openMarketplacePrivateLessonCaseTx } from '../server/marketplace-private-lessons.js';
 import { initializeMarketplaceProgramTx, openMarketplaceProgramCaseTx, readMarketplaceProgramFinanceStateTx } from '../server/marketplace-programs.js';
+import { enqueueMarketplaceNotificationTx } from '../server/marketplace-notifications.js';
 import { buildPublishedOfferDocument, OFFER_POLICY_VERSION } from '../server/mentor-offer-policy.js';
 import { newOfferDraft } from '../server/mentor-offer-schema.js';
 import { startPostgresCluster } from './db-start.js';
@@ -359,6 +360,31 @@ async function checkRuntimeTables(db: Database) {
     const programState = await readMarketplaceProgramFinanceStateTx(client, programOrder);
     assert.equal(programState.activityStarted, true);
     assert.equal(programState.case?.reason, 'cancellation_requested');
+
+    const messageId = randomUUID();
+    await client.query(`INSERT INTO marketplace_order_messages
+      (id,org_id,order_id,client_id,mentor_id,sender_id,revision,body,client_key,fingerprint)
+      VALUES($1,$2,$3,$4,$5,$4,1,'Mensagem sintética da restauração',$6,$7)`,
+    [messageId, orgId, programOrder.id, clientId, userId, randomUUID(), createHash('sha256').update(messageId).digest('hex')]);
+    await client.query(`INSERT INTO marketplace_order_conversation_reads
+      (org_id,order_id,client_id,mentor_id,reader_id,last_read_revision) VALUES($1,$2,$3,$4,$4,1)`,
+    [orgId, programOrder.id, clientId, userId]);
+    const notice = {
+      kind: 'message_received' as const, orgId, recipientId: userId, recipientSide: 'mentor' as const,
+      orderId: programOrder.id, sourceKey: messageId,
+    };
+    await enqueueMarketplaceNotificationTx(client, notice);
+    await enqueueMarketplaceNotificationTx(client, notice);
+    const noticeRows = (await client.query(`SELECT n.recipient_id,d.state FROM marketplace_notification_events n
+      JOIN marketplace_notification_deliveries d ON (d.org_id,d.event_id)=(n.org_id,n.id)
+      WHERE (n.org_id,n.order_id,n.kind)=($1,$2,'message_received')`, [orgId, programOrder.id])).rows;
+    assert.deepEqual(noticeRows, [{ recipient_id: userId, state: 'queued' }]);
+    await client.query(`INSERT INTO marketplace_notification_preferences(org_id,user_id,optional_reminders)
+      VALUES($1,$2,false)`, [orgId, userId]);
+    await client.query('SAVEPOINT paid_conversation_immutable_probe');
+    await assert.rejects(() => client.query("UPDATE marketplace_order_messages SET body='Outro texto' WHERE id=$1", [messageId]),
+      { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT paid_conversation_immutable_probe');
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });

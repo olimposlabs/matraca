@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import type { OperatorReportDetail, OperatorReportsPage } from '../server/marketplace-conversation-contract';
+import type { OperatorReportDetail, ReportStatus, ReportsPage } from '../server/marketplace-conversation-contract';
+import type { OperatorMarketplaceOrderReportDetail } from '../server/marketplace-order-conversation-contract';
 import { ApiError, apiJson } from './api';
 import { AuthenticatedArea } from './auth';
 import { RequestState, useJourneyRead } from './avulso-journey';
@@ -10,23 +11,54 @@ import { OfferDocument } from './offer-content';
 import { reportCategories, reportStates } from './proposal-conversation';
 import './marketplace-requests.css';
 
-const path = '/api/backoffice/marketplace/reports';
+const reportPages = {
+  proposal: { route: '/backoffice/marketplace/reports', title: 'Denúncias do marketplace' },
+  order: { route: '/backoffice/marketplace/order-reports', title: 'Denúncias de pedidos' },
+};
+type ReportKind = keyof typeof reportPages;
+type ReportDetailView = OperatorReportDetail | OperatorMarketplaceOrderReportDetail;
+
 export function MarketplaceReportsPage() {
   return (
     <AuthenticatedArea area="backoffice">
-      <ReportQueue />
+      <ReportQueue kind="proposal" />
     </AuthenticatedArea>
   );
 }
-function ReportQueue() {
+export function MarketplaceOrderReportsPage() {
+  return (
+    <AuthenticatedArea area="backoffice">
+      <ReportQueue kind="order" />
+    </AuthenticatedArea>
+  );
+}
+function ReportQueue({ kind }: { kind: ReportKind }) {
+  const { route, title } = reportPages[kind];
   const [params, setParams] = useSearchParams();
-  const n = Number(params.get('page') ?? 1),
-    page = Number.isInteger(n) && n >= 1 && n <= 1000 ? n : 1;
-  const request = useJourneyRead<OperatorReportsPage>(`${path}?page=${page}&pageSize=20`);
+  const n = Number(params.get('page') ?? 1);
+  const page = Number.isInteger(n) && n >= 1 && n <= 1000 ? n : 1;
+  const selectedStatus = params.get('status');
+  const status = selectedStatus === 'resolved' || selectedStatus === 'dismissed' ? selectedStatus : 'open';
+  const query = new URLSearchParams({ page: String(page), pageSize: '20', ...(kind === 'order' ? { status } : {}) });
+  const request = useJourneyRead<ReportsPage>('/api' + route + '?' + query.toString());
   return (
     <section className="avulso-page container">
-      <h1>Denúncias do marketplace</h1>
+      <h1>{title}</h1>
       <p>Abra somente o caso necessário. A leitura do contexto denunciado é auditada.</p>
+      <div className="avulso-actions">
+        <Link className="button button-text" to={reportPages[kind === 'order' ? 'proposal' : 'order'].route}>
+          {kind === 'order' ? 'Denúncias de propostas' : 'Denúncias de pedidos'}
+        </Link>
+        {kind === 'order' && <label className="request-input">
+          Situação da denúncia
+          <select aria-label="Situação da denúncia" value={status}
+            onChange={event => setParams({ status: event.target.value })}>
+            {(Object.keys(reportStates) as ReportStatus[]).map(value => (
+              <option value={value} key={value}>{reportStates[value]}</option>
+            ))}
+          </select>
+        </label>}
+      </div>
       {!request.data || request.error ? (
         <RequestState error={request.error} retry={request.retry} label="as denúncias" />
       ) : (
@@ -35,14 +67,14 @@ function ReportQueue() {
             {request.data.reports.map((report) => (
               <article className="avulso-card" key={report.id}>
                 <h2>
-                  <Link to={`/backoffice/marketplace/reports/${report.id}`}>
+                  <Link to={route + '/' + report.id}>
                     {reportCategories[report.category]}
                   </Link>
                 </h2>
                 <p>
                   {reportStates[report.status]} · {mentorDate(report.createdAt)}
                 </p>
-                <Link className="button button-text" to={`/backoffice/marketplace/reports/${report.id}`}>
+                <Link className="button button-text" to={route + '/' + report.id}>
                   Revisar denúncia
                 </Link>
               </article>
@@ -53,7 +85,7 @@ function ReportQueue() {
             page={page}
             hasMore={request.data.hasMore}
             label="Páginas de denúncias"
-            change={(next) => setParams({ page: String(next) })}
+            change={(next) => setParams({ page: String(next), ...(kind === 'order' ? { status } : {}) })}
           />
         </>
       )}
@@ -63,49 +95,60 @@ function ReportQueue() {
 export function MarketplaceReportDetailPage() {
   return (
     <AuthenticatedArea area="backoffice">
-      <ReportDetail />
+      <ReportDetail kind="proposal" />
     </AuthenticatedArea>
   );
 }
-function ReportDetail() {
+export function MarketplaceOrderReportDetailPage() {
+  return (
+    <AuthenticatedArea area="backoffice">
+      <ReportDetail kind="order" />
+    </AuthenticatedArea>
+  );
+}
+function ReportDetail({ kind }: { kind: ReportKind }) {
+  const { route, title } = reportPages[kind];
   const { id } = useParams(),
-    request = useJourneyRead<OperatorReportDetail>(`${path}/${encodeURIComponent(id ?? '')}`);
+    request = useJourneyRead<ReportDetailView>('/api' + route + '/' + encodeURIComponent(id ?? ''));
   return (
     <section className="avulso-page container">
-      <Link className="button button-text" to="/backoffice/marketplace/reports">
-        Denúncias do marketplace
+      <Link className="button button-text" to={route}>
+        {title}
       </Link>
-      <h1>Revisar denúncia</h1>
+      <h1>{kind === 'order' ? 'Revisar denúncia de pedido' : 'Revisar denúncia'}</h1>
       {!request.data || request.error ? (
         <RequestState error={request.error} retry={request.retry} label="esta denúncia" />
       ) : (
         <ReportDecision
           key={`${request.data.report.id}:${request.data.report.reportRevision}`}
           data={request.data}
+          endpoint={'/api' + route}
           reload={request.retry}
         />
       )}
     </section>
   );
 }
-function ReportDecision({ data, reload }: { data: OperatorReportDetail; reload: () => void }) {
+function ReportDecision({ data, endpoint, reload }: { data: ReportDetailView; endpoint: string; reload: () => void }) {
   const [reason, setReason] = useState(''),
     [hide, setHide] = useState(false),
     [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null),
     [conflict, setConflict] = useState(false);
+  const target = data.context && 'message' in data.context ? data.context.message : null;
+  const canHide = !!data.report.messageId && (!('orderId' in data.report) || target?.contentState === 'visible');
   async function decide(action: 'resolve' | 'dismiss') {
     if (pending || !reason.trim()) return;
     setPending(true);
     setError(null);
     setConflict(false);
     try {
-      await apiJson(`${path}/${data.report.id}/decisions`, {
+      await apiJson(`${endpoint}/${data.report.id}/decisions`, {
         method: 'POST',
         body: {
           expectedRevision: data.report.reportRevision,
           action,
-          hideMessage: action === 'resolve' && hide,
+          hideMessage: action === 'resolve' && canHide && hide,
           reason: reason.trim(),
         },
       });
@@ -123,33 +166,17 @@ function ReportDecision({ data, reload }: { data: OperatorReportDetail; reload: 
         {reportCategories[data.report.category]} · {reportStates[data.report.status]} ·{' '}
         {mentorDate(data.report.createdAt)}
       </p>
+      {'orderId' in data.report && <Link className="button button-text" to={'/backoffice/marketplace/orders/' + data.report.orderId}>
+        Consultar situação do pedido
+      </Link>}
       {data.context ? (
         <section className="avulso-card moderation-context">
           <h2>Contexto autorizado da denúncia</h2>
           <h3>Motivo informado</h3>
           <p className="request-summary">{data.context.description}</p>
-          {data.context.document && (
-            <details>
-              <summary>Condições da proposta denunciada · versão {data.context.proposalVersion}</summary>
-              <OfferDocument document={data.context.document} />
-            </details>
+          {'messages' in data.context ? <ProposalReportContext context={data.context} /> : target && (
+            <ReportMessage message={target} reported />
           )}
-          <ol className="conversation-messages">
-            {data.context.messages.map((message) => (
-              <li className="conversation-message" key={message.id}>
-                <strong>
-                  {message.reported ? 'Mensagem denunciada' : 'Mensagem de contexto'} ·{' '}
-                  {message.sender === 'client' ? 'Cliente deste pedido' : 'Mentor'}
-                </strong>
-                <p>
-                  {message.contentState === 'removed'
-                    ? 'Conteúdo removido.'
-                    : (message.body ?? 'Conteúdo indisponível.')}
-                </p>
-                <time dateTime={message.createdAt}>{mentorDate(message.createdAt)}</time>
-              </li>
-            ))}
-          </ol>
         </section>
       ) : (
         <p className="request-notice">
@@ -186,7 +213,7 @@ function ReportDecision({ data, reload }: { data: OperatorReportDetail; reload: 
               disabled={pending}
             />
           </label>
-          {data.report.messageId && (
+          {canHide && (
             <label>
               <input
                 type="checkbox"
@@ -214,5 +241,36 @@ function ReportDecision({ data, reload }: { data: OperatorReportDetail; reload: 
         </form>
       )}
     </>
+  );
+}
+
+function ProposalReportContext({ context }: { context: NonNullable<OperatorReportDetail['context']> }) {
+  return (
+    <>
+      {context.document && (
+        <details>
+          <summary>Condições da proposta denunciada · versão {context.proposalVersion}</summary>
+          <OfferDocument document={context.document} />
+        </details>
+      )}
+      <ol className="conversation-messages">
+        {context.messages.map(message => <li key={message.id}>
+          <ReportMessage message={message} reported={message.reported} />
+        </li>)}
+      </ol>
+    </>
+  );
+}
+
+function ReportMessage({ message, reported }: {
+  message: NonNullable<NonNullable<OperatorMarketplaceOrderReportDetail['context']>['message']>;
+  reported: boolean;
+}) {
+  return (
+    <article className="conversation-message">
+      <strong>{reported ? 'Mensagem denunciada' : 'Mensagem de contexto'} · {message.sender === 'client' ? 'Cliente deste pedido' : 'Mentor'}</strong>
+      <p>{message.contentState === 'removed' ? 'Conteúdo removido.' : (message.body ?? 'Conteúdo indisponível.')}</p>
+      <time dateTime={message.createdAt}>{mentorDate(message.createdAt)}</time>
+    </article>
   );
 }
