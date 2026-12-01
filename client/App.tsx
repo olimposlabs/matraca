@@ -70,6 +70,8 @@ const ServiceCheckoutPage = lazy(() => import('./service-checkout').then(page =>
 const ServiceOrdersPage = lazy(() => import('./service-orders').then(page => ({ default: page.ServiceOrdersPage })));
 const ServiceOrderPage = lazy(() => import('./service-orders').then(page => ({ default: page.ServiceOrderPage })));
 const MarketplaceNotificationsPage = lazy(() => import('./marketplace-notifications').then(page => ({ default: page.MarketplaceNotificationsPage })));
+const MentorMarketplaceFinancePage = lazy(() => import('./marketplace-finance').then(page => ({ default: page.MentorMarketplaceFinancePage })));
+const MarketplacePayoutRecoveryPage = lazy(() => import('./marketplace-finance').then(page => ({ default: page.MarketplacePayoutRecoveryPage })));
 const BlockedPeoplePage = lazy(() => import('./blocked-people').then(page => ({ default: page.BlockedPeoplePage })));
 const HelpRequestsPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestsPage })));
 const HelpRequestCreatePage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestCreatePage })));
@@ -85,6 +87,8 @@ const MarketplaceReportsPage = lazy(() => import('./marketplace-reports').then(p
 const MarketplaceReportDetailPage = lazy(() => import('./marketplace-reports').then(page => ({ default: page.MarketplaceReportDetailPage })));
 const MarketplaceOrderReportsPage = lazy(() => import('./marketplace-reports').then(page => ({ default: page.MarketplaceOrderReportsPage })));
 const MarketplaceOrderReportDetailPage = lazy(() => import('./marketplace-reports').then(page => ({ default: page.MarketplaceOrderReportDetailPage })));
+const MarketplaceServiceCasesPage = lazy(() => import('./marketplace-service-cases').then(page => ({ default: page.MarketplaceServiceCasesPage })));
+const MarketplaceServiceCaseDetailPage = lazy(() => import('./marketplace-service-cases').then(page => ({ default: page.MarketplaceServiceCaseDetailPage })));
 
 const waveformHeights = [18, 30, 23, 42, 57, 36, 25, 48, 68, 52, 31, 44, 60, 79, 65, 43, 29, 46, 63, 48, 34, 54, 72, 49, 31, 45, 58, 35, 25, 39, 22, 14];
 
@@ -352,6 +356,7 @@ function AppShell() {
       '/mentor/services': 'Meus atendimentos — Matraca',
       '/app/notifications': 'Notificações — Matraca',
       '/mentor/notifications': 'Notificações do mentor — Matraca',
+      '/mentor/finance': 'Financeiro do mentor — Matraca',
       '/backoffice/marketplace/orders': 'Pedidos de serviços — Matraca',
       '/app/blocked-people': 'Pessoas bloqueadas — Matraca',
       '/mentor/blocked-people': 'Pessoas bloqueadas — Matraca',
@@ -361,6 +366,8 @@ function AppShell() {
       '/mentor/proposals': 'Minhas propostas — Matraca',
       '/backoffice/marketplace/reports': 'Denúncias do marketplace — Matraca',
       '/backoffice/marketplace/order-reports': 'Denúncias de pedidos — Matraca',
+      '/backoffice/marketplace/cases': 'Casos de atendimento — Matraca',
+      '/backoffice/marketplace/payouts': 'Repasses com falha — Matraca',
       '/mentor/offers': 'Minhas ofertas — Matraca',
       '/mentor/offers/new': 'Criar oferta — Matraca',
       '/offers': 'Serviços dos mentores — Matraca',
@@ -399,7 +406,7 @@ function AppShell() {
       '/admin/billing': 'Faturamento — Matraca',
       '/backoffice/billing': 'Faturamento — Matraca',
     };
-    document.title = titles[location.pathname] ?? (/^\/(app|mentor)\/services\//.test(location.pathname) || location.pathname.startsWith('/backoffice/marketplace/orders/') ? 'Pedido de serviço — Matraca' : /^\/(app|mentor)\/proposals\//.test(location.pathname) ? 'Proposta privada — Matraca' : /^\/(app|mentor)\/requests\//.test(location.pathname) ? 'Pedido de ajuda — Matraca' : (/^\/backoffice\/marketplace\/(?:order-)?reports\//.test(location.pathname)) ? 'Revisar denúncia — Matraca' : location.pathname.startsWith('/mentor/offers/') ? 'Minha oferta — Matraca' : location.pathname.startsWith('/offers/') ? 'Serviço de mentor — Matraca' : location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
+    document.title = titles[location.pathname] ?? (location.pathname.startsWith('/backoffice/marketplace/cases/') ? 'Revisar caso de atendimento — Matraca' : /^\/(app|mentor)\/services\//.test(location.pathname) || location.pathname.startsWith('/backoffice/marketplace/orders/') ? 'Pedido de serviço — Matraca' : /^\/(app|mentor)\/proposals\//.test(location.pathname) ? 'Proposta privada — Matraca' : /^\/(app|mentor)\/requests\//.test(location.pathname) ? 'Pedido de ajuda — Matraca' : (/^\/backoffice\/marketplace\/(?:order-)?reports\//.test(location.pathname)) ? 'Revisar denúncia — Matraca' : location.pathname.startsWith('/mentor/offers/') ? 'Minha oferta — Matraca' : location.pathname.startsWith('/offers/') ? 'Serviço de mentor — Matraca' : location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
     if (!location.hash) window.scrollTo(0, 0);
   }, [location.pathname, location.hash]);
 
@@ -437,6 +444,7 @@ function AppShell() {
             <Route path="/mentor/services/:id" element={<ServiceOrderPage side="mentor" />} />
             <Route path="/app/notifications" element={<MarketplaceNotificationsPage />} />
             <Route path="/mentor/notifications" element={<MarketplaceNotificationsPage side="mentor" />} />
+            <Route path="/mentor/finance" element={<MentorMarketplaceFinancePage />} />
             <Route path="/backoffice/marketplace/orders" element={<ServiceOrdersPage side="operator" />} />
             <Route path="/backoffice/marketplace/orders/:id" element={<ServiceOrderPage side="operator" />} />
             <Route path="/app/blocked-people" element={<BlockedPeoplePage />} />
@@ -457,6 +465,9 @@ function AppShell() {
             <Route path="/backoffice/marketplace/reports/:id" element={<MarketplaceReportDetailPage />} />
             <Route path="/backoffice/marketplace/order-reports" element={<MarketplaceOrderReportsPage />} />
             <Route path="/backoffice/marketplace/order-reports/:id" element={<MarketplaceOrderReportDetailPage />} />
+            <Route path="/backoffice/marketplace/cases" element={<MarketplaceServiceCasesPage />} />
+            <Route path="/backoffice/marketplace/cases/:id" element={<MarketplaceServiceCaseDetailPage />} />
+            <Route path="/backoffice/marketplace/payouts" element={<MarketplacePayoutRecoveryPage />} />
             <Route path="/mentor/offers" element={<MentorOffersPage />} />
             <Route path="/mentor/offers/new" element={<OfferCreatePage />} />
             <Route path="/mentor/offers/:id" element={<OfferEditPage />} />

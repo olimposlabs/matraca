@@ -77,6 +77,12 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 4. Para relatar um problema com a conversa, use a denúncia no pedido. No backoffice, **Denúncias de pedidos** reúne esses casos. Quando a denúncia se refere a uma mensagem da proposta, ela segue o histórico de moderação da proposta.
 5. Se revogar a gravação original após receber uma avaliação humana, a opção de esclarecimento é retirada. A versão assinada continua disponível para consulta e aceite durante a retenção do pedido.
 
+### Casos de atendimento e extrato
+
+1. Nos detalhes do pedido, abra **Atendimento do pedido**. Escolha um motivo disponível, registre o relato e acompanhe a decisão. Para ausência, indique o encontro correspondente. No mesmo painel, o cliente e o mentor podem registrar suas manifestações.
+2. No backoffice, abra **Casos de atendimento**. Consulte ocorrências, horários, declarações e datas de entrega que o caso apresenta. Registre o motivo da decisão e indique o valor quando houver estorno. A autorização de repasse exige uma escolha expressa.
+3. O pedido mostra o valor devolvido na simulação. Em **Financeiro**, o mentor acompanha os saldos e abre o comprovante de cada lançamento pelo extrato.
+
 ## Escola, professores e aluno parceiro
 
 1. Entre no parceiro com `admin@parceiro.test`. Abra Pessoas e turmas para gerir escolas, professores, certificações, alunos e grupos.

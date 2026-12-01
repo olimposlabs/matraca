@@ -7,6 +7,7 @@ export function configuration(overrides: { databaseUrl?: string; storageRoot?: s
     storageRoot: resolve(overrides.storageRoot ?? process.env.STORAGE_ROOT ?? '.data/local/objects'),
     port: Number(process.env.PORT ?? 3001),
     marketplaceRemindersEnabled: process.env.MATRACA_MARKETPLACE_REMINDERS !== '0',
+    marketplacePayoutsEnabled: process.env.MATRACA_MARKETPLACE_PAYOUTS !== '0',
   };
 }
 export function localHostname(host: string | undefined): string | null {

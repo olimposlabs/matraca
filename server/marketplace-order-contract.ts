@@ -98,6 +98,8 @@ export interface MarketplaceOrder {
   document: PublishedOfferDocument | null;
   documentState: 'available' | 'removed';
   finance: MoneySnapshot;
+  refundedGrossCents: number;
+  serviceCaseOpen: boolean;
   cancellationReason: OrderCancellationReason | null;
   cancellationPending: boolean;
   cancellationMode: MarketplaceCancellationMode | null;

@@ -40,6 +40,8 @@ export async function readMarketplaceOrderQueueTx(
     LEFT JOIN marketplace_private_lesson_cases lesson_case ON (lesson_case.org_id,lesson_case.order_id)=(o.org_id,o.id)
     LEFT JOIN marketplace_development_programs program ON (program.org_id,program.order_id)=(o.org_id,o.id)
     LEFT JOIN marketplace_program_cases program_case ON (program_case.org_id,program_case.order_id)=(o.org_id,o.id)
+    LEFT JOIN marketplace_service_cases active_case
+      ON (active_case.org_id,active_case.order_id)=(o.org_id,o.id) AND active_case.status='open'
     LEFT JOIN marketplace_program_plan_versions plan
       ON (plan.org_id,plan.order_id,plan.version)=(program.org_id,program.order_id,program.plan_version)
     CROSS JOIN LATERAL (
@@ -87,7 +89,8 @@ export async function readMarketplaceOrderQueueTx(
     ) checkout ON true
     CROSS JOIN LATERAL (
       SELECT o.status='awaiting_inputs' AND payment.status='approved' AND access.content_scope AS active,
-        o.human_review_cancellation_pending_at IS NOT NULL OR lesson_case.order_id IS NOT NULL OR program_case.order_id IS NOT NULL AS has_case
+        active_case.id IS NOT NULL OR o.human_review_cancellation_pending_at IS NOT NULL
+          OR lesson_case.order_id IS NOT NULL OR program_case.order_id IS NOT NULL AS has_case
     ) workflow
     CROSS JOIN LATERAL (
       SELECT workflow.active AND NOT workflow.has_case AS live,
@@ -160,7 +163,7 @@ export async function readMarketplaceOrderQueueTx(
         CASE WHEN choices.owner='operation' THEN 'operation'
           WHEN choices.owner IN ($3,'both') THEN 'action' ELSE 'waiting' END AS state
       FROM (VALUES
-        (0,'operation','operation',NULL::timestamptz,workflow.has_case AND o.status<>'cancelled'),
+        (0,'operation','operation',NULL::timestamptz,active_case.id IS NOT NULL OR workflow.has_case AND o.status<>'cancelled'),
         (5,'unavailable','other',NULL::timestamptz,NOT access.content_scope AND NOT workflow.has_case AND o.status='awaiting_inputs'),
         (10,'checkout_expired','other',o.checkout_expires_at,checkout.expired),
         (10,'payment','client',o.checkout_expires_at,payment.status='pending' AND checkout.eligible AND NOT checkout.expired),
@@ -183,7 +186,8 @@ export async function readMarketplaceOrderQueueTx(
           AND o.status='awaiting_inputs' AND review.status='delivered'),
         (20,'respond_to_reschedule','both',reschedule.expires_at,commands.live AND reschedule.expires_at IS NOT NULL),
         (CASE WHEN workflow.has_case THEN -1 ELSE 20 END,'report_attendance','both',appointment.ends_at,workflow.active
-          AND (NOT workflow.has_case OR lesson_case.reason='absence_reported' OR program_case.reason='absence_reported')
+          AND (NOT workflow.has_case OR lesson_case.reason='absence_reported' OR program_case.reason='absence_reported'
+            OR active_case.reason='absence_reported' AND lesson_case.order_id IS NULL AND program_case.order_id IS NULL)
           AND (o.service_type='private_lesson' OR o.service_type=ANY($9::text[])) AND appointment.ends_at<=$4
           AND (CASE WHEN $3='client' THEN appointment.client_claim ELSE appointment.mentor_claim END) IS NULL),
         (26,'add_meeting_location','mentor',CASE WHEN appointment.starts_at>$4 THEN appointment.starts_at ELSE appointment.ends_at END,

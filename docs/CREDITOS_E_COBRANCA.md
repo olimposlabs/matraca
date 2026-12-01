@@ -62,13 +62,21 @@ Créditos provenientes do curso, de compras extras ou de concessões manuais pre
 
 As ofertas de aula particular, avaliação humana e mentoria com plano apresentam valores em BRL. O servidor recebe preço inteiro positivo em centavos e guarda o valor na versão publicada da oferta. Cada mentor informa o preço de demonstração do serviço. Propostas privadas também registram preço em reais. Selecionar uma proposta reserva a escolha até o prazo exibido. O preço do atendimento humano é separado do saldo de créditos de IA.
 
-A AV09 congela bruto, comissão, líquido do mentor e versão da política no pedido. A comissão de demonstração é de 1.000 pontos-base. O servidor calcula o resultado inteiro, arredondando meio centavo para cima, e calcula o líquido subtraindo a comissão do bruto. Em um pedido simulado de R$ 100,00, a comissão é R$ 10,00 e o líquido é R$ 90,00. Estorno integral grava os mesmos valores com sinal oposto e referência à captura. A disponibilidade de contratação acompanha a entrega de cada serviço. [Checkout simulado](technical/MARKETPLACE.md#av09--pedidos-e-checkout-simulado)
+A AV09 congela bruto, comissão, líquido do mentor e versão da política no pedido. A comissão de demonstração é de 1.000 pontos-base. O servidor calcula o resultado inteiro, arredondando meio centavo para cima, e calcula o líquido subtraindo a comissão do bruto. Em um pedido simulado de R$ 100,00, a comissão é R$ 10,00 e o líquido é R$ 90,00. O estorno referencia a captura e grava valores com sinal oposto. A disponibilidade de contratação acompanha a entrega de cada serviço. [Checkout simulado](technical/MARKETPLACE.md#av09--pedidos-e-checkout-simulado)
 
 A avaliação humana usa pagamento simulado separado da carteira de IA. Em trabalho iniciado, o cancelamento solicitado pelo cliente ou pela operação encaminha o pedido para decisão operacional e conserva os movimentos. O cancelamento voluntário pelo mentor e o cancelamento anterior ao início usam estorno integral simulado. [Avaliação humana](technical/MARKETPLACE.md#av11--avaliação-humana-avulsa)
 
 A aula particular confirma o horário com a captura simulada e congela a política de cancelamento no comprovante. O cancelamento do cliente com 24 horas ou mais de antecedência reverte integralmente a captura. Abaixo de 24 horas e em caso de ausência ou contestação, a operação recebe o caso com os lançamentos preservados. [Agenda e aula particular](technical/MARKETPLACE.md#av12--agenda-e-aula-particular)
 
 A mentoria com plano congela sua política financeira junto do primeiro horário. Antes de qualquer atividade e com pelo menos 24 horas para o primeiro encontro, o cliente pode cancelar com estorno integral simulado. A desistência do mentor antes de atividade permite estorno integral. Casos após o início do trabalho, próximos ao primeiro encontro ou contestados mantêm a captura até decisão operacional. [Mentoria com plano](technical/MARKETPLACE.md#av13--mentoria-e-plano-de-desenvolvimento)
+
+### Estorno e repasse na simulação
+
+A operação pode devolver parte do saldo capturado ou o saldo restante inteiro. Para cada devolução, o ledger calcula a comissão sobre o **total devolvido até então**, na proporção da comissão congelada na captura, arredondando meio centavo para cima. O lançamento devolve a diferença em relação à comissão já revertida. O líquido revertido é a diferença entre o bruto e a comissão da parcela.
+
+Em uma captura de R$ 100,00 com comissão de R$ 10,00, um estorno de R$ 33,33 reverte R$ 3,33 de comissão e R$ 30,00 do mentor. Se os R$ 90,00 já haviam sido liquidados na simulação, o extrato registra uma compensação de R$ 30,00 vinculada ao estorno. Devolver os R$ 66,67 restantes reverte os R$ 6,67 de comissão e R$ 60,00 remanescentes. Captura, estornos, repasse e compensações continuam consultáveis.
+
+A fila só liquida o saldo elegível com aceite registrado ou decisão expressa da operação. Disputa aberta ou suspensão retém a liquidação. O extrato do mentor separa bruto capturado, devoluções, comissão líquida, líquido dos serviços, valores aguardando repasse, valores retidos, repasses simulados e compensações. A carteira de créditos de IA é independente. [Casos e finanças](technical/MARKETPLACE.md#av15--casos-de-serviço-e-financeiro)
 
 ## Créditos extras no white label
 

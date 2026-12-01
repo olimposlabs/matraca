@@ -8,6 +8,7 @@ import type { MarketplaceParticipantsScope } from './marketplace-access-scope.js
 import type { MarketplaceBooking } from './marketplace-calendar-contract.js';
 import type { MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
 import { lockMarketplaceCalendarTx } from './marketplace-calendars.js';
+import { marketplaceOrderBookingRequirements } from './marketplace-order-cancellation.js';
 import { confirmMarketplaceBookingHoldTx, readAdmissibleMarketplaceBookingHoldTx } from './marketplace-bookings.js';
 import {
   cancelMarketplaceOrderSchema, checkoutConfirmSchema, checkoutPreviewSchema, checkoutSlotSearchSchema, MarketplaceOrderError,
@@ -31,6 +32,7 @@ import { initializeMarketplacePrivateLessonTx, openMarketplacePrivateLessonCaseT
 import { initializeMarketplaceProgramTx, openMarketplaceProgramCaseTx,
   readMarketplaceProgramCancellationIntentTx } from './marketplace-programs.js';
 import { cancelMarketplaceMaterialReaders } from './marketplace-material-retention.js';
+import { refundOpenMarketplaceCaseForCancellationTx } from './marketplace-service-cases.js';
 
 const bodyLimit = { bodyLimit: 8192 };
 
@@ -196,6 +198,11 @@ async function cancel(
       || (input.expectedBookingId && view.booking?.id !== input.expectedBookingId)
       || (input.expectedCancellationMode && view.cancellationMode !== input.expectedCancellationMode)) throw orderConflict();
     const actor = participant(scope), intent = { clientKey: input.clientKey, fingerprint };
+    if (view.cancellationMode === 'full_refund' && scope.actorSide === 'client'
+      && await refundOpenMarketplaceCaseForCancellationTx(client, scope, row, intent, { clock: runtime.clock, bookingRequirements: runtime })) {
+      return { order: await readMarketplaceOrderTx(client, scope, orderId, runtime), replay: false, applied: true, simulated: true as const };
+    }
+    if (view.serviceCaseOpen) throw orderConflict();
     if (view.cancellationMode === 'operational') {
       const details = { actor: scope.actorSide, now: new Date(view.serverNow),
         intent: { ...intent, actorOrgId: actor.orgId, actorUserId: actor.userId } };
@@ -222,8 +229,7 @@ export async function registerMarketplaceOrders(
   // Older isolated payment/material tests explicitly force a service on to build orders before upload.
   const runtime: MarketplaceOrderRuntime = { services, clock,
     requireReviewMedia: fixture?.requireHumanReviewMedia === true || !fixture?.services.includes('human_review'),
-    requireLessonBooking: fixture?.requirePrivateLessonBooking === true || !fixture?.services.includes('private_lesson'),
-    requireProgramBooking: fixture?.requireDevelopmentMentoringBooking === true || !fixture?.services.includes('development_mentoring'),
+    ...marketplaceOrderBookingRequirements(fixture),
   };
   app.post(`${customer}/slots`, bodyLimit, request => {
     assertMutation(request);

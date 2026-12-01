@@ -100,7 +100,7 @@ function TodayService() {
     <div className="avulso-actions">
       <Link className="button button-secondary" to={orderPath}>Acompanhar pedido<ArrowRight size={16} aria-hidden="true" /></Link>
       {(attention.state === 'operation' || attention.overdue) && (
-        <Link className="button button-text" to={`${orderPath}#order-conversation`}>Ajuda com este atendimento</Link>
+        <Link className="button button-text" to={`${orderPath}#service-cases`}>Ajuda com este atendimento</Link>
       )}
     </div>
   </article>;

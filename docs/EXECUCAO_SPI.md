@@ -25,8 +25,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV11 | Concluída tecnicamente | PR #75, merge `5d61652`; fechamento PR #76, merge `9d3c56d`; CI/revisões e smoke de 90 regressões mais Chromium |
 | AV12 | Concluída tecnicamente | PR #77, merge `e673570`; fechamento PR #78, merge `35725bd`; CI e revisões verdes, 148 regressões e Chromium no merge |
 | AV13 | Concluída tecnicamente | PR #79, merge `07134bd`; fechamento PR #80, merge `5b2bc12`; CI e revisões verdes, 148 regressões e nove verificações Chromium no merge |
-| AV14 | Em implementação | Base `5b2bc12`, painéis, conversas, notificações e página Hoje |
-| AV15–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV14 | Concluída tecnicamente | PR #81, merge `c6b2a3f`; fechamento PR #82, merge `8a18452`; CI e revisões verdes, 118 regressões e 12 verificações Chromium no merge |
+| AV15 | Em revisão | PR #83, base `8a18452`; casos de serviço, estornos e repasses simulados |
+| AV16–AV17 | Aguardando as fases anteriores | Dependem do gate técnico e documental da fase precedente |
 
 #### AV01 — baseline e fronteiras
 
@@ -325,6 +326,22 @@ A revisão independente confirmou a separação de participantes, versões e esc
 O head `9d302c20fcae56599c58a41e926d3b2889c1524f` passou nos 976 testes locais em 87 arquivos, lint, tipos, build, CSP/HMR e restauração com a conexão restrita. A segunda revisão independente passou 28 regressões no mesmo SHA e confirmou os três ajustes. O Codex encerrou sem achados, e os 23 roteiros Chromium passaram no Business E2E da PR. [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46547979879) · [Business E2E da PR](https://github.com/olimposlabs/matraca/actions/runs/46547979924) · [Veredito Codex](https://github.com/olimposlabs/matraca/pull/81#issuecomment-7296810812)
 
 A integração funcional ocorreu em `c6b2a3f7067be5df8dab0662904b7a0142591c3c` com a mesma árvore do head validado. Passaram 118 testes de regressão em 15 arquivos, build, migrações e restauração com runtime restrito. Os dois roteiros Chromium passaram 12 critérios no merge com dados sintéticos. O merge acionou CI e Business E2E na main. Deploy não aplicável. A homologação manual continua posterior. [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46549419239) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46549419443)
+
+O fechamento documental da AV14 integrou em `8a184522c216c81c3243e2217c0621ec29c3e481`. Passaram CI, revisão independente e Codex no head `01fc9c468f599d9d75e56b93badf2a0a4e756127`. Os checks funcionais e documentais passaram na main. [PR #82](https://github.com/olimposlabs/matraca/pull/82) · [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46549661115) · [CI documental na main](https://github.com/olimposlabs/matraca/actions/runs/46550452671)
+
+#### AV15 — baseline e fronteiras
+
+Branch `codex/av15-disputes-and-finance`, base `8a184522c216c81c3243e2217c0621ec29c3e481`. Escopo AM24–AM26 e AM28–AM31. Unificar casos dos três serviços, preservar registro dos encaminhamentos anteriores e aplicar decisões auditadas por revisão. A decisão e os efeitos no pedido e no ledger são atômicos. Operação usa fatos mínimos e respostas autorizadas em cada caso.
+
+O repasse simulado depende de prova durável de aceite ou decisão aplicável, com retenção durante disputa. Estorno parcial distribui comissão proporcionalmente sobre a captura original e o integral devolve o saldo remanescente. Ajustes após liquidação têm lançamentos próprios. A reversão suspende novas liquidações e conserva consulta e compensações. Validar concorrência, reenvio, falha de worker, expurgo e conciliação. A homologação manual permanece posterior.
+
+As migrações 037 e 038 acrescentam o ledger de ajustes, a autorização e fila de repasse e o caso com revisão e auditoria. Fatos dos três serviços convergem para a fila operacional. Manifestações exigem escopo e a decisão encerra o atendimento, revalida o saldo e preserva ocorrências passadas. A retenção remove os textos do caso e preserva os comprovantes e a prova do aceite. [Contrato técnico](technical/MARKETPLACE.md#av15--casos-de-serviço-e-financeiro) · [Política simulada](CREDITOS_E_COBRANCA.md#estorno-e-repasse-na-simulação) · [Operações](OPERATIONS.md#casos-de-serviço-e-repasse-local)
+
+O roteiro Chromium da AV15 usa cliente, mentor e operador sintéticos. Confere caso em 360 px e isolamento de conta, resposta protegida, revisão obsoleta com rascunho preservado, estorno após repasse e encaminhamentos de aula e programa. O ensaio de banco usa conexão restrita antes e depois de restaurar o schema e verifica estorno parcial e autorização persistida.
+
+A revisão independente da primeira versão identificou que um caso aberto podia interferir no estorno integral garantido e que a retirada do conteúdo podia ocultar uma suspensão anterior ao aceite. O fluxo usa a mesma regra contratual no pedido e no caso, e o repasse reconsulta a suspensão mesmo após a retirada do documento. A fila de operação permite reencaminhar falhas com auditoria. Ao voltar à aba, os dados do caso são revalidados e o formulário mantém o rascunho. Após expurgo, a decisão usa o fundamento estruturado e o comprovante. [PR #83](https://github.com/olimposlabs/matraca/pull/83)
+
+A segunda leitura identificou a janela entre suspensão e conciliação e o reenvio de resposta após perda de conexão. A prova do estorno integral é reconsultada antes da decisão e preservada antes da remoção da agenda. Se a resposta da API se perde, uma tentativa com o mesmo texto reutiliza a revisão e a chave originais.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

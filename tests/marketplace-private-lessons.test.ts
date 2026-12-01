@@ -177,6 +177,9 @@ describe('AV12: encontro particular, presença e entrega', () => {
       clientKey: randomUUID(), consentConfirmed: true,
     })).statusCode).toBe(409);
     expect((await f.call(item.buyer, `${item.lessonPath}/accept`, 'POST', acceptInput)).json().replay).toBe(true);
+    expect((await f.db.query(`SELECT a.kind,j.state FROM marketplace_payout_authorizations a
+      JOIN marketplace_payout_jobs j USING(org_id,order_id) WHERE a.order_id=$1`, [item.order.id])).rows)
+      .toEqual([{ kind: 'acceptance', state: 'queued' }]);
     await expect(f.db.query(`UPDATE marketplace_private_lessons SET summary='Outro texto',revision=revision+1 WHERE order_id=$1`,
       [item.order.id])).rejects.toMatchObject({ code: '23514' });
     const notices = await f.db.query(`SELECT kind,recipient_id FROM marketplace_private_lesson_outbox

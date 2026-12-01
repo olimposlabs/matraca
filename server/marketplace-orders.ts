@@ -5,36 +5,32 @@ import { requireIdentity } from './auth.js';
 import type { MarketplaceService, MarketplaceServiceAvailability } from './marketplace-access.js';
 import { withMarketplaceActor, type MarketplaceParticipantsScope } from './marketplace-access-scope.js';
 import type { MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
-import type { MarketplaceBooking } from './marketplace-calendar-contract.js';
 import {
   insertMarketplaceBookingHoldTx, readMarketplaceOrderBookingTx,
 } from './marketplace-bookings.js';
 import { listMarketplaceSlotsTx, lockMarketplaceCalendarTx, quoteMarketplaceSlotTx, type MarketplaceCalendarTarget } from './marketplace-calendars.js';
-import { hasMarketplacePrivateLessonOccurredTx, readMarketplacePrivateLessonCaseTx } from './marketplace-private-lessons.js';
+import { readMarketplacePrivateLessonCaseTx } from './marketplace-private-lessons.js';
 import { readMarketplaceProgramFinanceStateTx } from './marketplace-programs.js';
 import { readMarketplaceProgramWindowTx } from './marketplace-program-window.js';
 import { readMarketplaceOrderQueueTx } from './marketplace-order-attention.js';
 import type { MarketplaceUpcomingService } from './marketplace-order-attention-contract.js';
 import { publishedOfferDocumentSchema } from './mentor-offer-schema.js';
-import { marketplaceMoneySnapshot, marketplacePrivateLessonRefundHours, marketplaceProgramRefundHours } from './marketplace-payment-policy.js';
+import { marketplaceMoneySnapshot } from './marketplace-payment-policy.js';
+import { readMarketplaceOrderCancellationPolicyTx, requiresMarketplaceOrderBooking, type MarketplaceOrderBookingRequirements } from './marketplace-order-cancellation.js';
 import { hasMarketplaceReviewRecording, missingMarketplaceReviewRecording } from './marketplace-review-checkout.js';
 import { cancelMarketplaceOrderTx } from './marketplace-order-transitions.js';
+import { hasPendingMarketplaceSuspensionRefundRightTx } from './marketplace-service-case-suspensions.js';
 import { withMarketplaceCheckout,withMarketplaceOrder,readMarketplaceCheckoutSource,marketplaceOrderAdmission,orderMoney,orderMissing,orderConflict,
   type MarketplaceCheckoutSource,type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { MarketplaceOrderError,type CheckoutConfirm,type CheckoutPreview,type CheckoutPreviewInput,type CheckoutSlotSearch,type MarketplaceOrder,
   type MarketplaceOrderPage,type MarketplaceOrderList,type MarketplaceCancellationMode,type OrderStatus,type PaymentStatus } from './marketplace-order-contract.js';
 
-export interface MarketplaceOrderRuntime {
+export { requiresMarketplaceOrderBooking } from './marketplace-order-cancellation.js';
+
+export interface MarketplaceOrderRuntime extends MarketplaceOrderBookingRequirements {
   services: MarketplaceServiceAvailability;
   clock: MarketplaceCalendarClock;
   requireReviewMedia: boolean;
-  requireLessonBooking: boolean;
-  requireProgramBooking: boolean;
-}
-
-export function requiresMarketplaceOrderBooking(service: MarketplaceService, runtime: MarketplaceOrderRuntime): boolean {
-  return service === 'private_lesson' ? runtime.requireLessonBooking
-    : service === 'development_mentoring' && runtime.requireProgramBooking;
 }
 
 function checkoutQueueRules(runtime: MarketplaceOrderRuntime) {
@@ -99,31 +95,22 @@ export async function previewMarketplaceOrder(request:FastifyRequest,input:Check
    return previewView(client, source, await checkoutSlotQuote(client, scope, source, input.startsAt, now), now);
  });
 }
-type ProgramFinanceState = Awaited<ReturnType<typeof readMarketplaceProgramFinanceStateTx>>;
-
-async function cancellationMode(client: PoolClient, scope: MarketplaceParticipantsScope, row: MarketplaceOrderRow,
-  booking: MarketplaceBooking | null, lessonCase: boolean, program: ProgramFinanceState | null, now: Date,
-  runtime: MarketplaceOrderRuntime): Promise<MarketplaceCancellationMode | null> {
-  if (row.status === 'cancelled' || row.source_removed_at || row.human_review_cancellation_pending_at || lessonCase || program?.case) return null;
-  if (row.status === 'awaiting_payment') return 'void';
-  if (row.human_review_work_started_at && scope.actorSide !== 'mentor') return 'operational';
-  if (!booking && !requiresMarketplaceOrderBooking(row.service_type, runtime)) return 'full_refund';
-  if (row.service_type === 'private_lesson' && await hasMarketplacePrivateLessonOccurredTx(client, row.org_id, row.id)) return null;
-  if (program?.accepted) return null;
-  if (program && (!program.initialized || program.activityStarted || program.finalDelivered)) return 'operational';
-  const refundHours = row.service_type === 'private_lesson' ? marketplacePrivateLessonRefundHours(row.policy_version)
-    : marketplaceProgramRefundHours(row.policy_version);
-  if (booking?.status !== 'confirmed' || refundHours === null) return 'operational';
-  const refundDeadline = Date.parse(booking.startsAt) - refundHours * 3_600_000;
-  return scope.actorSide !== 'mentor' && now.getTime() > refundDeadline ? 'operational' : 'full_refund';
-}
-
 export async function readMarketplaceOrderTx(client:PoolClient,scope:MarketplaceParticipantsScope,id:string,
  runtime:MarketplaceOrderRuntime):Promise<MarketplaceOrder> {
- const row=(await client.query<MarketplaceOrderRow&{payment_status:PaymentStatus;document:unknown;content_removed_at:Date|null;server_now:Date}>(
-   `SELECT o.*,p.status AS payment_status,d.document,d.content_removed_at,clock_timestamp() AS server_now FROM marketplace_orders o
+ const row=(await client.query<MarketplaceOrderRow&{
+   payment_status:PaymentStatus;document:unknown;content_removed_at:Date|null;server_now:Date;
+   refunded_gross_cents:number;service_case_open:boolean;service_case_refund_protected:boolean;
+ }>(
+   `SELECT o.*,p.status AS payment_status,d.document,d.content_removed_at,clock_timestamp() AS server_now,
+       COALESCE((SELECT -sum(e.gross_delta_cents) FROM marketplace_money_entries e
+         WHERE (e.org_id,e.order_id)=(o.org_id,o.id) AND e.gross_delta_cents<0),0)::int AS refunded_gross_cents,
+       active_case.id IS NOT NULL AS service_case_open,
+       COALESCE(active_case.full_refund_protected,false) AS service_case_refund_protected
+     FROM marketplace_orders o
      JOIN marketplace_payments p ON(p.org_id,p.order_id)=(o.org_id,o.id)
-     LEFT JOIN marketplace_order_documents d ON(d.org_id,d.order_id)=(o.org_id,o.id) WHERE o.org_id=$1 AND o.id=$2`,[scope.orgId,id])).rows[0];
+     LEFT JOIN marketplace_order_documents d ON(d.org_id,d.order_id)=(o.org_id,o.id)
+     LEFT JOIN marketplace_service_cases active_case ON (active_case.org_id,active_case.order_id)=(o.org_id,o.id) AND active_case.status='open'
+     WHERE o.org_id=$1 AND o.id=$2`,[scope.orgId,id])).rows[0];
  if(!row||row.client_id!==scope.clientId||row.mentor_id!==scope.mentorId) throw orderMissing();
  const role=scope.actorSide==='client'?scope.clientActive:scope.actorSide==='mentor'?scope.mentorActive:false;
  const visible=role&&scope.partiesAvailable&&!row.content_removed_at&&!row.source_removed_at&&row.content_expires_at>row.server_now;
@@ -144,11 +131,20 @@ export async function readMarketplaceOrderTx(client:PoolClient,scope:Marketplace
  const lessonCase=isLesson?await readMarketplacePrivateLessonCaseTx(client,row.org_id,row.id):null;
  const program=row.service_type==='development_mentoring'?await readMarketplaceProgramFinanceStateTx(client,row):null;
  const programCase=program?.case??null;
- const cancel=orderAccess?await cancellationMode(client,scope,row,storedBooking,!!lessonCase,program,now,runtime):null;
+ const policy=orderAccess?await readMarketplaceOrderCancellationPolicyTx(client,row,scope.actorSide,now,runtime,{booking:storedBooking,program}):null;
+ const canReceiveRefund=orderAccess&&scope.actorSide==='client'&&row.status==='awaiting_inputs'
+   &&row.payment_status==='approved'&&row.refunded_gross_cents<row.gross_cents&&scope.partiesAvailable
+   &&!row.source_removed_at&&row.content_expires_at>now;
+ const protectedRefund=canReceiveRefund&&((row.service_case_open&&(row.service_case_refund_protected||policy==='full_refund'))
+   ||(policy!=='full_refund'&&await hasPendingMarketplaceSuspensionRefundRightTx(client,row,now)));
+ const cancel:MarketplaceCancellationMode|null=protectedRefund?'full_refund':
+   row.service_case_open||row.human_review_cancellation_pending_at||lessonCase||programCase?null:policy;
  return {id:row.id,viewer:scope.actorSide,serviceType:row.service_type,status:row.status,paymentStatus:row.payment_status,revision:row.revision,
    source,document,documentState:document?'available':'removed',finance:orderMoney(row),cancellationReason:row.cancellation_reason,
-   cancellationPending:!!row.human_review_cancellation_pending_at||lessonCase?.reason==='late_cancellation'||lessonCase?.reason==='privacy_removed'
-     ||programCase?.reason==='cancellation_requested'||programCase?.reason==='privacy_removed',
+   refundedGrossCents:row.refunded_gross_cents,serviceCaseOpen:orderAccess&&row.service_case_open,
+   cancellationPending:row.status!=='cancelled'&&(!!row.human_review_cancellation_pending_at
+     ||lessonCase?.reason==='late_cancellation'||lessonCase?.reason==='privacy_removed'
+     ||programCase?.reason==='cancellation_requested'||programCase?.reason==='privacy_removed'),
    cancellationMode:cancel,booking,lessonCase:orderAccess?lessonCase:null,programCase:orderAccess?programCase:null,
    checkoutExpiresAt:row.checkout_expires_at.toISOString(),serverNow:now.toISOString(),createdAt:row.created_at.toISOString(),
    contractedAt:row.contracted_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null,
@@ -244,7 +240,7 @@ export async function listMarketplaceOrders(request:FastifyRequest,input:Marketp
  const orders:MarketplaceOrderPage['orders']=[];
  for(const row of rows.slice(0,input.pageSize)) {
    const order=await readMarketplaceOrder(request,row.orderId,runtime,options);
-   const caseVisible=!!order.lessonCase||!!order.programCase||order.cancellationPending;
+   const caseVisible=!!order.lessonCase||!!order.programCase||order.cancellationPending||order.serviceCaseOpen;
    orders.push({...order,attention:order.document||caseVisible?row.attention:null});
  }
  return {orders,page:input.page,pageSize:input.pageSize,hasMore:rows.length>input.pageSize};

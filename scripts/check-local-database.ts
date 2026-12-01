@@ -10,7 +10,8 @@ import { createPasswordProvider } from '../server/passwords.js';
 import { requireRuntimeDatabase } from '../server/db-runtime.js';
 import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import { marketplaceMoneySnapshot } from '../server/marketplace-payment-policy.js';
-import { settleMarketplacePayment } from '../server/marketplace-payments.js';
+import { settleMarketplaceCaseRefundTx, settleMarketplacePayment } from '../server/marketplace-payments.js';
+import { authorizeMarketplacePayoutByDecisionTx } from '../server/marketplace-payouts.js';
 import { quoteMarketplaceSlotTx, saveMarketplaceCalendarTx } from '../server/marketplace-calendars.js';
 import { confirmMarketplaceBookingHoldTx, insertMarketplaceBookingHoldTx, readAdmissibleMarketplaceBookingHoldTx } from '../server/marketplace-bookings.js';
 import { applyMarketplacePaymentEffect } from '../server/marketplace-order-transitions.js';
@@ -385,6 +386,41 @@ async function checkRuntimeTables(db: Database) {
     await assert.rejects(() => client.query("UPDATE marketplace_order_messages SET body='Outro texto' WHERE id=$1", [messageId]),
       { code: '23514' });
     await client.query('ROLLBACK TO SAVEPOINT paid_conversation_immutable_probe');
+
+    const operationalCase = (await client.query<{ id: string; reason: string }>(`
+      SELECT id,reason FROM marketplace_service_cases WHERE (org_id,order_id)=($1,$2) AND status='open'`,
+    [orgId, programOrder.id])).rows[0];
+    assert.equal(operationalCase.reason, 'cancellation_requested');
+    const operatorOrg = (await client.query<{ id: string }>(
+      "SELECT id FROM orgs WHERE kind='backoffice' ORDER BY id LIMIT 1")).rows[0].id;
+    const operator = { orgId: operatorOrg, userId: randomUUID() };
+    await client.query(`INSERT INTO users(id,org_id,email,name,roles,status)
+      VALUES($1,$2,$3,'Operação sintética',ARRAY['operator'],'active')`,
+    [operator.userId, operator.orgId, `${operator.userId}@example.test`]);
+    const decisionId = randomUUID();
+    await client.query(`INSERT INTO marketplace_service_case_decisions
+      (id,org_id,order_id,case_id,action,release_payout,policy_version,requested_gross_cents,
+       refund_remaining,balance_before_cents,actor_org_id,actor_user_id,decided_at)
+      VALUES($1,$2,$3,$4,'refund',true,$5,3333,false,$6,$7,$8,clock_timestamp())`,
+    [decisionId, orgId, programOrder.id, operationalCase.id, programOrder.policy_version, programMoney.grossCents,
+      operator.orgId, operator.userId]);
+    const partial = await settleMarketplaceCaseRefundTx(client, programOrder, {
+      caseId: operationalCase.id, decisionId, actor: operator, grossCents: 3333,
+    });
+    assert.equal(partial.payment.status, 'approved');
+    assert.deepEqual(
+      [partial.refund.grossCents, partial.refund.commissionCents, partial.refund.mentorCents, partial.refund.remainingGrossCents],
+      [3333, 333, 3000, programMoney.grossCents - 3333],
+    );
+    await client.query(`UPDATE marketplace_service_cases SET status='resolved',resolved_at=clock_timestamp(),revision=revision+1
+      WHERE id=$1`, [operationalCase.id]);
+    await authorizeMarketplacePayoutByDecisionTx(client, programOrder, { caseId: operationalCase.id, decisionId });
+    assert.deepEqual((await client.query('SELECT state,attempts FROM marketplace_payout_jobs WHERE order_id=$1', [programOrder.id])).rows,
+      [{ state: 'queued', attempts: 0 }]);
+    await client.query('SAVEPOINT partial_refund_immutable_probe');
+    await assert.rejects(() => client.query('DELETE FROM marketplace_money_entries WHERE id=$1', [partial.refund.entryId]), { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT partial_refund_immutable_probe');
+    await client.query('SET CONSTRAINTS ALL IMMEDIATE');
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });

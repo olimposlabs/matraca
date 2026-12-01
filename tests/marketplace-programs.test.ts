@@ -229,6 +229,9 @@ describe('AV13: programa, plano assinado, atividade e aceite', () => {
     const accepted = (await item.send(item.buyer, '/accept', acceptance)).program;
     expect(accepted).toMatchObject({ status: 'completed', canAcceptFinal: false, canOpenCheckIn: false, final: delivered.final });
     expect((await item.send(item.buyer, '/accept', acceptance)).replay).toBe(true);
+    expect((await f.db.query(`SELECT a.kind,j.state FROM marketplace_payout_authorizations a
+      JOIN marketplace_payout_jobs j USING(org_id,order_id) WHERE a.order_id=$1`, [item.order.id])).rows)
+      .toEqual([{ kind: 'acceptance', state: 'queued' }]);
     expect((await item.get(item.mentor)).plan?.diagnosis).toBe(document.diagnosis);
     expect((await f.db.query('SELECT 1 FROM practice_tasks WHERE org_id=$1', [item.buyer.orgId])).rowCount).toBe(0);
   });

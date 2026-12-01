@@ -4,7 +4,7 @@ import { cancelMarketplaceMaterialReaders } from './marketplace-material-retenti
 import { orderConflict, orderMoney, type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { settleMarketplacePayment, type PaymentEffect } from './marketplace-payments.js';
 import { releaseRequestSelection } from './marketplace-selection-state.js';
-import { releaseMarketplaceBookingsTx } from './marketplace-bookings.js';
+import { releaseFutureMarketplaceBookingsTx, releaseMarketplaceBookingsTx } from './marketplace-bookings.js';
 import { invalidateMarketplacePrivateLessonRemindersTx } from './marketplace-private-lessons.js';
 
 type OrderActor = { orgId: string; userId: string } | null;
@@ -19,6 +19,7 @@ export async function applyMarketplacePaymentEffect(
   actor: OrderActor,
   reason: OrderCancellationReason | null,
   intent?: OrderEventIntent,
+  options?: { futureBookingsAfter: Date },
 ) {
   if (effect === 'none' || row.status === 'cancelled') return;
   const activated = effect === 'activate';
@@ -42,7 +43,9 @@ export async function applyMarketplacePaymentEffect(
   }
   if (!activated) {
     if (row.service_type !== 'human_review') {
-      await releaseMarketplaceBookingsTx(client, row.org_id, row.id, reason === 'privacy_removed' ? 'privacy_removed' : 'order_cancelled');
+      const bookingReason = reason === 'privacy_removed' ? 'privacy_removed' : 'order_cancelled';
+      if (options) await releaseFutureMarketplaceBookingsTx(client, row.org_id, row.id, bookingReason, options.futureBookingsAfter);
+      else await releaseMarketplaceBookingsTx(client, row.org_id, row.id, bookingReason);
     }
     if (row.service_type === 'private_lesson') await invalidateMarketplacePrivateLessonRemindersTx(client, row);
     await cancelMarketplaceMaterialReaders(client, [], [row.id]);

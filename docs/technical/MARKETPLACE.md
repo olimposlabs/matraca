@@ -212,6 +212,16 @@ A denúncia do pedido usa a mesma trilha de decisão e auditoria da moderação 
 
 A central `/api/marketplace/me/notifications` lista somente avisos elegíveis do perfil consultado. Leitura é idempotente. Os lembretes obedecem à preferência da identidade e a uma chave operacional comum para tela e worker. Minimizam-se os dados armazenados por evento, com tipo, destinatário, origem e datas. A fila usa leases, recuperação após reinício e arquivo local por evento. A migração 035 cria os registros e gatilhos, e a 036 cria as conversas e protege autoria, revisão e escopo no banco. [Operação local](../OPERATIONS.md#caixa-local-de-notificações)
 
+## AV15 — casos de serviço e financeiro
+
+O participante consulta e abre casos em `/api/marketplace/orders/:id/cases`. A resposta é registrada em `/cases/:caseId/responses` sob o mesmo pedido. Motivos e encontros elegíveis dependem dos fatos daquele pedido. A operação consulta `/api/backoffice/marketplace/cases` e registra decisão em `/cases/:id/decision`. A leitura operacional de contexto é auditada. As manifestações privadas ficam visíveis ao autor e à operação. A fundamentação da decisão fica disponível às partes durante a retenção.
+
+A migração 038 unifica os encaminhamentos em um caso aberto por pedido, com fatos de origem, revisão, trilha e repetição da chave de comando. A resposta e a decisão exigem a revisão esperada. Uma decisão resolve o caso, registra o estorno cabível e encerra o atendimento na mesma transação. A liberação alcança reservas futuras e temporárias. Presença, autoria, entregas e lançamentos anteriores ficam no histórico correspondente.
+
+A migração 037 mantém a captura congelada e permite estornos parciais sucessivos até o saldo original. O integral posterior devolve o remanescente. A autorização de repasse preserva prova mínima de aceite ou decisão, independente da retenção da entrega. A fila realiza uma liquidação simulada por pedido, com lease e repetição limitada. Um estorno posterior gera compensação ligada ao lançamento de estorno. [Arredondamento e exemplos](../CREDITOS_E_COBRANCA.md#estorno-e-repasse-na-simulação)
+
+O extrato paginado de `GET /api/marketplace/me/finance` usa a identidade de mentor do Matraca e os pedidos do próprio perfil. O comprovante do pedido exibe a devolução bruta acumulada. A operação pode reencaminhar falhas de repasse com revisão da geração e uma chave de comando. A retenção remove as manifestações, os textos de fundamentação e as leituras conforme a vigência. O fundamento estruturado e os valores permanecem consultáveis. O caso conserva o direito a estorno integral quando a política do pedido o determina. [Operações](../OPERATIONS.md#casos-de-serviço-e-repasse-local)
+
 ## Invariantes aprovadas para as fases seguintes
 
 - Identidade por organização e sessão por host continuam independentes de candidatura. Mentor avulso não usa o predicado escolar `assertStudentScope` para obter acesso contratado.
