@@ -26,7 +26,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV12 | Concluída tecnicamente | PR #77, merge `e673570`; fechamento PR #78, merge `35725bd`; CI e revisões verdes, 148 regressões e Chromium no merge |
 | AV13 | Concluída tecnicamente | PR #79, merge `07134bd`; fechamento PR #80, merge `5b2bc12`; CI e revisões verdes, 148 regressões e nove verificações Chromium no merge |
 | AV14 | Concluída tecnicamente | PR #81, merge `c6b2a3f`; fechamento PR #82, merge `8a18452`; CI e revisões verdes, 118 regressões e 12 verificações Chromium no merge |
-| AV15 | Em revisão | PR #83, base `8a18452`; casos de serviço, estornos e repasses simulados |
+| AV15 | Concluída tecnicamente | PR #83, merge `20a3803`; CI e revisões verdes, 121 regressões e 33 verificações Chromium no merge |
 | AV16–AV17 | Aguardando as fases anteriores | Dependem do gate técnico e documental da fase precedente |
 
 #### AV01 — baseline e fronteiras
@@ -342,6 +342,12 @@ O roteiro Chromium da AV15 usa cliente, mentor e operador sintéticos. Confere c
 A revisão independente da primeira versão identificou que um caso aberto podia interferir no estorno integral garantido e que a retirada do conteúdo podia ocultar uma suspensão anterior ao aceite. O fluxo usa a mesma regra contratual no pedido e no caso, e o repasse reconsulta a suspensão mesmo após a retirada do documento. A fila de operação permite reencaminhar falhas com auditoria. Ao voltar à aba, os dados do caso são revalidados e o formulário mantém o rascunho. Após expurgo, a decisão usa o fundamento estruturado e o comprovante. [PR #83](https://github.com/olimposlabs/matraca/pull/83)
 
 A segunda leitura identificou a janela entre suspensão e conciliação e o reenvio de resposta após perda de conexão. A prova do estorno integral é reconsultada antes da decisão e preservada antes da remoção da agenda. Se a resposta da API se perde, uma tentativa com o mesmo texto reutiliza a revisão e a chave originais.
+
+O head `9631cfeadb45c861ead55ec142cc45238dfc5c4b` passou 998 testes em 89 arquivos, lint, tipos, build, CSP, HMR e o roteiro Chromium com sete critérios. A atualização de um banco sintético na migração 036 para a 038 preservou quatro capturas, recuperou uma autorização por aceite e converteu os encaminhamentos dos três serviços. As restrições diferidas passaram no mesmo ensaio. Os 24 roteiros Linux da PR também passaram. [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46557506378) · [Business E2E da PR](https://github.com/olimposlabs/matraca/actions/runs/46557506280)
+
+A revisão independente no head final confirmou as correções e passou 37 testes de backend em quatro suítes. A leitura de interface confirmou o reenvio com a tentativa original. A solicitação ao Codex ocorreu às 22h58min27s GMT−3 e ainda estava em andamento após cinco minutos. O parecer independente foi usado no gate. O Codex encerrou sem achados às 23h07min56s GMT−3 no mesmo head. [Solicitação](https://github.com/olimposlabs/matraca/pull/83#issuecomment-7298095425) · [Veredito Codex](https://github.com/olimposlabs/matraca/pull/83#issuecomment-7298274695)
+
+A integração em `20a3803f09a17a9cf14004bc240bfc980cf7b649` preservou a árvore `df2fda808957a8ea00d38aed8cae731c148911f7`. Passaram 121 testes de regressão em 15 arquivos e 33 verificações em quatro roteiros Chromium dos serviços, das notificações e do financeiro. Build, migrações e restauração com o papel restrito passaram. O merge acionou CI e Business E2E na main. A homologação manual pertence à próxima rodada de validação do fundador. Deploy não aplicável. [PR #83](https://github.com/olimposlabs/matraca/pull/83) · [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46558959517) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46558959313)
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
