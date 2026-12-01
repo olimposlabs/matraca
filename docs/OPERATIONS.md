@@ -73,6 +73,14 @@ O worker de repasse usa a autorização persistida e reconsulta pedido, caso, su
 
 Cada ciclo admite até quatro tentativas. Depois, **Repasses com falha** permite ao operador reencaminhar o job, com geração e auditoria, e o extrato do mentor distingue o saldo afetado. Consulta de extrato, devoluções e compensações seguem disponíveis com `MATRACA_MARKETPLACE_PAYOUTS=0`. Use a chave ao iniciar a API para suspender novas liquidações simuladas e seu reencaminhamento. Tentativas, próxima execução e situação ficam em `marketplace_payout_jobs`.
 
+## Curadoria, reputação e métricas avulsas
+
+Em **Curadoria do marketplace**, consulte a versão publicada antes de ocultar ou restaurar um perfil, uma oferta ou uma demanda. A decisão fica registrada com autor, horário e motivo. Ocultar interrompe novas contratações da origem e invalida reservas pendentes que a antecedem. Pedidos pagos preservam termos e histórico. Denúncias aguardam decisão da operação.
+
+Para pausar mudanças de curadoria, inicie a API com `MATRACA_MARKETPLACE_CURATION_CHANGES=0`. As regras de visibilidade já registradas e o histórico continuam em vigor. `MATRACA_MARKETPLACE_REPUTATION=0` oculta as avaliações públicas e as ações de reputação. `MATRACA_MARKETPLACE_SUGGESTIONS=0` oculta as sugestões de ajuda humana e de retorno à prática. As três chaves preservam os dados persistidos.
+
+O sandbox e o seed de exemplos marcam seus eventos como sintéticos. Em instância dedicada à observação autorizada, configure `MATRACA_AVULSO_METRIC_ORIGIN=observed`. Instâncias locais com origem indeterminada mantêm categoria própria. A origem registrada independe do provedor e da simulação do pagamento. [Contrato de métricas](technical/OPERATIONS_CONSOLE.md#funil-da-jornada-avulsa)
+
 ## Retenção e remoção local
 
 | Dados | Prazo do piloto | Tratamento |
@@ -85,6 +93,7 @@ Cada ciclo admite até quatro tentativas. Depois, **Repasses com falha** permite
 | Foto profissional | Enquanto vinculada ao rascunho ou à versão publicada | Retirar bytes de arquivos sem vínculo após 24 h ou solicitar exclusão de um arquivo sem vínculo |
 | Comprovações profissionais | 30 dias do envio | Bloquear leitura na expiração e excluir os bytes na retenção. Arquivos sem vínculo entram na limpeza após 24 h |
 | Pedidos de ajuda, versões, propostas, mensagens e decisões | Até 365 dias da criação do pedido | Encerrar a visibilidade na data limite e excluir o agregado na retenção. Republicar preserva o horizonte do pedido |
+| Avaliações públicas, respostas e denúncias | Vigência do pedido de serviço | Retirar de consulta e média na expiração ou remoção. Apagar nota, texto e justificativas no expurgo, preservando os fatos mínimos da trilha |
 | Documento e origem de pedido de serviço | Até 365 dias da criação do pedido, limitado pelo horizonte da demanda de origem | Apagar condições copiadas, desvincular as versões e preservar comprovantes. Encerrar ou estornar pedidos ainda sem trabalho. Em avaliação humana iniciada, preservar a captura e encaminhar trabalho incompleto à operação |
 | Conversas, denúncias e notificações de serviço | Mesmo horizonte do pedido ou da proposta de origem | Remover mensagens, cursores, decisões e eventos retirados. Apagar arquivos locais e temporários relacionados, inclusive avisos da contraparte. Em exclusão de conta, remover também sua preferência |
 | Manifestações e fundamentação de casos | Mesmo horizonte do pedido | Apagar textos e contexto pedagógico. Preservar fatos necessários à decisão, estado, lançamentos e comprovantes |

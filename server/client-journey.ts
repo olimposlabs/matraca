@@ -1,7 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { assertMutation } from './auth.js';
-import { readPracticeNextAction } from './client-practice-insights.js';
+import { readPracticeNextAction, type PracticeNextAction } from './client-practice-insights.js';
+import type { MarketplaceService } from './marketplace-access.js';
+import { orderMissing, withMarketplaceOrder } from './marketplace-order-scope.js';
 import { createPracticeGoal, listPracticeGoals, PracticeGoalError, readClientJourney, readPracticeGoal,
   saveClientOnboarding, updatePracticeGoal, withClientJourney } from './practice-goals.js';
 
@@ -20,6 +22,7 @@ const onboarding=z.object({
   experience:z.enum(['beginner','intermediate','advanced']).nullable().optional(),
   availableMinutes:z.number().int().min(5).max(120).nullable().optional(),
   preferredMedia:z.enum(['audio','video']).nullable().optional(),
+  marketplaceSuggestions:z.boolean().optional(),
   currentGoalId:uuid.nullable().optional(),complete:z.literal(true).optional(),
 }).strict().refine(value=>Object.keys(value).length>1);
 function parse<T>(schema:z.ZodType<T>,value:unknown):T {
@@ -28,7 +31,9 @@ function parse<T>(schema:z.ZodType<T>,value:unknown):T {
   return result.data;
 }
 
-export async function registerClientJourney(app:FastifyInstance) {
+export interface ServicePracticeSuggestion { serviceType: MarketplaceService; nextAction: PracticeNextAction }
+
+export async function registerClientJourney(app:FastifyInstance, marketplaceSuggestionsEnabled=true) {
   const bounded={bodyLimit:32768};
   app.get('/api/me/onboarding',request=>withClientJourney(request,false,readClientJourney));
   app.put('/api/me/onboarding',bounded,request=>{
@@ -70,7 +75,23 @@ export async function registerClientJourney(app:FastifyInstance) {
        WHERE r.org_id=$1 AND r.student_id=$2 AND m.purpose IN ('free','diagnostic')
        ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,[actor.org.id,actor.user.id])).rows[0]??null;
     const nextAction=await readPracticeNextAction(client,actor,{goal:journey.goal});
-    return {today:{...journey,nextAction,wallet:{...wallet,available:wallet.balance-wallet.reserved},
+    return {today:{...journey,nextAction,marketplaceSuggestionsEnabled,wallet:{...wallet,available:wallet.balance-wallet.reserved},
       courses:{enabled,state:!enabled?'disabled':courses.available?'available':'none',activeCount:courses.active},lastEvaluation}};
   }));
+  app.get('/api/me/practice/after-service/:id', request => {
+    const { id } = parse(goalId, request.params);
+    return withMarketplaceOrder(request, id, { write: false }, async (client, scope, order):
+      Promise<{ suggestion: ServicePracticeSuggestion | null }> => {
+      if (scope.actorSide !== 'client' || !scope.clientActive) throw orderMissing();
+      if (!marketplaceSuggestionsEnabled || !scope.partiesAvailable || order.source_removed_at
+        || order.content_expires_at <= await app.marketplaceCalendarClock(client)) return { suggestion: null };
+      const accepted = await client.query(`SELECT 1 FROM marketplace_payout_authorizations
+        WHERE (org_id,order_id,source_id)=($1,$2,$2) AND kind='acceptance'`, [order.org_id, order.id]);
+      if (!accepted.rowCount) return { suggestion: null };
+      const journey = await readClientJourney(client, scope.actor);
+      if (!journey.onboarding.marketplaceSuggestions) return { suggestion: null };
+      const nextAction = await readPracticeNextAction(client, scope.actor, { goal: journey.goal });
+      return { suggestion: { serviceType: order.service_type, nextAction } };
+    });
+  });
 }

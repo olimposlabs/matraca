@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireIdentity, type AuthIdentity } from './auth.js';
 import { operationPolicySchema, readOperationPolicy } from './operation-policy.js';
 import { releaseReservationInTransaction } from './wallet.js';
+import { readAvulsoFunnel } from './avulso-funnel.js';
 import { liveLimitsEnabled, liveLimitsSchema, noLiveLimits, readLivePolicy, type LiveLimits } from './evaluation/live-policy.js';
 
 class OperationsError extends Error {
@@ -197,6 +198,13 @@ const livePolicyInput = z.object({
 }).strict().refine(input => !input.enabled || [input.organization, input.student].every(liveLimitsEnabled));
 
 export async function registerOperations(app: FastifyInstance, instance: LiveLimits = noLiveLimits) {
+  app.get(`${base}/avulso-funnel`, request => {
+    const input = parse(scopeInput.pick({ from: true, through: true }), request.query);
+    return withOperator(request, false, async (client, org) => {
+      if (org.kind !== 'matraca') throw new OperationsError(404, 'O funil avulso está disponível no espaço Matraca.');
+      return readAvulsoFunnel(client, org.id, await period(client, input));
+    });
+  });
   app.get(`${base}/sensitive-access`, request => withOperator(request, false, async (client, org) => ({
     events: (await client.query(`SELECT id,actor_id AS "actorId",action,target_id AS "targetId",outcome,reason,occurred_at AS "occurredAt"
       FROM sensitive_access_events WHERE org_id=$1 ORDER BY occurred_at DESC,id DESC LIMIT 100`, [org.id])).rows,

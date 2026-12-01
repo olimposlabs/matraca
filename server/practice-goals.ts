@@ -15,14 +15,17 @@ export type GoalFields=Pick<PracticeGoal,'objective'|'situation'|'audience'|'mes
 export interface ClientOnboarding {
   revision:number; intent:'prepare_speech'|'build_habit'|'find_mentor'|null;
   experience:'beginner'|'intermediate'|'advanced'|null; availableMinutes:number|null; preferredMedia:'audio'|'video'|null;
+  marketplaceSuggestions:boolean;
   currentGoalId:string|null; completedAt:Date|null; stage:'not_started'|'in_progress'|'completed';
 }
 type OnboardingRow=Omit<ClientOnboarding,'stage'>;
 const goalColumns=`id,revision,objective,situation,audience,message,desired_outcome AS "desiredOutcome",
   target_date::text AS "targetDate",created_at AS "createdAt",updated_at AS "updatedAt"`;
 const onboardingColumns=`revision,intent,experience,available_minutes AS "availableMinutes",
-  preferred_media AS "preferredMedia",current_goal_id AS "currentGoalId",completed_at AS "completedAt"`;
-const emptyOnboarding:OnboardingRow={revision:0,intent:null,experience:null,availableMinutes:null,preferredMedia:null,currentGoalId:null,completedAt:null};
+  preferred_media AS "preferredMedia",marketplace_suggestions AS "marketplaceSuggestions",
+  current_goal_id AS "currentGoalId",completed_at AS "completedAt"`;
+const emptyOnboarding:OnboardingRow={revision:0,intent:null,experience:null,availableMinutes:null,preferredMedia:null,
+  marketplaceSuggestions:true,currentGoalId:null,completedAt:null};
 const missingGoal=()=>new PracticeGoalError(404,'Objetivo não encontrado.');
 const conflict=()=>new PracticeGoalError(409,'Este rascunho foi atualizado. Recarregue antes de salvar novamente.');
 
@@ -121,19 +124,22 @@ export async function listPracticeGoals(client:PoolClient,actor:AuthIdentity,pag
   return {goals,total,page,pageSize};
 }
 export async function saveClientOnboarding(client:PoolClient,actor:AuthIdentity,input:Partial<Pick<ClientOnboarding,
-  'intent'|'experience'|'availableMinutes'|'preferredMedia'|'currentGoalId'>>&{expectedRevision:number;complete?:true}) {
+  'intent'|'experience'|'availableMinutes'|'preferredMedia'|'marketplaceSuggestions'|'currentGoalId'>>&{expectedRevision:number;complete?:true}) {
   const prior=(await readClientJourney(client,actor)).onboarding;
   if(prior.revision!==input.expectedRevision) throw conflict();
   const next={...prior,...input};
   const goal=next.currentGoalId?await readPracticeGoal(client,actor,next.currentGoalId):null;
   if(input.complete&&(!next.intent||!goal?.objective)) throw new PracticeGoalError(400,'Escolha como quer começar e descreva seu objetivo.');
-  const saved=await client.query(`INSERT INTO client_onboarding(org_id,user_id,intent,experience,available_minutes,preferred_media,current_goal_id,completed_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $8::boolean THEN clock_timestamp() ELSE NULL END)
+  const saved=await client.query(`INSERT INTO client_onboarding(org_id,user_id,intent,experience,available_minutes,
+    preferred_media,current_goal_id,completed_at,marketplace_suggestions)
+    VALUES($1,$2,$3,$4,$5,$6,$7,CASE WHEN $8::boolean THEN clock_timestamp() ELSE NULL END,$9)
     ON CONFLICT(org_id,user_id) DO UPDATE SET intent=EXCLUDED.intent,experience=EXCLUDED.experience,
       available_minutes=EXCLUDED.available_minutes,preferred_media=EXCLUDED.preferred_media,current_goal_id=EXCLUDED.current_goal_id,
+      marketplace_suggestions=EXCLUDED.marketplace_suggestions,
       completed_at=COALESCE(client_onboarding.completed_at,EXCLUDED.completed_at),revision=client_onboarding.revision+1,updated_at=clock_timestamp()
-      WHERE client_onboarding.revision=$9`,
-  [actor.org.id,actor.user.id,next.intent,next.experience,next.availableMinutes,next.preferredMedia,next.currentGoalId,input.complete===true,input.expectedRevision]);
+      WHERE client_onboarding.revision=$10`,
+  [actor.org.id,actor.user.id,next.intent,next.experience,next.availableMinutes,next.preferredMedia,next.currentGoalId,
+    input.complete===true,next.marketplaceSuggestions,input.expectedRevision]);
   if(!saved.rowCount) throw conflict();
   await audit(client,actor,'client_onboarding_saved');
   return readClientJourney(client,actor);

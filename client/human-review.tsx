@@ -138,7 +138,7 @@ function ReviewDetails({
             ? 'Aceite registrado. Você pode continuar sua prática.'
             : 'Pedido de esclarecimento ou ajuste registrado. A entrega anterior permanece no histórico.',
       );
-      if (action === 'start') orderChanged();
+      if (action === 'start' || action === 'accept') orderChanged();
     } catch (cause) {
       setError(mentorError(cause));
     } finally {

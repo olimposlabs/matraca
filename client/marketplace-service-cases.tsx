@@ -7,7 +7,7 @@ import type {
 } from '../server/marketplace-service-case-contract';
 import { ApiError, apiJson } from './api';
 import { AuthenticatedArea, useAuth } from './auth';
-import { RequestState, useJourneyRead } from './avulso-journey';
+import { RequestState, useVisibleJourneyRead } from './avulso-journey';
 import { Pagination } from './mentor-offers';
 import { MentorError, mentorDate, mentorError, mentorServices } from './mentor-shared';
 import { offerCents, offerMoney } from './offer-content';
@@ -38,27 +38,6 @@ const decisionBasisLabels = {
   retained_receipt: 'Comprovante financeiro preservado',
 };
 
-function useVisibleCaseRead<Value>(endpoint: string) {
-  const read = useJourneyRead<Value>(endpoint);
-  const [visible, setVisible] = useState(() => !document.hidden);
-  const retry = read.retry;
-  useEffect(() => {
-    function refresh() { if (!document.hidden) retry(); }
-    function onVisibility() {
-      const shown = !document.hidden;
-      if (shown) retry();
-      setVisible(shown);
-    }
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('focus', refresh);
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [retry]);
-  return visible ? read : { ...read, data: null, error: null };
-}
-
 export function OrderServiceCases({ order, orderChanged }: { order: MarketplaceOrder; orderChanged: () => void }) {
   const { org, user } = useAuth();
   if (!order.contractedAt || order.viewer === 'operator') return null;
@@ -68,7 +47,7 @@ export function OrderServiceCases({ order, orderChanged }: { order: MarketplaceO
 
 function ParticipantCases({ order, orderChanged }: { order: MarketplaceOrder; orderChanged: () => void }) {
   const endpoint = `/api/marketplace/orders/${order.id}/cases`;
-  const read = useVisibleCaseRead<MarketplaceServiceCasesPage>(endpoint);
+  const read = useVisibleJourneyRead<MarketplaceServiceCasesPage>(endpoint);
   const [selected, setSelected] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [detailReload, setDetailReload] = useState(0);
@@ -228,7 +207,7 @@ function OpenServiceCase({ page, endpoint, opened, reload, close }: {
 }
 
 function ParticipantCaseDetail({ endpoint, reloadRevision }: { endpoint: string; reloadRevision: number }) {
-  const read = useVisibleCaseRead<MarketplaceServiceCaseDetail>(endpoint);
+  const read = useVisibleJourneyRead<MarketplaceServiceCaseDetail>(endpoint);
   const requestedRevision = useRef(reloadRevision);
   const retry = read.retry;
   useEffect(() => {
@@ -370,7 +349,7 @@ function CaseQueue() {
   const raw = Number(params.get('page') ?? 1);
   const page = Number.isSafeInteger(raw) && raw >= 1 && raw <= 1000 ? raw : 1;
   const status = params.get('status') === 'resolved' ? 'resolved' : 'open';
-  const read = useVisibleCaseRead<MarketplaceOperatorServiceCasesPage>(`/api${operationsPath}?status=${status}&page=${page}&pageSize=20`);
+  const read = useVisibleJourneyRead<MarketplaceOperatorServiceCasesPage>(`/api${operationsPath}?status=${status}&page=${page}&pageSize=20`);
   return (
     <section className="avulso-page container">
       <header className="avulso-heading">
@@ -413,7 +392,7 @@ export function MarketplaceServiceCaseDetailPage() {
 
 function CaseOperation({ caseId }: { caseId: string }) {
   const endpoint = `/api${operationsPath}/${encodeURIComponent(caseId)}`;
-  const read = useVisibleCaseRead<MarketplaceServiceCaseDetail>(endpoint);
+  const read = useVisibleJourneyRead<MarketplaceServiceCaseDetail>(endpoint);
   const [action, setAction] = useState<DecisionAction | ''>('');
   const [refundMode, setRefundMode] = useState('remaining');
   const [gross, setGross] = useState('');

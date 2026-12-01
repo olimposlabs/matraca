@@ -93,7 +93,7 @@ function LessonDetails({
     const previous = lastLesson.current;
     lastLesson.current = latest;
     setLesson(latest);
-    if (latest.booking?.id !== previous.booking?.id || latest.status !== previous.status
+    if (latest.booking?.id !== previous.booking?.id || latest.status !== previous.status || latest.acceptedAt !== previous.acceptedAt
       || latest.operationalCase?.reason !== previous.operationalCase?.reason) orderChanged();
   }, [orderChanged]);
   const cancelRefresh = useCallback(() => {

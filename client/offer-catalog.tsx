@@ -86,7 +86,7 @@ function Catalog() {
         <div>
           <span className="eyebrow">AJUDA HUMANA PARA SUA FALA</span>
           <h1>Serviços dos mentores</h1>
-          <p>Conheça o escopo e as condições de cada serviço. A contratação ainda não está aberta.</p>
+          <p>Compare o escopo, o preço e as condições de cada serviço no piloto simulado.</p>
         </div>
         <Link to="/mentors">Conhecer os perfis</Link>
       </header>

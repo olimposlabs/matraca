@@ -17,7 +17,7 @@ const { databaseUrl, storageRoot, port, marketplaceRemindersEnabled, marketplace
 const allowEarlySandboxClose = sandbox === undefined ? undefined : sandboxCloseGuard(sandbox, { databaseUrl, storageRoot });
 const app = await createApp({
   databaseUrl, storageRoot, clientRoot: process.env.APP_CLIENT_ROOT, evaluationProvider: evaluation.kind, liveLimits: evaluation.liveLimits,
-  allowEarlySandboxClose,
+  allowEarlySandboxClose, avulsoMetricOrigin: sandbox === undefined ? undefined : 'synthetic',
 });
 const provider = await (async () => {
   try {

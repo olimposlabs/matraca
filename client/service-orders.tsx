@@ -14,6 +14,8 @@ import { Pagination } from './mentor-offers';
 import { OfferDocument, offerMoney } from './offer-content';
 import { OrderConversation } from './order-conversation';
 import { OrderServiceCases } from './marketplace-service-cases';
+import { MarketplaceOrderReputation } from './marketplace-reputation';
+import { ServicePracticeReturn } from './service-practice-return';
 import { useCommandKey } from './proposal-conversation';
 import { ServiceMaterials } from './service-materials';
 import { HumanReview } from './human-review';
@@ -203,6 +205,7 @@ function OrderDetails({
     cancelKey = useCommandKey(),
     paymentKey = useRef<string | null>(null);
   const refreshSequence = useRef(0);
+  const [serviceRefresh, setServiceRefresh] = useState(0);
   const isLesson = value.serviceType === 'private_lesson';
   const isProgram = value.serviceType === 'development_mentoring';
   const booking = value.booking;
@@ -214,6 +217,7 @@ function OrderDetails({
       const result = await apiJson<{ order: MarketplaceOrder }>(path);
       if (refreshId === refreshSequence.current) {
         setValue((current) => (result.order.revision >= current.revision ? result.order : current));
+        setServiceRefresh(revision => revision + 1);
       }
     } catch (cause) {
       if (refreshId === refreshSequence.current) setError(mentorError(cause));
@@ -368,6 +372,10 @@ function OrderDetails({
       />
       <HumanReview order={value} orderChanged={refreshAfterServiceCommand} recordingGrants={recordingGrants} />
       <PrivateLesson order={value} orderChanged={refreshAfterServiceCommand} />
+      {value.viewer === 'client' && value.contractedAt && value.documentState === 'available' &&
+        <ServicePracticeReturn orderId={value.id} refreshRevision={serviceRefresh} />}
+      {value.viewer !== 'operator' && value.contractedAt && value.documentState === 'available' &&
+        <MarketplaceOrderReputation orderId={value.id} refreshRevision={serviceRefresh} />}
       <OrderConversation order={value} orderChanged={refreshAfterServiceCommand} />
       <OrderServiceCases order={value} orderChanged={refreshAfterServiceCommand} />
       <ServiceMoney finance={value.finance} />

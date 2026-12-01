@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
+import { marketplaceCurationAllowsSql } from './marketplace-curation-state.js';
 import { identityContext } from './auth.js';
 import {
   OFFER_LIMITS, offerDateSchema, offerProfileCompatibilityIssues, readPublishedOfferDocument,
@@ -74,6 +75,8 @@ const publishedOffers = `
   JOIN users u ON (u.org_id,u.id)=(a.org_id,a.user_id)
   WHERE o.org_id=$1 AND o.status='published' AND a.status='approved' AND p.published IS NOT NULL
     AND u.status='active' AND u.archived_at IS NULL AND u.privacy_erasure_started_at IS NULL AND 'mentor'=ANY(u.roles)
+    AND ${marketplaceCurationAllowsSql('profile','o.org_id','o.mentor_id')}
+    AND ${marketplaceCurationAllowsSql('offer','o.org_id','o.id')}
     AND p.published->'serviceCapabilities' ? o.service_type
     AND p.published->'formats' ? v.format
     AND EXISTS (

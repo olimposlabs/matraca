@@ -38,6 +38,10 @@ function ReviewQueue() {
       <MentorHeading title="Candidaturas de mentores">
         Revise a versão enviada e registre sua decisão. Aprovação de perfil não é certificação profissional.
       </MentorHeading>
+      <div className="avulso-actions">
+        <Link className="button button-secondary" to="/backoffice/marketplace/curation">Curadoria do marketplace</Link>
+        <Link className="button button-secondary" to="/backoffice/marketplace/reputation">Moderação de avaliações</Link>
+      </div>
       <label className="mentor-queue-filter">
         Estado da candidatura
         <select

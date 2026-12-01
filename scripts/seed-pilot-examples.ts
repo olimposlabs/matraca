@@ -22,7 +22,7 @@ if (!['127.0.0.1', 'localhost', '[::1]'].includes(database.hostname)) {
 }
 const allowEarlySandboxClose = values.invoice ? sandboxCloseGuard(basename(dirname(config.storageRoot)), config) : undefined;
 
-const app = await createApp(config);
+const app = await createApp({ ...config, avulsoMetricOrigin: 'synthetic' });
 const guard = await app.db.pool.connect();
 const sessions: { host: string; cookie: string }[] = [];
 type Session = (method: HTTPMethods, url: string, payload?: object | Buffer, contentType?: string) => Promise<LightMyRequestResponse>;

@@ -397,6 +397,18 @@ async function checkRuntimeTables(db: Database) {
     await client.query(`INSERT INTO users(id,org_id,email,name,roles,status)
       VALUES($1,$2,$3,'Operação sintética',ARRAY['operator'],'active')`,
     [operator.userId, operator.orgId, `${operator.userId}@example.test`]);
+    await client.query(`INSERT INTO marketplace_curation_events
+      (org_id,target_kind,target_id,owner_id,revision,publication_version,action,reason_code,
+       actor_org_id,actor_id,client_key,decided_at,last_hidden_at)
+      VALUES($1,'offer',$2,$3,1,1,'hide','temporary_review',$4,$5,$6,clock_timestamp(),clock_timestamp())`,
+    [orgId, programOfferId, userId, operator.orgId, operator.userId, randomUUID()]);
+    await client.query('SAVEPOINT restricted_curation_retention');
+    await client.query("SELECT set_config('matraca.privacy_maintenance','on',true)");
+    await assert.rejects(() => client.query('DELETE FROM marketplace_curation_events WHERE target_id=$1', [programOfferId]),
+      { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT restricted_curation_retention');
+    assert.deepEqual((await client.query('SELECT revision,action FROM marketplace_curation_events WHERE target_id=$1',
+      [programOfferId])).rows, [{ revision: 1, action: 'hide' }]);
     const decisionId = randomUUID();
     await client.query(`INSERT INTO marketplace_service_case_decisions
       (id,org_id,order_id,case_id,action,release_payout,policy_version,requested_gross_cents,
@@ -412,6 +424,9 @@ async function checkRuntimeTables(db: Database) {
       [partial.refund.grossCents, partial.refund.commissionCents, partial.refund.mentorCents, partial.refund.remainingGrossCents],
       [3333, 333, 3000, programMoney.grossCents - 3333],
     );
+    assert.deepEqual((await client.query(`SELECT amount_cents,origin FROM avulso_funnel_events
+      WHERE org_id=$1 AND stage='simulated_refund' AND event_key=avulso_funnel_key($2)`,
+    [orgId, partial.refund.entryId])).rows, [{ amount_cents: -3333, origin: 'unknown' }]);
     await client.query(`UPDATE marketplace_service_cases SET status='resolved',resolved_at=clock_timestamp(),revision=revision+1
       WHERE id=$1`, [operationalCase.id]);
     await authorizeMarketplacePayoutByDecisionTx(client, programOrder, { caseId: operationalCase.id, decisionId });

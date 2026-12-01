@@ -222,6 +222,14 @@ A migração 037 mantém a captura congelada e permite estornos parciais sucessi
 
 O extrato paginado de `GET /api/marketplace/me/finance` usa a identidade de mentor do Matraca e os pedidos do próprio perfil. O comprovante do pedido exibe a devolução bruta acumulada. A operação pode reencaminhar falhas de repasse com revisão da geração e uma chave de comando. A retenção remove as manifestações, os textos de fundamentação e as leituras conforme a vigência. O fundamento estruturado e os valores permanecem consultáveis. O caso conserva o direito a estorno integral quando a política do pedido o determina. [Operações](../OPERATIONS.md#casos-de-serviço-e-repasse-local)
 
+## AV16 — reputação e curadoria
+
+A migração 039 vincula a avaliação ao comprador do pedido, à captura registrada e à prova de aceite explícito da entrega. Há uma avaliação por pedido e as revisões e respostas registram autoria. A aceitação comprovada continua válida para autoria após uma decisão financeira posterior. A publicação, a resposta e a denúncia usam chave de intenção e revisão.
+
+O perfil público só agrega notas vigentes de avaliações visíveis. A resposta do mentor tem visibilidade própria. A denúncia fixa a versão examinada e aguarda decisão. A operação pode ocultar ou restaurar o conteúdo correspondente com justificativa auditada. O DTO público traz nota, comentário, resposta e tipo de serviço, com identificador próprio para a avaliação. Expiração, suspensão do perfil e expurgo retiram o conteúdo do escopo público. [Guia do piloto](../GUIA_DO_PILOTO.md#avaliações-públicas-e-continuidade-da-prática)
+
+A migração 040 registra a curadoria de perfil, oferta e demanda com motivo, revisão esperada e versão da publicação examinada. Ocultar também bloqueia acesso direto, descoberta e admissão de novos pedidos. Restaurar volta a aplicar os predicados de publicação e vigência. Reservas e checkouts anteriores à ocultação perdem validade, inclusive após restauração. Uma aprovação simulada já em trânsito é conciliada pela regra existente. A curadoria mantém documentos e conversa autorizada dos pedidos firmados. [Operações](../OPERATIONS.md#curadoria-reputação-e-métricas-avulsas)
+
 ## Invariantes aprovadas para as fases seguintes
 
 - Identidade por organização e sessão por host continuam independentes de candidatura. Mentor avulso não usa o predicado escolar `assertStudentScope` para obter acesso contratado.

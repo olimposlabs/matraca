@@ -174,8 +174,7 @@ export function PublicMentorContent({
             </ul>
           </section>
           <p className="mentor-public-notice">
-            A aprovação é uma revisão do perfil, não uma certificação profissional. A contratação de serviços
-            ainda não está aberta.
+            A operação revisa a apresentação do perfil. As qualificações são declaradas pelo mentor.
           </p>
         </>
       )}

@@ -14,6 +14,8 @@ import {
   eraseMarketplaceServiceCaseContentTx, hasOpenMarketplaceServiceCaseTx, readMarketplaceServiceCaseRetentionTx,
 } from './marketplace-service-cases.js';
 import { materializeMarketplaceSuspensionRefundRightsTx } from './marketplace-service-case-suspensions.js';
+import { marketplaceCurationErasureSnapshotTx, purgeMarketplaceCurationTx } from './marketplace-curation.js';
+import { eraseMarketplaceReputationContentTx, readMarketplaceReputationRetentionTx } from './marketplace-reputation-retention.js';
 
 type ParticipantScope = [orgId: string | null, userId: string | null];
 type RevisionRow = { id: string; revision: number };
@@ -22,7 +24,7 @@ type RetainedOrder = RevisionRow & { request_id: string | null; selection_id: st
   review_revision: number | null; review_status: string | null; lesson_revision: number | null; program_revision: number | null;
   booking_revisions: string[]; program_meeting_revisions: string[] };
 
-export async function marketplaceRetentionSnapshot(client: PoolClient, scope: ParticipantScope) {
+export async function marketplaceRetentionSnapshot(client: PoolClient, scope: ParticipantScope, offerIds: string[] = []) {
   const requests = (await client.query<RevisionRow>(`
     SELECT id,revision FROM marketplace_requests WHERE
       ($1::uuid IS NULL AND created_at<=now()-interval '365 days')
@@ -53,6 +55,9 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
   const proposalIds = proposals.map(row => row.id);
   const orderIds = orders.map(row => row.id);
   const serviceCases = await readMarketplaceServiceCaseRetentionTx(client, orderIds, !scope[0]);
+  const reputation = await readMarketplaceReputationRetentionTx(client, orderIds);
+  const curationScope = { orgId: scope[0], userId: scope[1], offerIds, requestIds };
+  const curation = await marketplaceCurationErasureSnapshotTx(client, curationScope);
   const reports = (await client.query<RevisionRow>(`
     SELECT id,revision FROM marketplace_reports WHERE proposal_id=ANY($1::uuid[]) OR order_id=ANY($2::uuid[]) ORDER BY id`,
   [proposalIds, orderIds])).rows;
@@ -102,7 +107,8 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
     SELECT mentor_id,revision FROM marketplace_mentor_calendars
     WHERE org_id=$1 AND ($2::uuid IS NULL OR mentor_id=$2) ORDER BY mentor_id`, scope)).rows : [];
   return {
-    requests, orders, proposals, reports, access, counts, blocks, limits, calendars, notifications, orderMessages, orderReads, serviceCases,
+    requests, orders, proposals, reports, access, counts, blocks, limits, calendars, notifications, orderMessages, orderReads,
+    serviceCases, reputation, curationScope, curation,
     preview: { requests: requests.length, proposals: proposals.length, reports: reports.length,
       orderDocuments: orders.length, humanReviews: orders.filter(row => row.review_revision !== null).length,
       privateLessons: orders.filter(row => row.lesson_revision !== null).length,
@@ -110,7 +116,9 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
       bookings: orders.reduce((total, row) => total + row.booking_revisions.length, 0), mentorCalendars: calendars.length,
       accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, notifications: notifications.length,
       orderMessages: orderMessages.length, orderConversationReads: orderReads.length, serviceCases: serviceCases.cases.length,
-      serviceCaseNarratives: serviceCases.narratives.length, serviceCaseAccessEvents: serviceCases.access.length, ...counts },
+      serviceCaseNarratives: serviceCases.narratives.length, serviceCaseAccessEvents: serviceCases.access.length,
+      reputationReviews: reputation.reviews.length, reputationReports: reputation.reports.length,
+      curationEvents: curation.reduce((total, target) => total + target.count, 0), ...counts },
   };
 }
 
@@ -249,10 +257,20 @@ export async function eraseMarketplaceRetention(
     row.id !== manifest.serviceCases.cases[index].id || row.revision !== manifest.serviceCases.cases[index].revision)) {
     throw new Error('A seleção de casos mudou. Emita nova simulação antes de aplicar.');
   }
+  const latestReputation = await readMarketplaceReputationRetentionTx(client, orderIds);
+  if (JSON.stringify(latestReputation) !== JSON.stringify(manifest.reputation)) {
+    throw new Error('A seleção de avaliações do marketplace mudou. Emita nova simulação antes de aplicar.');
+  }
+  const latestCuration = await marketplaceCurationErasureSnapshotTx(client, manifest.curationScope);
+  if (JSON.stringify(latestCuration) !== JSON.stringify(manifest.curation)) {
+    throw new Error('A seleção de decisões de curadoria mudou. Emita nova simulação antes de aplicar.');
+  }
 
   // Keep receipts and finance, unlink source versions, and clear copied terms before source retention.
   await eraseOrderDocuments(client, orders);
   await eraseMarketplaceServiceCaseContentTx(client, orderIds, manifest.serviceCases.access);
+  await eraseMarketplaceReputationContentTx(client, orderIds);
+  await purgeMarketplaceCurationTx(client, manifest.curationScope);
   const noticeScope = { orderIds, proposalIds, orgId: scope[0], userId: scope[1] };
   const noticeRefs = await listMarketplaceNotificationErasureTx(client, noticeScope);
   const noticeFiles = new Set([...manifest.notifications, ...noticeRefs]

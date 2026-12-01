@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { assertLocalAppMode, localDatabaseConnection } from './local-database-config.js';
+import type { AvulsoMetricOrigin } from './avulso-funnel.js';
 export function configuration(overrides: { databaseUrl?: string; storageRoot?: string } = {}) {
   assertLocalAppMode();
   return {
@@ -8,7 +9,17 @@ export function configuration(overrides: { databaseUrl?: string; storageRoot?: s
     port: Number(process.env.PORT ?? 3001),
     marketplaceRemindersEnabled: process.env.MATRACA_MARKETPLACE_REMINDERS !== '0',
     marketplacePayoutsEnabled: process.env.MATRACA_MARKETPLACE_PAYOUTS !== '0',
+    avulsoMetricOrigin: avulsoMetricOrigin(),
+    marketplaceSuggestionsEnabled: process.env.MATRACA_MARKETPLACE_SUGGESTIONS !== '0',
+    marketplaceReputationEnabled: process.env.MATRACA_MARKETPLACE_REPUTATION !== '0',
+    marketplaceCurationChangesEnabled: process.env.MATRACA_MARKETPLACE_CURATION_CHANGES !== '0',
   };
+}
+
+function avulsoMetricOrigin(): AvulsoMetricOrigin {
+  if (process.env.NODE_ENV === 'test') return 'synthetic';
+  const configured = process.env.MATRACA_AVULSO_METRIC_ORIGIN;
+  return configured === 'observed' || configured === 'synthetic' ? configured : 'unknown';
 }
 export function localHostname(host: string | undefined): string | null {
   if (!host || !/^[a-z0-9.-]+(?::[0-9]{1,5})?$/i.test(host)) return null;

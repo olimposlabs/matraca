@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { AuthIdentity } from './auth.js';
 import type { EducationQuery } from './permissions.js';
+import type { MarketplaceCurationState } from './marketplace-curation-contract.js';
+import { marketplaceCurationState,readMarketplaceCurationState,readMarketplaceCurationStates } from './marketplace-curation-state.js';
 import type { MarketplaceService } from './marketplace-access.js';
 import { professionalProfileSchema, type MentorTarget, type ProfessionalProfile } from './mentor-profiles.js';
 import { normalizeOfferDraft, OFFER_LIMITS, offerProfileCompatibilityIssues, offerPublicationIssues, offerVersionContent,
@@ -16,11 +18,11 @@ export interface OwnOfferVersion {
 export interface OwnOffer {
   id:string;serviceType:MarketplaceService;status:OfferStatus;revision:number;draftRevision:number;draft:OfferDraft;
   published:OwnOfferVersion|null;pendingChanges:boolean;publicVisible:boolean;visibilityIssues:OfferVisibilityIssue[];
-  createdAt:string;updatedAt:string;
+  createdAt:string;updatedAt:string;curation:MarketplaceCurationState;
 }
 export interface OwnOfferSummary {
   id:string;serviceType:MarketplaceService;status:OfferStatus;revision:number;draftRevision:number;title:string;
-  publishedVersion:number|null;pendingChanges:boolean;publicVisible:boolean;visibilityIssues:OfferVisibilityIssue[];updatedAt:string;
+  publishedVersion:number|null;pendingChanges:boolean;publicVisible:boolean;visibilityIssues:OfferVisibilityIssue[];updatedAt:string;curation:MarketplaceCurationState;
 }
 export interface OfferPreview {
   offerId:string;expectedRevision:number;policyVersion:string;publishable:boolean;
@@ -64,8 +66,11 @@ function versionView(row:VersionRow):OwnOfferVersion|null {
   return document?{version:row.version,sourceDraftRevision:row.source_draft_revision,
     profilePublishedRevision:row.profile_published_revision,document,createdAt:row.created_at.toISOString()}:null;
 }
-function visibility(row:OfferRow,version:OwnOfferVersion|null,profile:ApprovedProfile,target:MentorTarget):OfferVisibilityIssue[] {
+function visibility(row:OfferRow,version:OwnOfferVersion|null,profile:ApprovedProfile,target:MentorTarget,
+  curation:MarketplaceCurationState,profileHidden:boolean):OfferVisibilityIssue[] {
   const issues:OfferVisibilityIssue[]=[];
+  if(curation.hidden) issues.push({code:'offer_curated',message:'A oferta foi ocultada pela operação.'});
+  if(profileHidden) issues.push({code:'profile_curated',message:'O perfil profissional foi ocultado pela operação.'});
   if(row.status!=='published') issues.push({code:'not_published',message:'A oferta não está publicada.'});
   if(target.application.status!=='approved') issues.push({code:'mentor_not_approved',message:'O cadastro profissional precisa estar aprovado.'});
   if(!profile) issues.push({code:'profile_unavailable',message:'O perfil público está indisponível.'});
@@ -73,11 +78,12 @@ function visibility(row:OfferRow,version:OwnOfferVersion|null,profile:ApprovedPr
   if(version&&profile) issues.push(...compatibility(version.document,profile));
   return issues;
 }
-function offerView(row:OfferRow,version:OwnOfferVersion|null,profile:ApprovedProfile,target:MentorTarget):OwnOffer {
-  const issues=visibility(row,version,profile,target);
+function offerView(row:OfferRow,version:OwnOfferVersion|null,profile:ApprovedProfile,target:MentorTarget,
+  curation:MarketplaceCurationState,profileHidden:boolean):OwnOffer {
+  const issues=visibility(row,version,profile,target,curation,profileHidden);
   return {id:row.id,serviceType:row.service_type,status:row.status,revision:row.revision,draftRevision:row.draft_revision,
     draft:row.draft,published:version,pendingChanges:!version||row.draft_revision!==version.sourceDraftRevision,
-    publicVisible:issues.length===0,visibilityIssues:issues,createdAt:row.created_at.toISOString(),updatedAt:row.updated_at.toISOString()};
+    publicVisible:issues.length===0,visibilityIssues:issues,curation,createdAt:row.created_at.toISOString(),updatedAt:row.updated_at.toISOString()};
 }
 async function offerRow(query:EducationQuery,target:MentorTarget,id:string,lock=false):Promise<OfferRow> {
   const row=(await query.query<OfferRow>(`SELECT ${offerColumns} FROM mentor_offers WHERE org_id=$1 AND mentor_id=$2 AND id=$3 ${lock?'FOR UPDATE':''}`,
@@ -98,7 +104,9 @@ async function audit(client:PoolClient,actor:AuthIdentity,event:string,row:Pick<
 }
 export async function readOwnOffer(query:EducationQuery,target:MentorTarget,id:string):Promise<OwnOffer> {
   const row=await offerRow(query,target,id),profile=await approvedProfile(query,target),versions=await publishedVersions(query,target,[row]);
-  return offerView(row,versions.get(id)??null,profile,target);
+  const curation=await readMarketplaceCurationState(query,target.orgId,'offer',id);
+  const professionalCuration=await readMarketplaceCurationState(query,target.orgId,'profile',target.userId);
+  return offerView(row,versions.get(id)??null,profile,target,curation,professionalCuration.hidden);
 }
 export async function listOwnOffers(query:EducationQuery,target:MentorTarget,input:{page:number;pageSize:number;status?:OfferStatus}) {
   const parameters=[target.orgId,target.userId,input.status??null];
@@ -107,11 +115,13 @@ export async function listOwnOffers(query:EducationQuery,target:MentorTarget,inp
   const rows=(await query.query<OfferRow>(`SELECT ${offerColumns} FROM mentor_offers WHERE org_id=$1 AND mentor_id=$2
     AND ($3::text IS NULL OR status=$3) ORDER BY updated_at DESC,id LIMIT $4 OFFSET $5`,[...parameters,input.pageSize,(input.page-1)*input.pageSize])).rows;
   const profile=await approvedProfile(query,target),versions=await publishedVersions(query,target,rows);
+  const curation=await readMarketplaceCurationStates(query,target.orgId,'offer',rows.map(row=>row.id));
+  const professionalCuration=await readMarketplaceCurationState(query,target.orgId,'profile',target.userId);
   const offers:OwnOfferSummary[]=rows.map(row=>{
-    const view=offerView(row,versions.get(row.id)??null,profile,target);
+    const view=offerView(row,versions.get(row.id)??null,profile,target,curation.get(row.id)??marketplaceCurationState(),professionalCuration.hidden);
     return {id:view.id,serviceType:view.serviceType,status:view.status,revision:view.revision,draftRevision:view.draftRevision,
       title:view.draft.title,publishedVersion:row.published_version,pendingChanges:view.pendingChanges,
-      publicVisible:view.publicVisible,visibilityIssues:view.visibilityIssues,updatedAt:view.updatedAt};
+      publicVisible:view.publicVisible,visibilityIssues:view.visibilityIssues,curation:view.curation,updatedAt:view.updatedAt};
   });
   return {offers,total,page:input.page,pageSize:input.pageSize};
 }

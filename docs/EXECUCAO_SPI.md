@@ -27,7 +27,8 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV13 | Concluída tecnicamente | PR #79, merge `07134bd`; fechamento PR #80, merge `5b2bc12`; CI e revisões verdes, 148 regressões e nove verificações Chromium no merge |
 | AV14 | Concluída tecnicamente | PR #81, merge `c6b2a3f`; fechamento PR #82, merge `8a18452`; CI e revisões verdes, 118 regressões e 12 verificações Chromium no merge |
 | AV15 | Concluída tecnicamente | PR #83, merge `20a3803`; CI e revisões verdes, 121 regressões e 33 verificações Chromium no merge |
-| AV16–AV17 | Aguardando as fases anteriores | Dependem do gate técnico e documental da fase precedente |
+| AV16 | Em implementação | Base `1c67ff4`, reputação, curadoria, funil e continuidade da prática |
+| AV17 | Aguardando a AV16 | Aceite técnico integrado e entrega para homologação posterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -348,6 +349,20 @@ O head `9631cfeadb45c861ead55ec142cc45238dfc5c4b` passou 998 testes em 89 arquiv
 A revisão independente no head final confirmou as correções e passou 37 testes de backend em quatro suítes. A leitura de interface confirmou o reenvio com a tentativa original. A solicitação ao Codex ocorreu às 22h58min27s GMT−3 e ainda estava em andamento após cinco minutos. O parecer independente foi usado no gate. O Codex encerrou sem achados às 23h07min56s GMT−3 no mesmo head. [Solicitação](https://github.com/olimposlabs/matraca/pull/83#issuecomment-7298095425) · [Veredito Codex](https://github.com/olimposlabs/matraca/pull/83#issuecomment-7298274695)
 
 A integração em `20a3803f09a17a9cf14004bc240bfc980cf7b649` preservou a árvore `df2fda808957a8ea00d38aed8cae731c148911f7`. Passaram 121 testes de regressão em 15 arquivos e 33 verificações em quatro roteiros Chromium dos serviços, das notificações e do financeiro. Build, migrações e restauração com o papel restrito passaram. O merge acionou CI e Business E2E na main. A homologação manual pertence à próxima rodada de validação do fundador. Deploy não aplicável. [PR #83](https://github.com/olimposlabs/matraca/pull/83) · [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46558959517) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46558959313)
+
+O fechamento da AV15 integrou em `1c67ff4731bb852c82bfba52561e48bd1d282494`. Os dois checks funcionais terminaram verdes antes do merge documental. A CI e as duas revisões documentais passaram no head `25fdacdcc1927a71bcf912001ddcf706256f810c`. A CI documental da main aprovou a árvore integrada. [PR #84](https://github.com/olimposlabs/matraca/pull/84) · [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46559271028) · [CI documental na main](https://github.com/olimposlabs/matraca/actions/runs/46560523914)
+
+#### AV16 — baseline e fronteiras
+
+Branch `codex/av16-reputation-curation-metrics`, base `1c67ff4731bb852c82bfba52561e48bd1d282494`. Escopo AM12–AM13, AM27, AM29 e AM33. A avaliação vincula o cliente à captura e ao aceite explícito de uma contratação. Edição, resposta e moderação conservam revisão e autoria. A consulta pública inclui somente avaliações visíveis e conteúdo vigente.
+
+A curadoria aplica decisões registradas ao perfil, à oferta ou à demanda. A operação preserva os termos e o histórico dos pedidos firmados. Novas contratações revalidam a disponibilidade da origem. A prática continua acessível pelo espaço do cliente, com sugestões contextualizadas e preferência salva.
+
+O funil mede eventos do Matraca por período, separa a origem dos dados e o provedor de avaliação e apresenta o ledger simulado em centavos. Validar concorrência, reenvio, expurgo, estados vazios, isolamento do parceiro e totais calculados de forma independente. O rollback oculta os recursos novos por configuração e conserva avaliações, trilhas e pedidos. Os testes e o material de demonstração usam dados sintéticos.
+
+As migrações 039–041 acrescentam reputação, curadoria e eventos do funil. O pedido exibe avaliação após aceite e um próximo passo de prática conforme a preferência do cliente. O backoffice permite revisar o conteúdo denunciado e a versão pública sujeita à curadoria. O painel de métricas distingue origem dos dados, provedor e operações financeiras simuladas. Os metadados usam conteúdo geral e o piloto local declara `noindex`. [Guia](GUIA_DO_PILOTO.md#avaliações-públicas-e-continuidade-da-prática) · [Operações](OPERATIONS.md#curadoria-reputação-e-métricas-avulsas) · [Contrato de métricas](technical/OPERATIONS_CONSOLE.md#funil-da-jornada-avulsa)
+
+A revisão independente identificou que o histórico da curadoria precisava exigir o papel proprietário na manutenção. A guarda no banco preserva a ocultação e a invalidação dos checkouts perante o papel restrito. As telas reconsultam curadoria e reputação ao voltar à aba. Após uma decisão concorrente, o formulário preserva a justificativa e exige a escolha explícita da nova ação. [PR #85](https://github.com/olimposlabs/matraca/pull/85)
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

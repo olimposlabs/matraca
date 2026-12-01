@@ -3,6 +3,7 @@ import cookie from '@fastify/cookie';
 import { configuration, localHostname } from './config.js';
 import { webContentSecurity } from './web-security.js';
 import { createDatabase } from './db.js';
+import { avulsoMetricsDatabaseUrl, type AvulsoMetricOrigin } from './avulso-funnel.js';
 import { LocalStorage } from './storage.js';
 import { UploadCapacity } from './upload-capacity.js';
 import { registerIdentity } from './auth.js';
@@ -21,6 +22,8 @@ import { registerMentorProfiles } from './mentor-profile-routes.js';
 import { registerMentorOfferCatalog } from './mentor-offer-catalog.js';
 import { registerMentorOffers } from './mentor-offer-routes.js';
 import { registerMarketplaceProposals } from './marketplace-proposal-routes.js';
+import { registerMarketplaceCuration } from './marketplace-curation.js';
+import { registerMarketplaceReputation } from './marketplace-reputation-routes.js';
 import { registerMarketplaceRequests } from './marketplace-request-routes.js';
 import { registerMarketplaceConversations } from './marketplace-conversations.js';
 import { registerMarketplaceReports } from './marketplace-reports.js';
@@ -72,11 +75,12 @@ export interface AppOptions {
   /** Explicit service availability and payment simulation for isolated checkout tests. */
   marketplaceCheckoutFixture?: MarketplaceCheckoutFixture;
   marketplaceClockFixture?: MarketplaceClockFixture;
+  avulsoMetricOrigin?: AvulsoMetricOrigin;
 }
 
 export async function createApp(options: AppOptions = {}) {
   const config = configuration(options);
-  const db = createDatabase(config.databaseUrl);
+  const db = createDatabase(avulsoMetricsDatabaseUrl(config.databaseUrl, options.avulsoMetricOrigin ?? config.avulsoMetricOrigin));
   const storage = new LocalStorage(config.storageRoot);
   const uploads = new UploadCapacity(db, storage, options.uploadLimits);
   const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 1024 * 1024 });
@@ -129,6 +133,8 @@ export async function createApp(options: AppOptions = {}) {
   await registerMentorOffers(app);
   await registerMarketplaceRequests(app);
   await registerMarketplaceProposals(app);
+  await registerMarketplaceCuration(app, config.marketplaceCurationChangesEnabled);
+  await registerMarketplaceReputation(app, { clock: calendarClock, enabled: config.marketplaceReputationEnabled });
   await registerMarketplaceConversations(app);
   await registerMarketplaceReports(app);
   await registerMarketplaceOrders(app, checkoutServices, calendarClock, options.marketplaceCheckoutFixture);
@@ -157,7 +163,7 @@ export async function createApp(options: AppOptions = {}) {
   await registerRecordings(app);
   await registerEvaluations(app, options.evaluationProvider ?? 'mock', options.liveLimits);
   await registerJourney(app);
-  await registerClientJourney(app);
+  await registerClientJourney(app, config.marketplaceSuggestionsEnabled);
   await registerClientPractice(app);
   await registerClientPracticeInsights(app);
   await registerMentoring(app);

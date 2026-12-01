@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import type { PublicMentor } from '../server/mentor-profiles';
 import { useAuth } from './auth';
 import { RequestState, useJourneyRead } from './avulso-journey';
+import { PublicMentorReputation } from './marketplace-reputation';
 import { MentorHeading, PublicMentorContent } from './mentor-shared';
 
 function PublicRealm({ children }: { children: ReactNode }) {
@@ -40,7 +41,7 @@ function MentorDirectory() {
   return (
     <section className="avulso-page container">
       <MentorHeading title="Conheça os mentores">
-        Perfis aprovados para apresentar sua experiência. A contratação de serviços ainda não está aberta.
+        Veja a experiência de cada mentor e explore os serviços disponíveis no piloto.
       </MentorHeading>
       {!request.data || request.error ? (
         <RequestState error={request.error} retry={request.retry} label="os perfis" />
@@ -109,6 +110,7 @@ function MentorDetail() {
           <Link className="button button-primary" to={`/offers?mentorId=${request.data.mentor.mentorId}`}>
             Ver serviços deste mentor
           </Link>
+          <PublicMentorReputation key={request.data.mentor.mentorId} mentorId={request.data.mentor.mentorId} />
         </>
       )}
     </section>
