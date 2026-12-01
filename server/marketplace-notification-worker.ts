@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { chmod, link, mkdir, open, rm } from 'node:fs/promises';
+import { chmod, link, mkdir, open, rm, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { PoolClient } from 'pg';
 import { mailboxRoot } from './auth.js';
@@ -13,10 +13,11 @@ import {
 
 const attemptLimit = 4;
 const leaseMs = 30_000;
+const cleanupRetryMs = 60_000;
 const defaultClock = createMarketplaceCalendarClock();
 
 type WorkerOptions = { clock?: MarketplaceCalendarClock; remindersEnabled?: boolean };
-type Claim = { org_id: string; event_id: string; lease_token: string | null; attempts: number };
+type Claim = { org_id: string; event_id: string; lease_token: string; attempts: number; cleanup_only: boolean };
 type Scope = { client_id: string; mentor_id: string; order_id: string | null; proposal_id: string | null };
 
 export function marketplaceNotificationMailboxPaths(storageRoot: string, ref: MarketplaceNotificationMailboxRef) {
@@ -25,7 +26,12 @@ export function marketplaceNotificationMailboxPaths(storageRoot: string, ref: Ma
 }
 
 async function removeLocalMail(storageRoot: string, ref: MarketplaceNotificationMailboxRef) {
-  for (const path of marketplaceNotificationMailboxPaths(storageRoot, ref)) await rm(path, { force: true });
+  const outcomes = await Promise.allSettled(marketplaceNotificationMailboxPaths(storageRoot, ref).map(path => unlink(path)));
+  for (const outcome of outcomes) {
+    if (outcome.status === 'fulfilled') continue;
+    const code = (outcome.reason as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && code !== 'ENOTDIR') throw outcome.reason;
+  }
 }
 
 type LocalMail = MarketplaceNotificationMailboxRef & {
@@ -83,12 +89,11 @@ async function claimJob(db: Database, clock: MarketplaceCalendarClock): Promise<
       ORDER BY available_at,event_id FOR UPDATE SKIP LOCKED LIMIT 1
     )
     UPDATE marketplace_notification_deliveries d
-    SET state=CASE WHEN next.attempts>=$4 THEN 'failed' ELSE 'leased' END,
-      attempts=CASE WHEN next.attempts>=$4 THEN next.attempts ELSE next.attempts+1 END,
-      available_at=$2::timestamptz,lease_until=CASE WHEN next.attempts>=$4 THEN NULL ELSE $2::timestamptz END,
-      lease_token=CASE WHEN next.attempts>=$4 THEN NULL ELSE $3::uuid END
+    SET state='leased',attempts=LEAST(next.attempts+1,$4::integer),
+      available_at=$2,lease_until=$2,lease_token=$3
     FROM next WHERE (d.org_id,d.event_id)=(next.org_id,next.event_id)
-    RETURNING d.org_id,d.event_id,d.lease_token,d.attempts`, [now, leaseUntil, randomUUID(), attemptLimit]);
+    RETURNING d.org_id,d.event_id,d.lease_token,d.attempts,next.attempts>=$4::integer AS cleanup_only`,
+    [now, leaseUntil, randomUUID(), attemptLimit]);
     return claimed;
   });
 }
@@ -165,23 +170,51 @@ async function retireLocalMail(db: Database, storageRoot: string, clock: Marketp
   });
 }
 
+async function recoverFailedJob(db: Database, storageRoot: string, claim: Claim, clock: MarketplaceCalendarClock) {
+  const ref = { orgId: claim.org_id, id: claim.event_id };
+  const lease = [ref.orgId, ref.id, claim.lease_token];
+  await db.transaction(async client => {
+    if (claim.attempts < attemptLimit) {
+      const now = await clock(client);
+      const retryAt = new Date(now.getTime() + (2 ** (claim.attempts - 1)) * 1000);
+      await client.query(`UPDATE marketplace_notification_deliveries
+        SET state='queued',available_at=$4,lease_token=NULL,lease_until=NULL
+        WHERE (org_id,event_id)=($1,$2) AND state='leased' AND lease_token=$3`, [...lease, retryAt]);
+      return;
+    }
+
+    // An interrupted final publication can leave both paths. Only the current lease may unlink them.
+    const locked = await client.query(`SELECT event_id FROM marketplace_notification_deliveries
+      WHERE (org_id,event_id)=($1,$2) AND state='leased' AND lease_token=$3 FOR UPDATE`, lease);
+    if (!locked.rowCount) return;
+    try {
+      await removeLocalMail(storageRoot, ref);
+    } catch {
+      const now = await clock(client);
+      const retryAt = new Date(now.getTime() + cleanupRetryMs);
+      await client.query(`UPDATE marketplace_notification_deliveries SET available_at=$4,lease_until=$4
+        WHERE (org_id,event_id)=($1,$2) AND lease_token=$3`, [...lease, retryAt]);
+      return;
+    }
+    await client.query(`UPDATE marketplace_notification_deliveries
+      SET state='failed',lease_token=NULL,lease_until=NULL
+      WHERE (org_id,event_id)=($1,$2) AND lease_token=$3`, lease);
+  });
+}
+
 export async function runMarketplaceNotificationJob(
   db: Database, storageRoot: string, { clock = defaultClock, remindersEnabled = true }: WorkerOptions = {},
 ): Promise<boolean> {
   const claim = await claimJob(db, clock);
   if (!claim) return retireLocalMail(db, storageRoot, clock);
-  if (!claim.lease_token) return true;
+  if (claim.cleanup_only) {
+    await recoverFailedJob(db, storageRoot, claim, clock);
+    return true;
+  }
   try {
     await deliverJob(db, storageRoot, claim, clock, remindersEnabled);
   } catch {
-    await db.transaction(async client => {
-      const now = await clock(client);
-      const retryAt = new Date(now.getTime() + (2 ** (claim.attempts - 1)) * 1000);
-      await client.query(`UPDATE marketplace_notification_deliveries
-        SET state=$4,available_at=$5,lease_token=NULL,lease_until=NULL
-        WHERE (org_id,event_id)=($1,$2) AND state='leased' AND lease_token=$3`,
-      [claim.org_id, claim.event_id, claim.lease_token, claim.attempts < attemptLimit ? 'queued' : 'failed', retryAt]);
-    });
+    await recoverFailedJob(db, storageRoot, claim, clock);
   }
   return true;
 }

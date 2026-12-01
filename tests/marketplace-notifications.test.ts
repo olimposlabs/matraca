@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { MarketplaceBookingView } from '../server/marketplace-calendar-contract.js';
 import type { MarketplaceNotificationPage } from '../server/marketplace-notification-contract.js';
@@ -61,6 +61,19 @@ describe('AV14 marketplace notifications', () => {
   async function order(customer: JourneyActor, mentor: JourneyActor, service: MarketplaceOrder['serviceType'], startsAt?: string) {
     const offer = await f.offer(mentor, service);
     return (await f.create(customer, { kind: 'offer', offerId: offer.id, offerVersion: offer.published!.version }, startsAt)).order;
+  }
+
+  async function expiredLease(actor: JourneyActor, attempts: number) {
+    const { id } = (await inbox(actor)).notifications[0];
+    await f.db.query(`UPDATE marketplace_notification_deliveries SET state='leased',attempts=$3,
+      lease_token=$2,lease_until=clock_timestamp()-interval '1 day',available_at=clock_timestamp()-interval '1 day'
+      WHERE event_id=$1`, [id, randomUUID(), attempts]);
+    return { id, paths: marketplaceNotificationMailboxPaths(f.storage.root, { orgId: actor.orgId, id }) };
+  }
+
+  async function delivery(id: string) {
+    return (await f.db.query<{ state: string; attempts: number; lease_token: string | null }>(`
+      SELECT state,attempts,lease_token FROM marketplace_notification_deliveries WHERE event_id=$1`, [id])).rows[0];
   }
 
   it('limits inbox and read state to the recipient and recovers a published mailbox item without duplication', async () => {
@@ -160,6 +173,64 @@ describe('AV14 marketplace notifications', () => {
     now = start + 7700 + day;
     expect(await runMarketplaceNotificationJob(f.db, f.storage.root, { clock: f.app.marketplaceCalendarClock })).toBe(false);
     expect((await inbox(customer)).notifications).toMatchObject([{ kind: 'order_activated' }]);
+  });
+
+  it('removes both unfinished mailbox files when the fourth lease expires', async () => {
+    const { customer, mentor } = await f.setup();
+    await pay(customer, await order(customer, mentor, 'human_review'));
+    const { id, paths } = await expiredLease(customer, 4);
+    await mkdir(dirname(paths[0]), { recursive: true, mode: 0o700 });
+    await Promise.all(paths.map(path => writeFile(path, JSON.stringify({ id }), { mode: 0o600 })));
+
+    await drain();
+
+    expect(await delivery(id)).toEqual({ state: 'failed', attempts: 4, lease_token: null });
+    for (const path of paths) await expect(readFile(path, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    const [other] = (await inbox(mentor)).notifications;
+    expect(await delivery(other.id)).toMatchObject({ state: 'delivered', attempts: 1 });
+  });
+
+  it('defers a failed mailbox cleanup without retrying publication or starving another event', async () => {
+    const { customer, mentor } = await f.setup();
+    await pay(customer, await order(customer, mentor, 'human_review'));
+    const { id, paths: [file, pending] } = await expiredLease(customer, 4);
+    await mkdir(file, { recursive: true, mode: 0o700 });
+    await writeFile(pending, JSON.stringify({ id }), { mode: 0o600 });
+    const start = Date.now() + 100;
+    now = start;
+
+    await drain();
+
+    expect(await delivery(id)).toMatchObject({ state: 'leased', attempts: 4 });
+    await expect(readFile(pending, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    const [other] = (await inbox(mentor)).notifications;
+    expect(await delivery(other.id)).toMatchObject({ state: 'delivered', attempts: 1 });
+    await rm(file, { recursive: true });
+    now = start + 61_000;
+    await drain();
+    expect(await delivery(id)).toEqual({ state: 'failed', attempts: 4, lease_token: null });
+    await expect(readFile(file, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('cleans a file published before the fourth attempt rolls back its final status', async () => {
+    const { customer, mentor } = await f.setup();
+    await pay(customer, await order(customer, mentor, 'human_review'));
+    const { id, paths } = await expiredLease(customer, 3);
+    await f.db.query(`CREATE FUNCTION reject_fourth_delivery() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.state='delivered' AND NEW.attempts=4 THEN RAISE EXCEPTION 'synthetic failure after mailbox publication'; END IF;
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER reject_fourth_delivery BEFORE UPDATE ON marketplace_notification_deliveries
+        FOR EACH ROW EXECUTE FUNCTION reject_fourth_delivery()`);
+
+    await drain();
+
+    expect(await delivery(id)).toEqual({ state: 'failed', attempts: 4, lease_token: null });
+    for (const path of paths) await expect(readFile(path, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+    const [other] = (await inbox(mentor)).notifications;
+    expect(await delivery(other.id)).toMatchObject({ state: 'delivered', attempts: 1 });
   });
 
   it('projects confirmed mentoring meetings and each signed program transition to the right participant', async () => {
