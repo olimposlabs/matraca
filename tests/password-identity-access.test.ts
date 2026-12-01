@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPasswordProvider } from '../server/passwords.js';
 import { createPasswordFixture, passwordHeaders, passwordResetToken, responseCookies, testPassword,
-  replacementPassword, type PasswordTenant, type PasswordUser } from './password-identity-fixture.js';
+  replacementPassword, registrationConfirmations, type PasswordTenant, type PasswordUser } from './password-identity-fixture.js';
 
 describe('AV02: senha, recuperação, isolamento e abuso', () => {
   let fixture: Awaited<ReturnType<typeof createPasswordFixture>>;
@@ -200,10 +200,18 @@ describe('AV02: senha, recuperação, isolamento e abuso', () => {
 
   it('origem ausente de prova ou divergente não inicia cadastro, login ou reset', async () => {
     const org = await fixture.tenant();
-    for (const path of ['register/client', 'login', 'forgot-password', 'reset-password']) {
+    const email = 'sintetico@example.test';
+    const registration = { email, name: 'Pessoa', password: testPassword, ...registrationConfirmations };
+    const requests = [
+      ['register/client', registration],
+      ['register/mentor', registration],
+      ['login', { email, password: testPassword }],
+      ['forgot-password', { email }],
+      ['reset-password', { token: 'a'.repeat(43), password: testPassword }],
+    ] as const;
+    for (const [path, payload] of requests) {
       for (const headers of [{ host: org.host }, { ...passwordHeaders(org), origin: 'http://outra.localhost' }]) {
-        const response = await fixture.app.inject({ method: 'POST', url: `/api/auth/${path}`, headers,
-          payload: { email: 'sintetico@example.test', name: 'Pessoa', password: testPassword, token: 'a'.repeat(43) } });
+        const response = await fixture.app.inject({ method: 'POST', url: `/api/auth/${path}`, headers, payload });
         expect(response.statusCode).toBe(403);
       }
     }

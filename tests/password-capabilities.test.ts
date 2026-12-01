@@ -1,7 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { afterAll,beforeAll,describe,expect,it } from 'vitest';
 import { createPasswordProvider,PasswordError } from '../server/passwords.js';
-import { createPasswordFixture,passwordHeaders,responseCookies,testPassword,type PasswordTenant,type PasswordUser } from './password-identity-fixture.js';
+import { createPasswordFixture,passwordHeaders,responseCookies,testPassword,registrationConfirmations,type PasswordTenant,type PasswordUser } from './password-identity-fixture.js';
 
 describe('AV06 capacidade complementar com senha atual',()=>{
   let f:Awaited<ReturnType<typeof createPasswordFixture>>;
@@ -140,7 +140,7 @@ describe('AV06 capacidade complementar com senha atual',()=>{
     expect((await current(other,otherCookie)).json().user.roles).toEqual(['mentor']);
     expect((await f.db.query('SELECT user_id FROM wallets WHERE user_id=$1',[other.userId])).rowCount).toBe(0);
     expect((await f.db.query('SELECT id FROM identity_challenges WHERE user_id=$1 AND consumed_at IS NULL AND revoked_at IS NULL',[user.userId])).rowCount).toBe(0);
-    const registered=await post(other,'register/client',{name:'Não converter',email:other.email,password:testPassword});
+    const registered=await post(other,'register/client',{name:'Não converter',email:other.email,password:testPassword,...registrationConfirmations});
     expect(registered.statusCode).toBe(202);expect((await current(other,otherCookie)).json().user.roles).toEqual(['mentor']);
   });
 

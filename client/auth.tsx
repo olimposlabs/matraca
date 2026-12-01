@@ -209,6 +209,8 @@ export function RegistrationPage({ profile }: { profile: 'client' | 'mentor' }) 
   const location = useLocation();
   const intent = org?.kind === 'matraca' ? readJourneyIntent(location.search) : null;
   const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState('');
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
+  const [pilotTermsAccepted, setPilotTermsAccepted] = useState(false);
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
   if (status !== 'ready' || !org) return <AccessState />;
   if (org.kind !== 'matraca') return <Navigate to={withJourneyIntent('/login', intent)} replace />;
@@ -219,10 +221,13 @@ export function RegistrationPage({ profile }: { profile: 'client' | 'mentor' }) 
   }
   const mentor = profile === 'mentor';
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (pending) return;
+    event.preventDefault();
+    if (pending || !adultConfirmed || !pilotTermsAccepted) return;
     setPending(true); setError(null);
     try {
-      const result = await apiJson<{ challengeId: string }>(`/api/auth/register/${profile}`, { method: 'POST', body: { name: name.trim(), email: email.trim(), password } });
+      const result = await apiJson<{ challengeId: string }>(`/api/auth/register/${profile}`, {
+        method: 'POST', body: { name: name.trim(), email: email.trim(), password, adultConfirmed, pilotTermsAccepted },
+      });
       const verification = new URLSearchParams({ challengeId: result.challengeId });
       if (mentor) verification.set('profile', 'mentor');
       setPassword(''); navigate(withJourneyIntent(`/verify-email?${verification}`, intent));
@@ -232,6 +237,22 @@ export function RegistrationPage({ profile }: { profile: 'client' | 'mentor' }) 
     <form className="auth-form" onSubmit={submit} aria-busy={pending}>
       <div className="auth-field"><label htmlFor="auth-name">Como podemos chamar você?</label><input id="auth-name" name="name" autoComplete="name" value={name} onChange={event => setName(event.target.value)} required minLength={1} maxLength={120} disabled={pending} /></div>
       <EmailField value={email} onChange={setEmail} pending={pending} /><PasswordField label="Crie sua senha" name="password" value={password} onChange={setPassword} pending={pending} />
+      <fieldset className="auth-registration-confirmations" disabled={pending}>
+        <legend>Condições do cadastro avulso</legend>
+        <label className="auth-confirmation">
+          <input type="checkbox" name="adultConfirmed" required checked={adultConfirmed}
+            onChange={event => setAdultConfirmed(event.target.checked)} />
+          Declaro que tenho 18 anos ou mais
+        </label>
+        <p id="auth-pilot-terms">
+          Pagamentos e repasses no marketplace são simulados. O cliente escolhe quais gravações e relatórios autoriza o mentor a consultar.
+        </p>
+        <label className="auth-confirmation">
+          <input type="checkbox" name="pilotTermsAccepted" required aria-describedby="auth-pilot-terms"
+            checked={pilotTermsAccepted} onChange={event => setPilotTermsAccepted(event.target.checked)} />
+          Li e aceito os termos do piloto
+        </label>
+      </fieldset>
       <FormError error={error} /><SubmitButton pending={pending}>{mentor ? 'Criar conta de mentor' : 'Criar conta de cliente'}</SubmitButton>
     </form><p className="auth-fine-print">Você confirma seu e-mail com um código antes de entrar.</p><div className="auth-links"><Link to={withJourneyIntent('/login', intent)}>Já tenho uma conta</Link><Link to={withJourneyIntent(mentor ? '/register/client' : '/register/mentor', intent)}>{mentor ? 'Quero praticar como cliente' : 'Quero ser mentor'}</Link></div>
   </AuthLayout>;

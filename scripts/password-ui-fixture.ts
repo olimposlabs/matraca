@@ -5,6 +5,13 @@ import { expect, type Page } from '@playwright/test';
 
 // Only used by isolated browser fixtures; never installed by the application seed.
 export const syntheticPassword = 'Senha para o ensaio de acesso 42!';
+export const adultAttestationLabel = 'Declaro que tenho 18 anos ou mais';
+export const pilotTermsLabel = 'Li e aceito os termos do piloto';
+
+export async function confirmPilotRegistration(page: Page) {
+  await page.getByRole('checkbox', { name: adultAttestationLabel, exact: true }).check();
+  await page.getByRole('checkbox', { name: pilotTermsLabel, exact: true }).check();
+}
 
 export function redactIdentitySecrets(message: string) {
   return message.replaceAll(syntheticPassword, '[REDACTED]')
@@ -19,7 +26,7 @@ export async function passwordLogin(page: Page, base: string, email: string) {
     && new URL(response.url()).pathname === '/api/auth/login');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   assert.equal((await accepted).status(), 200);
-  await expect(page).toHaveURL(/\/(app(?:\/(?:today|journey))?|backoffice)$/u);
+  await expect(page).toHaveURL(/\/(app(?:\/(?:today|journey))?|mentor|backoffice)$/u);
 }
 
 /** Existing synthetic personas prove mailbox ownership through the real recovery UI. */

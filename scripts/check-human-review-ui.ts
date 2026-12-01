@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import ffmpeg from '@ffmpeg-installer/ffmpeg';
@@ -198,6 +197,14 @@ try {
   await expect(page.getByRole('link', { name: 'Preparar uma gravação', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Criar pedido simulado', exact: true })).toHaveCount(0);
   checks.push('normal_human_review_capability', 'missing_recording_actionable_before_checkout');
+  const catalogCheckout = page.url();
+  async function uploadPractice(path: string, objective: string) {
+    await page.goto(`${base}/app/recordings`);
+    await page.locator('#recording-objective').fill(objective);
+    await page.getByLabel('Selecionar gravação', { exact: true }).setInputFiles(path);
+    const saved = await action(page, '/api/recordings', 'POST', 'Salvar gravação', 201);
+    return (await saved.json()).recording as { id: string; mimeType: string };
+  }
   const file = join(fixture.root, 'fala.wav');
   await promisify(execFile)(ffmpeg.path, [
     '-nostdin',
@@ -213,14 +220,9 @@ try {
     'pcm_s16le',
     file,
   ]);
-  const bytes = await readFile(file),
-    recordingId = randomUUID(),
-    objectKey = `recordings/${recordingId}`;
-  await fixture.storage.put(objectKey, Readable.from(bytes));
-  await db.query(
-    `INSERT INTO recordings(id,org_id,student_id,object_key,filename,mime_type,byte_length,duration_us,has_audio,has_video,container,probe,objective,purpose,scenario,maximum_seconds,source) VALUES($1,$2,$3,$4,'Fala AV11.wav','audio/wav',$5,30000000,true,false,'wav','{}','Explicar uma proposta com clareza','free','one_on_one',300,'upload')`,
-    [recordingId, org.orgId, client.userId, objectKey, bytes.length],
-  );
+  const audioPractice = await uploadPractice(file, 'Explicar uma proposta com clareza');
+  assert.match(audioPractice.mimeType, /^audio\/wav(?:;|$)/u);
+  const recordingId = audioPractice.id;
   async function createFromCurrentCheckout() {
     await expect(
       page.getByRole('heading', { name: 'Confira a contratação do serviço', exact: true }),
@@ -234,7 +236,7 @@ try {
     await action(page, `/api/marketplace/orders/${order.id}/simulate-payment`, 'POST', 'Simular pagamento');
     return order;
   }
-  await page.reload();
+  await page.goto(catalogCheckout);
   const order = await createFromCurrentCheckout();
   const reviewPath = `/api/marketplace/orders/${order.id}/human-review`,
     materialPath = `/api/marketplace/orders/${order.id}/materials`;
@@ -480,13 +482,8 @@ try {
     '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i',
     'testsrc2=size=160x120:rate=5', '-t', '4', '-c:v', 'libvpx', '-b:v', '120k', '-an', videoPath,
   ]);
-  const videoBytes = await readFile(videoPath), videoId = randomUUID(), videoKey = `recordings/${videoId}`;
-  await fixture.storage.put(videoKey, Readable.from(videoBytes));
-  await db.query(`INSERT INTO recordings(id,org_id,student_id,object_key,filename,mime_type,byte_length,
-    duration_us,has_audio,has_video,container,probe,objective,purpose,scenario,maximum_seconds,source)
-    VALUES($1,$2,$3,$4,'Vídeo AV11.webm','video/webm',$5,4000000,false,true,'webm','{}',
-      'Praticar presença visual','free','one_on_one',300,'upload')`,
-  [videoId, org.orgId, client.userId, videoKey, videoBytes.length]);
+  const videoPractice = await uploadPractice(videoPath, 'Praticar presença visual');
+  assert.match(videoPractice.mimeType, /^video\/webm;\s*codecs=/u);
   let request = (
     await call(
       client,
@@ -510,7 +507,11 @@ try {
       previewConfirmed: true,
     })
   ).json<OwnRequest>();
-  const input = { expectedRequestVersion: request.published!.version, draft, validForHours: 12 },
+  const input = {
+      expectedRequestVersion: request.published!.version,
+      draft: { ...draft, details: { ...draft.details, supportedMedia: ['video'] } },
+      validForHours: 12,
+    },
     proposalPreview = (
       await call(mentor, `/api/marketplace/requests/${request.id}/proposals/preview`, 'POST', input)
     ).json<ProposalPreview>();
@@ -533,7 +534,7 @@ try {
   await page.goto(`${base}/app/proposals/${proposal.id}`);
   await page.getByRole('link', { name: 'Revisar contratação', exact: true }).click();
   const second = await createFromCurrentCheckout();
-  await grant(second.id, videoId);
+  await grant(second.id, videoPractice.id);
   await mentorPage.goto(`${base}/mentor/services/${second.id}`);
   const player = mentorPage.locator('.service-materials video');
   await expect(player).toBeVisible();
@@ -551,7 +552,7 @@ try {
   assert.equal(videoReview.context?.modality, 'video_only');
   assert.equal(videoReview.context.criteria.find((criterion) => criterion.modality === 'audio')?.observable, false);
   assert.equal(videoReview.context.criteria.find((criterion) => criterion.modality === 'visual')?.observable, true);
-  checks.push('proposal_with_real_synthetic_video_and_visual_criteria');
+  checks.push('proposal_with_uploaded_video_codec_parameters_and_visual_criteria');
   await expect(mentorPage.getByRole('heading', { name: 'Pagamento confirmado', exact: true })).toBeVisible();
   await mentorPage.getByRole('button', { name: 'Cancelar pedido de serviço', exact: true }).click();
   await expect(

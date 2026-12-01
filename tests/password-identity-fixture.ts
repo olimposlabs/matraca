@@ -10,6 +10,7 @@ import { createPasswordProvider, type PasswordProvider } from '../server/passwor
 
 export const testPassword = 'Somente uma senha sintética 42!';
 export const replacementPassword = 'Outra senha de teste completa 73!';
+export const registrationConfirmations = { adultConfirmed: true, pilotTermsAccepted: true } as const;
 export type PasswordTenant = { orgId: string; host: string };
 export type PasswordUser = PasswordTenant & { userId: string; email: string };
 export interface PasswordMail {

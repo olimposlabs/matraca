@@ -317,6 +317,11 @@ main { flex: 1; }
 .auth-form input:disabled { background: #f4f3ec; }
 /* Password identity shares the existing organization-themed authentication shell. */
 .auth-field + .auth-field { margin-top: 20px; }
+.auth-registration-confirmations { min-inline-size: 0; margin: 22px 0 0; padding: 10px 12px; border: 1px solid var(--color-line); border-radius: 9px; }
+.auth-registration-confirmations legend { padding-inline: 4px; font-size: 13px; font-weight: 650; }
+.auth-registration-confirmations p { margin: 6px 0; color: var(--color-muted); font-size: 12px; line-height: 1.6; }
+.auth-form .auth-confirmation { min-height: 44px; display: flex; align-items: center; gap: 10px; line-height: 1.4; }
+.auth-form .auth-confirmation input { flex: 0 0 18px; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--color-ink); }
 .auth-field-hint { display: block; margin-top: 8px; color: var(--color-muted); font-size: 11px; line-height: 1.65; font-weight: 400; }
 .auth-password-input { position: relative; }
 .auth-password-input input { padding-right: 53px; }

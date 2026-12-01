@@ -5,11 +5,13 @@ import { parseArgs } from 'node:util';
 import { localDatabaseConnection, localDatabaseNames } from '../server/local-database-config.js';
 import { provisionLocalDatabase } from './provision-local-db.js';
 import { createDatabase } from '../server/db.js';
+import { mailboxRoot } from '../server/auth.js';
+import { marketplaceExamplesKey } from './marketplace-example-data.js';
 import { startPostgresCluster } from './db-start.js';
 import { sandboxPaths } from './sandbox-paths.js';
 
 const { values, positionals } = parseArgs({
-  options: { name: { type: 'string' }, port: { type: 'string', default: '5174' }, confirm: { type: 'string' }, examples: { type: 'boolean', default: false } },
+  options: { name: { type: 'string' }, port: { type: 'string', default: '5174' }, confirm: { type: 'string' }, examples: { type: 'boolean', default: false }, marketplace: { type: 'boolean', default: false } },
   allowPositionals: true,
 });
 const [action] = positionals;
@@ -57,11 +59,26 @@ try {
     for (const task of ['db:migrate', 'db:seed']) execFileSync('npm', ['run', task], {
       env: { ...env, MATRACA_MIGRATION_DATABASE_URL: migrationUrl }, stdio: 'inherit',
     });
+    if (values.marketplace) {
+      env.EVALUATION_PROVIDER = 'mock';
+    } else if (env.EVALUATION_PROVIDER === 'openai') {
+      const runtime = createDatabase(runtimeUrl);
+      try {
+        if ((await runtime.query('SELECT 1 FROM app_metadata WHERE key=$1', [marketplaceExamplesKey])).rowCount) {
+          env.EVALUATION_PROVIDER = 'mock';
+        }
+      } finally {
+        await runtime.close();
+      }
+    }
     if (values.examples) execFileSync('npm', ['run', 'db:seed:examples', '--', '--invoice'], { env, stdio: 'inherit' });
+    if (values.marketplace) {
+      execFileSync(process.execPath, ['--import', 'tsx', 'scripts/seed-marketplace-examples.ts', '--name', name], { env, stdio: 'inherit' });
+    }
     const domains = [domainSuffix, `parceiro.${domainSuffix}`, `backoffice.${domainSuffix}`];
     execFileSync('npm', ['run', 'build', '--', '--outDir', clientRoot], { env, stdio: 'inherit' });
     for (const hostname of domains) process.stdout.write(`http://${hostname}:${port}\n`);
-    process.stdout.write(`Caixa de e-mail local: ${resolve(storage, 'mailbox')}\n`);
+    process.stdout.write(`Caixa de e-mail local: ${mailboxRoot(objects)}\n`);
     const child = spawn('npm', ['start', '--', '--sandbox', name], { env, stdio: 'inherit', detached: true });
     const stop = () => {
       if (child.pid) {

@@ -8,6 +8,10 @@ import { promisify } from 'node:util';
 import { chromium, expect, type BrowserContext, type Page, type Request, type Response } from '@playwright/test';
 import { nextMonth } from '../server/billing-preview.js';
 import type { EvaluationCriterion, EvaluationReport } from '../server/evaluation/provider.js';
+import { createDatabase } from '../server/db.js';
+import { localDatabaseConnection } from '../server/local-database-config.js';
+import type { MarketplaceOrder, MarketplaceOrderPage } from '../server/marketplace-order-contract.js';
+import { marketplaceExampleEmails, marketplaceExamplesKey, type MarketplaceExamples } from './marketplace-example-data.js';
 import { sandboxPaths } from './sandbox-paths.js';
 import { firstPasswordLogin, redactIdentitySecrets } from './password-ui-fixture.js';
 
@@ -28,9 +32,10 @@ let service: ChildProcess | undefined;
 let exited: Promise<unknown> | undefined;
 let output = '';
 
-async function start(examples: boolean) {
+async function start({ examples = false, marketplace = false } = {}) {
   output = '';
-  service = spawn(process.execPath, [...command, 'start', '--name', name, '--port', String(port), ...(examples ? ['--examples'] : [])], {
+  const flags = [...(examples ? ['--examples'] : []), ...(marketplace ? ['--marketplace'] : [])];
+  service = spawn(process.execPath, [...command, 'start', '--name', name, '--port', String(port), ...flags], {
     env: { ...process.env, EVALUATION_PROVIDER: 'mock' },
   });
   for (const pipe of [service.stdout, service.stderr]) pipe?.on('data', chunk => { output += String(chunk); });
@@ -62,6 +67,97 @@ async function data(page: Page, base: string, endpoint: string) {
   const response = await page.request.get(`${base}${endpoint}`);
   assert.equal(response.status(), 200, endpoint);
   return await response.json();
+}
+
+function marketplaceManifest() {
+  const line = output.match(/^\{"marketplaceExamples":.+\}$/m)?.[0];
+  assert.ok(line, 'O sandbox deve identificar as compras do marketplace.');
+  const result = JSON.parse(line) as MarketplaceExamples;
+  assert.equal(result.unavailable, undefined);
+  assert.deepEqual(result.marketplaceExamples.map(({ service, origin }) => `${service}:${origin}`).sort(), [
+    'development_mentoring:offer', 'development_mentoring:selection', 'human_review:offer', 'human_review:selection',
+    'private_lesson:offer', 'private_lesson:selection',
+  ]);
+  assert.equal(new Set(result.marketplaceExamples.map(receipt => receipt.orderId)).size, 6);
+  return result.marketplaceExamples;
+}
+
+async function marketSnapshot(examples: MarketplaceExamples['marketplaceExamples'],
+  pages: Record<keyof typeof marketplaceExampleEmails, Page>, partnerPage: Page, navigate = false,
+) {
+  const groups = [
+    { persona: 'client', side: 'client', origin: 'selection' },
+    { persona: 'mentor', side: 'mentor', origin: 'offer' },
+    { persona: 'dual', side: 'client', origin: 'offer' },
+    { persona: 'dual', side: 'mentor', origin: 'selection' },
+  ] as const;
+  const byId = new Map<string, Pick<MarketplaceOrder, 'source' | 'finance' | 'booking'>>();
+  for (const group of groups) {
+    const page = pages[group.persona];
+    const identity = await data(page, direct, '/api/auth/session');
+    assert.equal(identity.user.email, marketplaceExampleEmails[group.persona]);
+    const listPath = group.side === 'client' ? '/app/services' : '/mentor/services';
+    if (navigate) {
+      if (group.persona === 'dual' && group.side === 'mentor') {
+        await page.getByRole('navigation', { name: 'Navegação do seu espaço' })
+          .getByRole('link', { name: 'Área de mentor', exact: true }).click();
+        await expect(page).toHaveURL(`${direct}/mentor`);
+        await page.getByRole('navigation', { name: 'Navegação do mentor' })
+          .getByRole('link', { name: 'Atendimentos', exact: true }).click();
+      } else {
+        await page.goto(direct + listPath);
+      }
+      await expect(page).toHaveURL(direct + listPath);
+      await expect(page.getByRole('heading', { name: group.side === 'client' ? 'Meus serviços' : 'Meus atendimentos' })).toBeVisible();
+    }
+    const pageData: MarketplaceOrderPage = await data(page, direct, `/api/marketplace/me/orders?side=${group.side}`);
+    const expected = examples.filter(example => example.origin === group.origin);
+    assert.deepEqual(pageData.orders.map(order => order.id).sort(), expected.map(example => example.orderId).sort());
+    for (const example of expected) {
+      const { order }: { order: MarketplaceOrder } = await data(page, direct, `/api/marketplace/orders/${example.orderId}`);
+      assert.equal(order.serviceType, example.service);
+      assert.equal(order.source.kind, example.origin);
+      assert.equal(order.viewer, group.side);
+      assert.equal(order.simulated, true);
+      assert.equal(order.status, 'awaiting_inputs');
+      assert.equal(order.paymentStatus, 'approved');
+      assert.equal(order.events.filter(event => event.kind === 'activated').length, 1);
+      assert.equal(order.booking?.status ?? null, example.service === 'human_review' ? null : 'confirmed');
+      if (navigate) await expect(page.locator(`main h2 a[href="${listPath}/${order.id}"]`)).toBeVisible();
+      const snapshot = { source: order.source, finance: order.finance, booking: order.booking };
+      if (byId.has(order.id)) assert.deepEqual(snapshot, byId.get(order.id));
+      byId.set(order.id, snapshot);
+    }
+    if (navigate && !(group.persona === 'dual' && group.side === 'mentor')) {
+      const preview = {
+        client: { service: 'human_review', heading: 'Avaliação humana' },
+        mentor: { service: 'private_lesson', heading: 'Aula particular' },
+        dual: { service: 'development_mentoring', heading: 'Programa de desenvolvimento' },
+      }[group.persona];
+      const detail = expected.find(example => example.service === preview.service);
+      assert.ok(detail);
+      await page.locator(`main h2 a[href="${listPath}/${detail.orderId}"]`).click();
+      await expect(page).toHaveURL(`${direct}${listPath}/${detail.orderId}`);
+      await expect(page.getByRole('heading', { name: preview.heading, exact: true })).toBeVisible();
+    }
+    if (navigate) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  }
+  const unauthorized = await partnerPage.request.get(`${partner}/api/marketplace/orders/${examples[0].orderId}`);
+  assert.equal(unauthorized.status(), 404);
+  assert.equal((await partnerPage.request.get(`${partner}/api/marketplace/capabilities`)).status(), 403);
+  const bookings = [...byId.values()].flatMap(entry => entry.booking ? [entry.booking] : []);
+  assert.equal(new Set(bookings.map(booking => booking.id)).size, 4);
+  const db = createDatabase(localDatabaseConnection('runtime', folder));
+  try {
+    const { rows: [counts] } = await db.query(`SELECT
+      (SELECT count(*)::int FROM marketplace_orders) AS orders,
+      (SELECT count(*)::int FROM marketplace_money_entries WHERE kind='capture') AS captures,
+      (SELECT count(*)::int FROM marketplace_bookings WHERE status='confirmed') AS bookings`);
+    assert.deepEqual(counts, { orders: 6, captures: 6, bookings: 4 });
+  } finally {
+    await db.close();
+  }
+  return [...byId].sort(([left], [right]) => left.localeCompare(right));
 }
 
 async function openSnapshotPage(page: Page, url: string, endpoint: string, stage: string) {
@@ -128,7 +224,9 @@ const browser = await chromium.launch({ channel: 'chromium', headless: true });
 try {
   await mkdir(legacy, { recursive: true, mode: 0o700 });
   await writeFile(legacyMarker, 'histórico sintético', { flag: 'wx', mode: 0o600 });
-  await start(true);
+  await start({ examples: true });
+  assert.ok(output.includes(`Caixa de e-mail local: ${mailbox}`));
+  assert.ok(!output.includes('"marketplaceExamples"'));
   const ids = JSON.parse(output.match(/^\{"orderId".+\}$/m)?.[0] ?? '{}');
   for (const key of ['orderId', 'evaluationId', 'recordingId', 'mentoringId', 'invoiceId']) assert.ok(ids[key], key);
   const seedEvaluationPath = `/api/evaluations/${ids.evaluationId}`;
@@ -219,7 +317,7 @@ try {
   await context.close();
   await stop();
   assert.equal(await fetch(`${direct}/api/health`).then(() => true, () => false), false);
-  await start(false);
+  await start({ marketplace: true });
   context = await browser.newContext({ viewport, storageState });
   observeErrors(context);
   assert.equal(await sessionCookieFingerprint(context), cookiesBeforeRestart, 'O novo contexto conserva as sessões do navegador');
@@ -228,6 +326,65 @@ try {
   officePage = await context.newPage();
   const after = await snapshot('Depois de reiniciar o sandbox');
   assert.deepEqual(after, before);
+
+  const examples = marketplaceManifest();
+  const marketplaceContexts = {
+    client: await browser.newContext({ viewport }),
+    mentor: await browser.newContext(),
+    dual: await browser.newContext({ viewport }),
+  };
+  const marketplacePages = {
+    client: await marketplaceContexts.client.newPage(),
+    mentor: await marketplaceContexts.mentor.newPage(),
+    dual: await marketplaceContexts.dual.newPage(),
+  };
+  for (const [persona, email] of Object.entries(marketplaceExampleEmails)) {
+    const page = marketplacePages[persona as keyof typeof marketplacePages];
+    page.on('pageerror', error => errors.push(error.message));
+    await login(page, direct, email);
+  }
+  await expect(marketplacePages.mentor).toHaveURL(`${direct}/mentor`);
+  await expect(marketplacePages.dual).toHaveURL(`${direct}/app/today`);
+
+  const initialMarketplace = await marketSnapshot(examples, marketplacePages, partnerPage, true);
+  const marketplaceState = {
+    client: await marketplaceContexts.client.storageState(),
+    mentor: await marketplaceContexts.mentor.storageState(),
+    dual: await marketplaceContexts.dual.storageState(),
+  };
+  // Model a process interrupted after the last checkout activated, before it recorded the receipt.
+  const interrupted = createDatabase(localDatabaseConnection('runtime', folder));
+  try {
+    const checkpoint = await interrupted.query('UPDATE app_metadata SET value=$2 WHERE key=$1 AND value=$3::jsonb', [
+      marketplaceExamplesKey, { marketplaceExamples: examples.slice(0, -1) }, { marketplaceExamples: examples },
+    ]);
+    assert.equal(checkpoint.rowCount, 1);
+  } finally {
+    await interrupted.close();
+  }
+  await Promise.all(Object.values(marketplaceContexts).map(context => context.close()));
+  await context.close();
+  await stop();
+  assert.equal(await fetch(`${direct}/api/health`).then(() => true, () => false), false);
+  await start({ marketplace: true });
+  assert.deepEqual(marketplaceManifest(), examples);
+  assert.ok(output.includes('Avaliações: mock.'));
+  context = await browser.newContext({ viewport, storageState });
+  observeErrors(context);
+  directPage = await context.newPage();
+  partnerPage = await context.newPage();
+  officePage = await context.newPage();
+  assert.equal(await sessionCookieFingerprint(context), cookiesBeforeRestart);
+
+  const restartedClient = await browser.newContext({ viewport, storageState: marketplaceState.client });
+  const restartedMentor = await browser.newContext({ storageState: marketplaceState.mentor });
+  const restartedDual = await browser.newContext({ viewport, storageState: marketplaceState.dual });
+  const restarted = await marketSnapshot(examples, {
+    client: await restartedClient.newPage(), mentor: await restartedMentor.newPage(), dual: await restartedDual.newPage(),
+  }, partnerPage);
+  assert.deepEqual(restarted, initialMarketplace);
+  await Promise.all([restartedClient.close(), restartedMentor.close(), restartedDual.close()]);
+  process.stdout.write('AV17: três serviços por oferta e proposta, conta dupla, isolamento do parceiro e seis recibos com quatro reservas preservados.\n');
 
   const demoMonth = nextMonth(after.invoice.consumptionMonth);
   const operationsPath = `/api/backoffice/ops/${partnerId}`;

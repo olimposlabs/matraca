@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPasswordFixture, passwordBarrier, passwordHeaders, passwordResetToken, responseCookies,
-  testPassword, replacementPassword, type PasswordTenant, type PasswordUser } from './password-identity-fixture.js';
+  testPassword, replacementPassword, registrationConfirmations, type PasswordTenant, type PasswordUser } from './password-identity-fixture.js';
 
 describe('AV02: confirmação e revisão de credencial sob concorrência', () => {
   const barrier = passwordBarrier();
@@ -13,7 +13,7 @@ describe('AV02: confirmação e revisão de credencial sob concorrência', () =>
     return fixture.app.inject({ method: 'POST', url: `/api/auth/${path}`, headers: passwordHeaders(org, cookie), payload });
   }
   async function registration(org: PasswordTenant, email: string, password = testPassword) {
-    const response = await post(org, 'register/client', { name: 'Pessoa concorrente', email, password });
+    const response = await post(org, 'register/client', { name: 'Pessoa concorrente', email, password, ...registrationConfirmations });
     expect(response.statusCode).toBe(202);
     const mail = (await fixture.mail(org.orgId)).find(item => item.challengeId === response.json().challengeId)!;
     expect(mail?.code).toBeDefined();
@@ -153,7 +153,9 @@ describe('AV02: confirmação e revisão de credencial sob concorrência', () =>
 
   it('cadastro para conta existente não emite desafio se o e-mail mudar durante o hash', async () => {
     const user = await fixture.seedUser({ org: await fixture.tenant(), password: testPassword }), gate = barrier.hold('hash');
-    const pending = post(user, 'register/mentor', { name: 'Outro nome', email: user.email, password: replacementPassword }).then(response => response);
+    const pending = post(user, 'register/mentor', {
+      name: 'Outro nome', email: user.email, password: replacementPassword, ...registrationConfirmations,
+    }).then(response => response);
     try {
       await gate.reached;
       const renamed = `${randomUUID()}@example.test`;

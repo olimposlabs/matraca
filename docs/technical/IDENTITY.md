@@ -62,7 +62,7 @@ O teste de compatibilidade em Node 24.22.3/macOS ARM64 confirmou o binário da d
 
 | Endpoint no modo senha | Contrato |
 | --- | --- |
-| `POST /api/auth/register/client` | `{name,email,password}`; prepara cadastro de aluno no Matraca |
+| `POST /api/auth/register/client` | `{name,email,password,adultConfirmed:true,pilotTermsAccepted:true}` prepara cadastro de aluno no Matraca |
 | `POST /api/auth/register/mentor` | Mesmo corpo; prepara mentor sem aluno implícito |
 | `POST /api/auth/verify-email` | `{challengeId,code}` e intenção do navegador; confirma cadastro sem login automático |
 | `POST /api/auth/resend-code` | `{challengeId}` e intenção; substitui código dentro dos limites |
@@ -76,6 +76,8 @@ O teste de compatibilidade em Node 24.22.3/macOS ARM64 confirmou o binário da d
 | `POST /api/auth/enable-client` | `{currentPassword}` com sessão de cliente ou mentor Matraca. Adiciona `student` à identidade elegível e usa a concessão inicial existente |
 
 Cadastro só cria usuário e credencial após prova válida; mentor também recebe candidatura `draft`. Isso não aprova mentor nem cria carteira. Cadastro repetido não substitui senha, nome ou papéis de conta existente. Emissões de código respondem 202 com mensagem genérica e identificador opaco, inclusive quando a identidade não é elegível. Código e token nunca aparecem na resposta HTTP.
+
+Os dois cadastros públicos do Matraca exigem a autodeclaração de 18 anos ou mais e o aceite dos termos do piloto antes de emitir código. Os dois campos devem ser `true` em JSON. O cadastro dispensa data de nascimento e mantém o contrato de confirmação dos códigos já emitidos. O convite escolar segue sua própria ativação.
 
 `identity_challenges` vincula finalidade, organização, host, destinatário, validade, tentativas e revisão da credencial. Códigos têm oito dígitos, dez minutos e no máximo cinco tentativas. Exigem intenção aleatória de 32 bytes em cookie HTTP-only do navegador. O digest incorpora a intenção original. O reenvio só substitui o identificador e o código após nova emissão, mantendo o orçamento agregado de tentativas. Durante o intervalo mínimo de 60 segundos, limite de ação ou entrega ou supressão simulada, a tela conserva a confirmação pendente. A recuperação usa segredo aleatório de 32 bytes, expira em 15 minutos e exige a confirmação explícita por POST para redefinir a senha.
 

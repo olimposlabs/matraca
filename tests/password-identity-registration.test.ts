@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../server/app.js';
 import { defaultOperationPolicy } from '../server/operation-policy.js';
-import { createPasswordFixture, passwordHeaders, responseCookies, testPassword, replacementPassword,
+import { createPasswordFixture, passwordHeaders, responseCookies, testPassword, replacementPassword, registrationConfirmations,
   type PasswordTenant } from './password-identity-fixture.js';
 
 describe('AV02: cadastro e confirmação por código no modo de senha', () => {
@@ -15,7 +15,9 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
   }
   async function registration(role = 'client', org?: PasswordTenant, email = `${randomUUID()}@example.test`) {
     const target = org ?? await fixture.tenant();
-    const response = await post(target, `register/${role}`, { name: 'Pessoa em confirmação', email, password: testPassword });
+    const response = await post(target, `register/${role}`, {
+      name: 'Pessoa em confirmação', email, password: testPassword, ...registrationConfirmations,
+    });
     expect(response.statusCode, response.body).toBe(202);
     const challengeId = response.json<{ challengeId: string }>().challengeId;
     const mail = (await fixture.mail(target.orgId)).find(item => item.challengeId === challengeId);
@@ -213,7 +215,9 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
     const org = await fixture.tenant();
     const existing = await fixture.seedUser({ org, password: testPassword });
     const before = (await fixture.db.query('SELECT password_hash,revision FROM password_credentials WHERE user_id=$1', [existing.userId])).rows[0];
-    const response = await post(org, 'register/mentor', { name: 'Nome invasor', email: existing.email, password: replacementPassword });
+    const response = await post(org, 'register/mentor', {
+      name: 'Nome invasor', email: existing.email, password: replacementPassword, ...registrationConfirmations,
+    });
     expect(response.statusCode).toBe(202);
     expect(Object.keys(response.json()).sort()).toEqual(['challengeId', 'message']);
     expect((await fixture.mail(org.orgId))).toHaveLength(0);
@@ -229,7 +233,7 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
       [org.orgId,{...defaultOperationPolicy,mailMode:'failure'}]);
     const results=[];
     for (const email of [existing.email,`${randomUUID()}@example.test`]) {
-      results.push(await post(org,'register/client',{name:'Pessoa sintética',email,password:testPassword}));
+      results.push(await post(org,'register/client',{name:'Pessoa sintética',email,password:testPassword,...registrationConfirmations}));
     }
     expect(results.map(result=>result.statusCode)).toEqual([500,500]);
     expect(results[0].body).toBe(results[1].body);
@@ -241,16 +245,50 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
   it.each([{ roles: ['operator'] }, { orgId: randomUUID() }, { approved: true }, { password: 'curta' }])(
     'rejeita payload indevido antes de criar identidade: caso %#', async extra => {
       const org = await fixture.tenant();
-      const response = await post(org, 'register/client', { name: 'Pessoa', email: `${randomUUID()}@example.test`, password: testPassword, ...extra });
+      const response = await post(org, 'register/client', {
+        name: 'Pessoa', email: `${randomUUID()}@example.test`, password: testPassword, ...registrationConfirmations, ...extra,
+      });
       expect(response.statusCode).toBe(400);
       expect((await fixture.db.query('SELECT id FROM users WHERE org_id=$1', [org.orgId])).rowCount).toBe(0);
       expect((await fixture.db.query('SELECT id FROM identity_challenges WHERE org_id=$1', [org.orgId])).rowCount).toBe(0);
     },
   );
 
+  it.each(['client', 'mentor'] as const)('exige ambas as confirmações literais antes de registrar %s', async role => {
+    const org = await fixture.tenant();
+    const existing = await fixture.seedUser({ org, password: testPassword });
+    const newEmail = `${randomUUID()}@example.test`;
+    const invalidConfirmations = [
+      {},
+      { pilotTermsAccepted: true },
+      { adultConfirmed: true },
+      { ...registrationConfirmations, adultConfirmed: false },
+      { ...registrationConfirmations, pilotTermsAccepted: false },
+      { ...registrationConfirmations, adultConfirmed: 'true' },
+      { ...registrationConfirmations, pilotTermsAccepted: 1 },
+    ];
+    const errors = new Set<string>();
+    for (const email of [newEmail, existing.email]) {
+      for (const confirmations of invalidConfirmations) {
+        const response = await post(org, `register/${role}`, {
+          name: 'Pessoa sintética', email, password: testPassword, ...confirmations,
+        });
+        expect(response.statusCode).toBe(400);
+        expect(responseCookies(response)).toBe('');
+        errors.add(response.body);
+      }
+    }
+    expect(errors.size).toBe(1);
+    expect(await fixture.mail(org.orgId)).toHaveLength(0);
+    expect((await fixture.db.query('SELECT id FROM identity_challenges WHERE org_id=$1', [org.orgId])).rowCount).toBe(0);
+    expect((await fixture.db.query('SELECT id FROM users WHERE org_id=$1', [org.orgId])).rows).toEqual([{ id: existing.userId }]);
+  });
+
   it.each(['partner', 'backoffice'] as const)('não admite cadastro público em %s', async kind => {
     const org = await fixture.tenant(kind);
-    const response = await post(org, 'register/client', { name: 'Pessoa', email: `${randomUUID()}@example.test`, password: testPassword });
+    const response = await post(org, 'register/client', {
+      name: 'Pessoa', email: `${randomUUID()}@example.test`, password: testPassword, ...registrationConfirmations,
+    });
     expect(response.statusCode).toBe(403);
     expect((await fixture.db.query('SELECT id FROM users WHERE org_id=$1', [org.orgId])).rowCount).toBe(0);
   });
@@ -261,7 +299,7 @@ describe('AV02: cadastro e confirmação por código no modo de senha', () => {
     for (let attempt = 0; attempt < 13; attempt++) {
       const response = await fixture.app.inject({ method: 'POST', url: '/api/auth/register/client',
         headers: passwordHeaders(org), remoteAddress: '198.51.100.81',
-        payload: { name: 'Pessoa sintética', email: `${randomUUID()}@example.test`, password: testPassword } });
+        payload: { name: 'Pessoa sintética', email: `${randomUUID()}@example.test`, password: testPassword, ...registrationConfirmations } });
       expect(response.statusCode).toBe(202);
       messages.add(response.json().message);
     }

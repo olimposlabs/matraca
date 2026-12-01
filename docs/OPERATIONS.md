@@ -40,6 +40,12 @@ O sandbox cria um banco com credenciais próprias, aplica migrações e seed e c
 O sandbox iniciado por esse comando valida o perfil de banco, o domínio e a raiz de armazenamento antes de permitir fechamento financeiro antecipado. Use `--examples` para receber uma fatura sintética ou inicie sem essa opção para praticar pela interface. A CLI `billing:close` usa o corte real.
 
 ```sh
+EVALUATION_PROVIDER=mock npm run pilot:sandbox -- start --name avulso --port 5179 --examples --marketplace
+```
+
+A opção `--marketplace` prepara o cliente, o mentor e a conta dupla, com seis pedidos sintéticos pagos e os primeiros horários confirmados para os serviços síncronos. Cada serviço tem um percurso por oferta e um por proposta. O sandbox preserva os exemplos e o histórico nas retomadas e opera em modo mock. `--examples` acrescenta o exemplo escolar e de faturamento. [Perfis e roteiro de homologação](HOMOLOGACAO_AVULSO.md)
+
+```sh
 STORAGE_ROOT=.data/sandboxes-v2/revisao/objects npm run inbox -- --email ana@exemplo.test --host HOST_DO_PORTAL
 ```
 

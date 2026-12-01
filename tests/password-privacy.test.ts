@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../server/db.js';
 import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import { createPasswordProvider } from '../server/passwords.js';
-import { createPasswordFixture, passwordBarrier, passwordHeaders, testPassword,
+import { createPasswordFixture, passwordBarrier, passwordHeaders, testPassword, registrationConfirmations,
   type PasswordTenant, type PasswordUser } from './password-identity-fixture.js';
 
 describe('retenção das credenciais e dos cadastros avulsos', () => {
@@ -139,7 +139,7 @@ describe('retenção das credenciais e dos cadastros avulsos', () => {
     const gate = barrier.hold('hash');
     const pending = fixture.app.inject({ method: 'POST', url: '/api/auth/register/mentor',
       headers: passwordHeaders(fixture.org),
-      payload: { name: 'Mentor sintético', email: 'corrida@example.test', password: testPassword },
+      payload: { name: 'Mentor sintético', email: 'corrida@example.test', password: testPassword, ...registrationConfirmations },
     }).then(response => response);
     await gate.reached;
     try {
