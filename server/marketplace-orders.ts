@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { requireIdentity } from './auth.js';
 import type { MarketplaceService, MarketplaceServiceAvailability } from './marketplace-access.js';
-import type { MarketplaceParticipantsScope } from './marketplace-access-scope.js';
+import { withMarketplaceActor, type MarketplaceParticipantsScope } from './marketplace-access-scope.js';
 import type { MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
 import type { MarketplaceBooking } from './marketplace-calendar-contract.js';
 import {
@@ -13,6 +13,8 @@ import { listMarketplaceSlotsTx, lockMarketplaceCalendarTx, quoteMarketplaceSlot
 import { hasMarketplacePrivateLessonOccurredTx, readMarketplacePrivateLessonCaseTx } from './marketplace-private-lessons.js';
 import { readMarketplaceProgramFinanceStateTx } from './marketplace-programs.js';
 import { readMarketplaceProgramWindowTx } from './marketplace-program-window.js';
+import { readMarketplaceOrderQueueTx } from './marketplace-order-attention.js';
+import type { MarketplaceUpcomingService } from './marketplace-order-attention-contract.js';
 import { publishedOfferDocumentSchema } from './mentor-offer-schema.js';
 import { marketplaceMoneySnapshot, marketplacePrivateLessonRefundHours, marketplaceProgramRefundHours } from './marketplace-payment-policy.js';
 import { hasMarketplaceReviewRecording, missingMarketplaceReviewRecording } from './marketplace-review-checkout.js';
@@ -33,6 +35,12 @@ export interface MarketplaceOrderRuntime {
 export function requiresMarketplaceOrderBooking(service: MarketplaceService, runtime: MarketplaceOrderRuntime): boolean {
   return service === 'private_lesson' ? runtime.requireLessonBooking
     : service === 'development_mentoring' && runtime.requireProgramBooking;
+}
+
+function checkoutQueueRules(runtime: MarketplaceOrderRuntime) {
+ const services=Object.keys(runtime.services) as MarketplaceService[];
+ return {enabledServices:services.filter(service=>runtime.services[service]),
+   scheduledServices:services.filter(service=>requiresMarketplaceOrderBooking(service,runtime))};
 }
 
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -224,10 +232,29 @@ export async function listMarketplaceOrders(request:FastifyRequest,input:Marketp
  const actor=await requireIdentity(request),operator=!!options.allowOperator&&actor.org.kind==='backoffice'&&actor.user.roles.includes('operator');
  if(!operator&&actor.org.kind!=='matraca') throw new MarketplaceOrderError(403,'Use a área autorizada do Matraca.');
  const side=input.side??(actor.user.roles.includes('mentor')&&!actor.user.roles.includes('student')?'mentor':'client');
- const rows=(await request.server.db.query<{id:string}>(`SELECT id FROM marketplace_orders
-   WHERE($1::boolean OR(org_id=$2 AND ${side==='client'?'client_id':'mentor_id'}=$3)) ORDER BY created_at DESC,id LIMIT $4 OFFSET $5`,
- [operator,actor.org.id,actor.user.id,input.pageSize+1,(input.page-1)*input.pageSize])).rows;
- const orders:MarketplaceOrder[]=[];
- for(const row of rows.slice(0,input.pageSize)) orders.push(await readMarketplaceOrder(request,row.id,runtime,options));
+ const limit=input.pageSize+1,offset=(input.page-1)*input.pageSize;
+ const rows=operator
+   ? (await request.server.db.query<{id:string}>(`SELECT id FROM marketplace_orders ORDER BY created_at DESC,id LIMIT $1 OFFSET $2`,
+     [limit,offset])).rows.map(row=>({orderId:row.id,attention:null}))
+   : await request.server.db.transaction(async(client)=>{
+     const fresh=await requireIdentity(request,undefined,client);
+     return readMarketplaceOrderQueueTx(client,{orgId:fresh.org.id,userId:fresh.user.id,side,
+       focus:input.focus,deadline:input.deadline,limit,offset,now:await runtime.clock(client),...checkoutQueueRules(runtime)});
+   });
+ const orders:MarketplaceOrderPage['orders']=[];
+ for(const row of rows.slice(0,input.pageSize)) {
+   const order=await readMarketplaceOrder(request,row.orderId,runtime,options);
+   const caseVisible=!!order.lessonCase||!!order.programCase||order.cancellationPending;
+   orders.push({...order,attention:order.document||caseVisible?row.attention:null});
+ }
  return {orders,page:input.page,pageSize:input.pageSize,hasMore:rows.length>input.pageSize};
+}
+
+export async function readMarketplaceUpcomingService(request: FastifyRequest, runtime: MarketplaceOrderRuntime):
+ Promise<{ service: MarketplaceUpcomingService | null }> {
+ return withMarketplaceActor(request,'student',async(client,actor)=>{
+   const [row]=await readMarketplaceOrderQueueTx(client,{orgId:actor.org.id,userId:actor.user.id,side:'client',
+     focus:'action',deadline:'all',limit:1,offset:0,now:await runtime.clock(client),includeIssues:true,...checkoutQueueRules(runtime)});
+   return {service:row?.attention?{...row,attention:row.attention}:null};
+ });
 }

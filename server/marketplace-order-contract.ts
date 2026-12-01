@@ -4,6 +4,8 @@ import { marketplaceBookingStartsAtSchema, marketplaceSlotSearchSchema, type Mar
 import type { PrivateLessonCase } from './marketplace-private-lesson-contract.js';
 import type { MarketplaceProgramCase } from './marketplace-program-contract.js';
 import type { MarketplaceProgramWindow } from './marketplace-program-window.js';
+import { marketplaceQueueDeadlineSchema, marketplaceQueueFocusSchema,
+  type MarketplaceOrderAttention } from './marketplace-order-attention-contract.js';
 import type { PublishedOfferDocument } from './mentor-offer-schema.js';
 
 const version = z.number().int().min(1).max(2_147_483_647);
@@ -26,6 +28,8 @@ export const marketplaceOrderListSchema = z.object({
   page: z.coerce.number().int().min(1).max(1000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   side: z.enum(['client', 'mentor']).optional(),
+  focus: marketplaceQueueFocusSchema,
+  deadline: marketplaceQueueDeadlineSchema,
 }).strict();
 export const simulateMarketplacePaymentSchema = z.object({ eventId: z.uuid() }).strict();
 const cancellationMode = z.enum(['void', 'full_refund', 'operational']);
@@ -112,7 +116,7 @@ export interface MarketplaceOrder {
 }
 
 export interface MarketplaceOrderPage {
-  orders: MarketplaceOrder[];
+  orders: (MarketplaceOrder & { attention: MarketplaceOrderAttention | null })[];
   page: number;
   pageSize: number;
   hasMore: boolean;

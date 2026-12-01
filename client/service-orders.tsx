@@ -1,21 +1,24 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import type {
   MarketplaceOrder,
   MarketplaceOrderPage,
   MarketplaceOrderViewer,
 } from '../server/marketplace-order-contract';
+import { marketplaceQueueDeadlineSchema, marketplaceQueueFocusSchema } from '../server/marketplace-order-attention-contract';
 import { ApiError, apiJson } from './api';
 import { RequestState, useJourneyRead } from './avulso-journey';
 import { DevelopmentProgram, programCaseLabels } from './development-program';
 import { MentorError, mentorDate, mentorError, mentorServices } from './mentor-shared';
 import { Pagination } from './mentor-offers';
 import { OfferDocument, offerMoney } from './offer-content';
+import { OrderConversation } from './order-conversation';
 import { useCommandKey } from './proposal-conversation';
 import { ServiceMaterials } from './service-materials';
 import { HumanReview } from './human-review';
 import { lessonCaseLabels, PrivateLesson } from './private-lesson';
 import { BookingTime, bookingDate } from './service-slots';
+import { ServiceAttention } from './service-attention';
 import {
   ServiceArea,
   ServiceMoney,
@@ -38,11 +41,24 @@ function Orders({ side }: { side: MarketplaceOrderViewer }) {
   const [params, setParams] = useSearchParams(),
     n = Number(params.get('page') ?? 1),
     page = Number.isInteger(n) && n >= 1 && n <= 1000 ? n : 1;
+  const focus = marketplaceQueueFocusSchema.safeParse(params.get('focus') ?? undefined).data ?? 'all';
+  const deadline = marketplaceQueueDeadlineSchema.safeParse(params.get('deadline') ?? undefined).data ?? 'all';
+  function change(name: 'focus' | 'deadline' | 'page', value: string) {
+    const next = new URLSearchParams(params);
+    next.set(name, value);
+    if (name !== 'page') next.delete('page');
+    setParams(next);
+  }
   const path =
-    side === 'operator' ? '/api/backoffice/marketplace/orders' : `/api/marketplace/me/orders?side=${side}`;
-  const read = useJourneyRead<MarketplaceOrderPage>(
-    `${path}${path.includes('?') ? '&' : '?'}page=${page}&pageSize=20`,
-  );
+    side === 'operator' ? '/api/backoffice/marketplace/orders'
+      : `/api/marketplace/me/orders?side=${side}&focus=${focus}&deadline=${deadline}`;
+  const query = `${path}${path.includes('?') ? '&' : '?'}page=${page}&pageSize=20`;
+  const read = useJourneyRead<MarketplaceOrderPage>(query);
+  useEffect(() => {
+    function onVisibility() { if (!document.hidden) read.retry(); }
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [read.retry]);
   return (
     <section className="avulso-page container">
       <header className="avulso-heading">
@@ -66,6 +82,28 @@ function Orders({ side }: { side: MarketplaceOrderViewer }) {
       </header>
       <ServiceSimulationNotice />
       {side !== 'operator' && <ServiceHistoryLinks />}
+      {side !== 'operator' && (
+        <div className="service-order-filters" role="group" aria-label="Filtros de pedidos">
+          <label>
+            Próxima ação
+            <select value={focus} onChange={(event) => change('focus', event.target.value)}>
+              <option value="all">Todas as situações</option>
+              <option value="action">Requer minha ação</option>
+              <option value="waiting">Acompanhar situação</option>
+              <option value="operation">Em análise pela operação</option>
+            </select>
+          </label>
+          <label>
+            Prazo
+            <select value={deadline} onChange={(event) => change('deadline', event.target.value)}>
+              <option value="all">Todos os prazos</option>
+              <option value="overdue">Vencidos</option>
+              <option value="week">Próximos 7 dias</option>
+              <option value="undated">Sem data definida</option>
+            </select>
+          </label>
+        </div>
+      )}
       {!read.data || read.error ? (
         <RequestState error={read.error} retry={read.retry} label="os pedidos de serviço" />
       ) : (
@@ -85,6 +123,7 @@ function Orders({ side }: { side: MarketplaceOrderViewer }) {
                 </p>
                 <p className="offer-price">{offerMoney(order.finance.grossCents)}</p>
                 <p>Criado em {mentorDate(order.createdAt)}.</p>
+                {order.attention && <ServiceAttention attention={order.attention} />}
                 {order.booking?.status === 'confirmed' && (
                   <p>{order.serviceType === 'development_mentoring' ? 'Primeiro encontro' : 'Encontro'}{' '}
                     <BookingTime slot={order.booking} />.</p>
@@ -103,7 +142,7 @@ function Orders({ side }: { side: MarketplaceOrderViewer }) {
             page={page}
             hasMore={read.data.hasMore}
             label="Páginas dos serviços"
-            change={(next) => setParams({ page: String(next) })}
+            change={(next) => change('page', String(next))}
           />
         </>
       )}
@@ -155,6 +194,7 @@ function OrderDetails({
   const [value, setValue] = useState(order),
     [pending, setPending] = useState(false),
     busy = useRef(false);
+  const [recordingGrants, setRecordingGrants] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null),
     [notice, setNotice] = useState(''),
     [conflict, setConflict] = useState(false);
@@ -314,9 +354,11 @@ function OrderDetails({
       <ServiceMaterials
         order={value}
         orderChanged={value.serviceType === 'human_review' ? refreshAfterServiceCommand : undefined}
+        onRecordingGrants={value.serviceType === 'human_review' && value.viewer === 'client' ? setRecordingGrants : undefined}
       />
-      <HumanReview order={value} orderChanged={refreshAfterServiceCommand} />
+      <HumanReview order={value} orderChanged={refreshAfterServiceCommand} recordingGrants={recordingGrants} />
       <PrivateLesson order={value} orderChanged={refreshAfterServiceCommand} />
+      <OrderConversation order={value} orderChanged={refreshAfterServiceCommand} />
       <ServiceMoney finance={value.finance} />
       {value.documentState === 'available' && value.document ? (
         <OfferDocument document={value.document} availabilityNote="terms" />

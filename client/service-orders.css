@@ -26,6 +26,31 @@
 .service-order-events {
   margin: 24px 0;
 }
+.service-order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 24px 0;
+}
+.service-order-filters label {
+  display: grid;
+  gap: 6px;
+  min-width: min(100%, 195px);
+  font-weight: 600;
+}
+.service-order-filters select {
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-white, #fff);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+.service-order-attention p {
+  margin: 9px 0;
+}
 .service-confirmation {
   display: grid;
   gap: 18px;

@@ -57,6 +57,14 @@ A operação cotidiana, os cenários locais e o fechamento sob demanda estão de
 
 Autorizada em 24/11/2026: `npm run dev:openai`, ou `EVALUATION_PROVIDER=openai` ao iniciar a API. O segredo é lido no servidor, do ambiente ou do Chaves do macOS. `npm run dev` e CI preservam o modo mock. [Operação, modelos e smoke pago](technical/OPENAI.md).
 
+## Caixa local de notificações
+
+O worker acompanha a API em `server/start.ts`. Um evento de marketplace gera, na mesma transação, uma entrada da central e uma entrega na fila. O worker confere o destinatário e o estado atual do pedido, da proposta ou da reserva antes da gravação. A captura de pagamento, as entregas e as mensagens seguem disponíveis nos seus próprios históricos.
+
+O mailbox usa `<mailboxRoot>/<organização>/<evento>.json` e um temporário com sufixo `.pending`. A publicação atômica preserva um arquivo por evento após reiniciar. A fila tenta no máximo quatro vezes. A central informa o evento a partir do prazo de disponibilidade, mesmo se a gravação local atrasar.
+
+Para suspender lembretes opcionais, inicie a API com `MATRACA_MARKETPLACE_REMINDERS=0`. A central e o worker compartilham a chave. A preferência individual também silencia esses lembretes. Remarcação, cancelamento e perda de acesso retiram o aviso correspondente. Para investigar falhas, consulte estado, tentativas e próxima execução de `marketplace_notification_deliveries` pelo ID interno do evento.
+
 ## Retenção e remoção local
 
 | Dados | Prazo do piloto | Tratamento |
@@ -70,6 +78,7 @@ Autorizada em 24/11/2026: `npm run dev:openai`, ou `EVALUATION_PROVIDER=openai` 
 | Comprovações profissionais | 30 dias do envio | Bloquear leitura na expiração e excluir os bytes na retenção. Arquivos sem vínculo entram na limpeza após 24 h |
 | Pedidos de ajuda, versões, propostas, mensagens e decisões | Até 365 dias da criação do pedido | Encerrar a visibilidade na data limite e excluir o agregado na retenção. Republicar preserva o horizonte do pedido |
 | Documento e origem de pedido de serviço | Até 365 dias da criação do pedido, limitado pelo horizonte da demanda de origem | Apagar condições copiadas, desvincular as versões e preservar comprovantes. Encerrar ou estornar pedidos ainda sem trabalho. Em avaliação humana iniciada, preservar a captura e encaminhar trabalho incompleto à operação |
+| Conversas, denúncias e notificações de serviço | Mesmo horizonte do pedido ou da proposta de origem | Remover mensagens, cursores, decisões e eventos retirados. Apagar arquivos locais e temporários relacionados, inclusive avisos da contraparte. Em exclusão de conta, remover também sua preferência |
 | Avaliação humana avulsa, entregas e notificações | Mesmo horizonte do pedido | Apagar contexto, rascunho, versões, esclarecimento, comandos e outbox. Preservar o início do trabalho e o encaminhamento operacional no comprovante mínimo |
 | Reserva, aula particular e lembretes | Mesmo horizonte do pedido | Remover reservas, destino, presença, resumo, comandos e outbox. Aula realizada e casos próximos ou contestados preservam a captura e a referência operacional mínima |
 | Programa de mentoria, encontros, plano, progresso e check-ins | Mesmo horizonte do pedido. Novas atividades e acessos à mídia têm vigência menor | Apagar revisões, registros de reunião, destinos, respostas, ligações com concessões e comandos. Preservar comprovante e motivo operacional mínimo quando aplicável |

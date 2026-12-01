@@ -202,6 +202,16 @@ Os comandos registram revisão esperada e chave de reenvio. A revisão final exi
 
 Uma gravação ou um relatório compartilhado pode acompanhar um check-in do próprio pedido. A validade da concessão respeita a primeira data entre o fim das atividades, o prazo do pedido, o prazo do recurso e a expiração da concessão principal, se aplicável. Revogação, aceite ou encaminhamento operacional retiram o acesso. O texto já entregue conserva autoria e histórico. Na retenção, saem os conteúdos, comandos, encontros e referências à mídia. O comprovante e o encaminhamento operacional mínimo permanecem.
 
+## AV14 — acompanhamento, conversa e notificações
+
+A lista `GET /api/marketplace/me/orders` aceita `side`, `focus`, `deadline`, `page` e `pageSize`. Filtros por situação e prazo incidem antes da paginação. O cliente consulta `GET /api/marketplace/me/orders/attention` para o cartão Hoje. O resultado do cartão só contém o ID do pedido, o serviço e a ação com seu prazo. Destinos privados dos encontros e documentos continuam nos detalhes autorizados.
+
+Em `/api/marketplace/orders/:id/conversation`, as duas partes podem consultar as mensagens e registrar leitura por revisão. O envio confere a revisão esperada e a chave de repetição. Por oferta direta, a conversa começa vazia após a contratação. Por seleção, a lista projeta o histórico da versão contratada até a conversão e segue com as novas mensagens. Uma referência de material é validada contra a concessão específica do pedido. A revogação remove o acesso à referência e preserva o registro de que ela existiu.
+
+A denúncia do pedido usa a mesma trilha de decisão e auditoria da moderação de proposta. O contexto aparece ao operador no caso aberto. Uma denúncia referente à mensagem da proposta se vincula à mensagem original, inclusive quando criada a partir do pedido. A administração dos bloqueios continua disponível se o bloqueio retirou o acesso à conversa.
+
+A central `/api/marketplace/me/notifications` lista somente avisos elegíveis do perfil consultado. Leitura é idempotente. Os lembretes obedecem à preferência da identidade e a uma chave operacional comum para tela e worker. Minimizam-se os dados armazenados por evento, com tipo, destinatário, origem e datas. A fila usa leases, recuperação após reinício e arquivo local por evento. A migração 035 cria os registros e gatilhos, e a 036 cria as conversas e protege autoria, revisão e escopo no banco. [Operação local](../OPERATIONS.md#caixa-local-de-notificações)
+
 ## Invariantes aprovadas para as fases seguintes
 
 - Identidade por organização e sessão por host continuam independentes de candidatura. Mentor avulso não usa o predicado escolar `assertStudentScope` para obter acesso contratado.

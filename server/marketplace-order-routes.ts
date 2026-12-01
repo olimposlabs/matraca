@@ -17,7 +17,7 @@ import {
 import { marketplaceOrderAdmission, orderConflict, orderMoney, withMarketplaceOrder } from './marketplace-order-scope.js';
 import {
   createMarketplaceOrder, listMarketplaceOrders, previewMarketplaceOrder, readMarketplaceOrder, readMarketplaceOrderTx,
-  requiresMarketplaceOrderBooking, searchMarketplaceOrderSlots, type MarketplaceOrderRuntime,
+  readMarketplaceUpcomingService, requiresMarketplaceOrderBooking, searchMarketplaceOrderSlots, type MarketplaceOrderRuntime,
 } from './marketplace-orders.js';
 import { applyMarketplacePaymentEffect, cancelMarketplaceOrderTx, requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
 import { simulateMarketplacePayment } from './marketplace-payment-policy.js';
@@ -239,6 +239,7 @@ export async function registerMarketplaceOrders(
     return reply.code(response.replay ? 200 : 201).send(response);
   });
   app.get(customer, request => listMarketplaceOrders(request, parse(marketplaceOrderListSchema, request.query), runtime));
+  app.get(`${customer}/attention`, request => readMarketplaceUpcomingService(request, runtime));
   const participantRoute = '/api/marketplace/orders';
   const operatorRoute = '/api/backoffice/marketplace/orders';
   app.get(operatorRoute, async request => {

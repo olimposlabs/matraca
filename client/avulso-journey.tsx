@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ArrowRight, AudioLines, Check, Compass, RefreshCw, Target, Users, Wallet } from 'lucide-react';
 import type { ClientOnboarding, PracticeGoal } from '../server/practice-goals';
+import type { MarketplaceUpcomingService } from '../server/marketplace-order-attention-contract';
 import { ApiError, apiJson } from './api';
 import { AuthenticatedArea, LogoutButton, useAuth } from './auth';
 import { journeyIntents, readJourneyIntent, type JourneyIntent } from './journey-intent';
 import type { PracticeNextAction } from '../server/client-practice-insights';
 import { NextPractice } from './practice-next-action';
+import { mentorServices } from './mentor-shared';
+import { ServiceAttention } from './service-attention';
 import './avulso-journey.css';
 
 type Onboarding = Omit<ClientOnboarding, 'completedAt'> & { completedAt: string | null };
@@ -37,13 +40,20 @@ export function RequestState({ error, retry, label }: { error: string | null; re
   return <div className="avulso-request-state" role={error ? 'alert' : 'status'}><RefreshCw size={24} className={error ? '' : 'spinning'} aria-hidden="true" /><h2>{error ? `Não foi possível consultar ${label}.` : `Preparando ${label}…`}</h2>{error && <><p>{error}</p><button className="button button-secondary" type="button" onClick={retry}>Tentar novamente</button></>}</div>;
 }
 export function useJourneyRead<Value>(path: string) {
-  const [data, setData] = useState<Value | null>(null), [error, setError] = useState<string | null>(null), [revision, setRevision] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<{ path: string; revision: number; data: Value | null; error: string | null } | null>(null);
+  const retry = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => {
-    const controller = new AbortController(); setError(null); setData(null);
-    void apiJson<Value>(path, { signal: controller.signal }).then(value => { if (!controller.signal.aborted) setData(value); }).catch(cause => { if (!controller.signal.aborted) setError(failureMessage(cause)); });
+    const controller = new AbortController();
+    void apiJson<Value>(path, { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setResult({ path, revision, data, error: null });
+    }).catch(cause => {
+      if (!controller.signal.aborted) setResult({ path, revision, data: null, error: failureMessage(cause) });
+    });
     return () => controller.abort();
   }, [path, revision]);
-  return { data, error, retry: () => setRevision(value => value + 1) };
+  const current = result?.path === path && result.revision === revision ? result : null;
+  return { data: current?.data ?? null, error: current?.error ?? null, retry };
 }
 
 export function TodayPage() { return <ClientArea><TodayContent /></ClientArea>; }
@@ -62,6 +72,7 @@ function TodayContent() {
         {goal?.objective && today.onboarding.stage !== 'completed' && <Link className="avulso-inline-link" to="/app/onboarding?step=preferences">Continuar minha preparação</Link>}
       </article><aside className="avulso-wallet-card"><Wallet size={23} aria-hidden="true" /><h2>Saldo disponível</h2><strong data-testid="today-available">{today.wallet.available.toLocaleString('pt-BR')}</strong><p>{today.wallet.available === 1 ? 'crédito para avaliação' : 'créditos para avaliação'}</p>{today.wallet.reserved > 0 && <p>{today.wallet.reserved} {today.wallet.reserved === 1 ? 'crédito reservado' : 'créditos reservados'} em avaliações.</p>}<p>{today.wallet.available === 0 ? 'Você pode praticar e salvar sua gravação sem pedir uma avaliação.' : 'Salvar a gravação não usa créditos. Confira o consumo antes de avaliar.'}</p><Link className="avulso-inline-link" to="/app/wallet">Minha carteira<ArrowRight size={15} aria-hidden="true" /></Link>{today.wallet.available === 0 && <Link className="avulso-inline-link" to={practicePath(goal)}>Praticar sem avaliação<ArrowRight size={15} aria-hidden="true" /></Link>}</aside></div>
       {today.nextAction && <NextPractice action={today.nextAction} />}
+      <TodayService key={`${org?.id}:${user?.id}`} />
       {today.onboarding.intent === 'build_habit' && <div className="avulso-callout"><Compass size={22} aria-hidden="true" /><div><h2>Uma prática de cada vez.</h2><p>{today.onboarding.availableMinutes ? `Você reservou ${today.onboarding.availableMinutes} minutos para praticar. ` : ''}Escolha uma fala curta, grave e ouça o que gostaria de melhorar.</p></div></div>}
       {today.onboarding.intent === 'find_mentor' && <HumanHelp />}
       <nav className="avulso-practice-shortcuts" aria-label="Organizar minha prática"><Link to="/app/routine">Minha rotina<ArrowRight size={15} aria-hidden="true" /></Link><Link to="/app/practice-models">Modelos de prática<ArrowRight size={15} aria-hidden="true" /></Link><Link to="/app/weekly-review">Revisão da semana<ArrowRight size={15} aria-hidden="true" /></Link></nav>
@@ -71,6 +82,28 @@ function TodayContent() {
       </article><article className="avulso-card"><span className="eyebrow">CONTEÚDO PARA APOIAR</span><h2>{today.courses.state === 'available' ? 'Seus materiais continuam aqui.' : today.courses.state === 'disabled' ? 'Seu espaço de prática está aberto.' : 'Comece sem depender de um curso.'}</h2><p>{today.courses.state === 'available' ? today.courses.activeCount > 0 ? `${today.courses.activeCount} ${today.courses.activeCount === 1 ? 'curso em andamento' : 'cursos em andamento'} para você retomar.` : 'Seus cursos concluídos continuam disponíveis para revisão.' : today.courses.state === 'disabled' ? 'Os cursos estão desativados neste espaço. Seu objetivo, suas gravações e sua evolução continuam acessíveis.' : 'Você ainda não tem cursos. Prepare seu objetivo e pratique uma situação do seu dia a dia.'}</p>{today.courses.enabled && <Link className="avulso-inline-link" to="/app/courses">Meus cursos<ArrowRight size={15} aria-hidden="true" /></Link>}<Link className="avulso-inline-link" to="/account">Ver minha conta<ArrowRight size={15} aria-hidden="true" /></Link></article></div>
     </>}
   </section>;
+}
+function TodayService() {
+  const { data, error, retry } = useJourneyRead<{ service: MarketplaceUpcomingService | null }>('/api/marketplace/me/orders/attention');
+  useEffect(() => {
+    function onVisibility() { if (!document.hidden) retry(); }
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [retry]);
+  if (error) return <RequestState error={error} retry={retry} label="seu próximo atendimento" />;
+  if (!data?.service) return null;
+  const { orderId, serviceType, attention } = data.service;
+  const orderPath = `/app/services/${orderId}`;
+  return <article className="avulso-card">
+    <h2>Próximo passo em {mentorServices[serviceType].toLocaleLowerCase('pt-BR')}</h2>
+    <ServiceAttention attention={attention} />
+    <div className="avulso-actions">
+      <Link className="button button-secondary" to={orderPath}>Acompanhar pedido<ArrowRight size={16} aria-hidden="true" /></Link>
+      {(attention.state === 'operation' || attention.overdue) && (
+        <Link className="button button-text" to={`${orderPath}#order-conversation`}>Ajuda com este atendimento</Link>
+      )}
+    </div>
+  </article>;
 }
 function HumanHelp() {
   return <section className="avulso-human-help"><Users size={24} aria-hidden="true" /><div><span className="eyebrow">AJUDA PARA O SEU OBJETIVO</span><h2>Existem formas diferentes de acompanhar você.</h2><p>Aula particular para preparar uma ocasião, avaliação humana de uma gravação ou mentoria com um plano de desenvolvimento.</p><Link className="avulso-inline-link" to="/offers">Conhecer os serviços dos mentores<ArrowRight size={15} aria-hidden="true" /></Link><Link className="avulso-inline-link" to="/app/requests/new">Publicar meu pedido de ajuda<ArrowRight size={15} aria-hidden="true" /></Link></div></section>;

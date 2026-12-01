@@ -316,6 +316,10 @@ Branch `codex/av14-marketplace-workspaces`, base `5b2bc12a11c479e6939248be67ceb6
 
 As notificações registram apenas dados necessários para chegar ao pedido ou à proposta. O job recupera eventos pendentes e impede entregas duplicadas. O mailbox continua local. Testar reinício, preferências, remarcação, atraso, alternância de papel e retirada de acesso. A revogação da gravação atualiza de imediato a opção de esclarecer uma avaliação entregue. A reversão pode suspender novos lembretes e conserva pedidos, mensagens e histórico.
 
+A leitura de pedidos calcula a próxima ação no lado consultado e aplica os filtros antes da paginação. Hoje abre o pedido que requer ação ou acompanhamento de atraso ou ocorrência. A conversa projeta apenas o histórico da proposta contratada e as mensagens escritas no pedido. As versões entregues da avaliação continuam disponíveis após revogar a gravação. O formulário de esclarecimento segue a disponibilidade da concessão original.
+
+As migrações 035 e 036 acrescentam a central e o worker local, as mensagens, os cursores de leitura e a referência de moderação. O expurgo limpa mensagens, avisos e mailbox, inclusive artefatos da contraparte, com preservação do comprovante. `MATRACA_MARKETPLACE_REMINDERS=0` suspende lembretes opcionais. O [Guia](GUIA_DO_PILOTO.md#acompanhamento-e-notificações) cobre os dois perfis. [Operações](OPERATIONS.md#caixa-local-de-notificações) · [Contrato técnico](technical/MARKETPLACE.md#av14--acompanhamento-conversa-e-notificações)
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.
