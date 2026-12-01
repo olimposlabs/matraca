@@ -326,6 +326,14 @@ O head `9d302c20fcae56599c58a41e926d3b2889c1524f` passou nos 976 testes locais e
 
 A integração funcional ocorreu em `c6b2a3f7067be5df8dab0662904b7a0142591c3c` com a mesma árvore do head validado. Passaram 118 testes de regressão em 15 arquivos, build, migrações e restauração com runtime restrito. Os dois roteiros Chromium passaram 12 critérios no merge com dados sintéticos. O merge acionou CI e Business E2E na main. Deploy não aplicável. A homologação manual continua posterior. [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46549419239) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46549419443)
 
+O fechamento documental da AV14 integrou em `8a184522c216c81c3243e2217c0621ec29c3e481`. Passaram CI, revisão independente e Codex no head `01fc9c468f599d9d75e56b93badf2a0a4e756127`. Os checks funcionais e documentais passaram na main. [PR #82](https://github.com/olimposlabs/matraca/pull/82) · [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46549661115) · [CI documental na main](https://github.com/olimposlabs/matraca/actions/runs/46550452671)
+
+#### AV15 — baseline e fronteiras
+
+Branch `codex/av15-disputes-and-finance`, base `8a184522c216c81c3243e2217c0621ec29c3e481`. Escopo AM24–AM26 e AM28–AM31. Unificar casos dos três serviços, preservar registro dos encaminhamentos anteriores e aplicar decisões auditadas por revisão. A decisão e os efeitos no pedido e no ledger são atômicos. Operação usa fatos mínimos e respostas autorizadas em cada caso.
+
+O repasse simulado depende de prova durável de aceite ou decisão aplicável, com retenção durante disputa. Estorno parcial distribui comissão proporcionalmente sobre a captura original e o integral devolve o saldo remanescente. Ajustes após liquidação têm lançamentos próprios. A reversão suspende novas liquidações e conserva consulta e compensações. Validar concorrência, reenvio, falha de worker, expurgo e conciliação. A homologação manual permanece posterior.
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.
