@@ -50,7 +50,7 @@ const selectionScope = `
           SELECT 1 FROM mentor_profile_events e WHERE (e.org_id,e.user_id)=(s.org_id,s.mentor_id)
             AND e.action='suspend' AND e.created_at>=s.created_at
         ) AND NOT EXISTS (
-          SELECT 1 FROM marketplace_blocks b WHERE b.org_id=s.org_id AND b.active
+          SELECT 1 FROM marketplace_blocks b WHERE b.org_id=s.org_id AND (b.active OR b.updated_at>=s.created_at)
             AND ((b.blocker_id,b.blocked_id)=(s.client_id,s.mentor_id) OR (b.blocker_id,b.blocked_id)=(s.mentor_id,s.client_id))
         )
         AND profile.published->'serviceCapabilities' ? (v.document->>'serviceType')
