@@ -31,7 +31,7 @@ Resposta:
   "services": {
     "private_lesson": true,
     "human_review": true,
-    "development_mentoring": false
+    "development_mentoring": true
   }
 }
 ```
@@ -42,7 +42,7 @@ Resposta:
 
 `MARKETPLACE_SERVICES` é imutável e definido no servidor. Não lê flags de `org.settings`, perfil, query ou corpo de requisição. `assertMarketplaceServiceAvailable(service)` rejeita tipos desconhecidos e qualquer serviço desligado com `403`. Comandos futuros devem usar esse guard além de sessão, papel, contrato e consentimento.
 
-A AV11 habilita avaliação humana e a AV12 habilita aula particular. O gate de mentoria com plano pertence à AV13. Cada habilitação atualiza o contrato, os testes e o registro de execução. A aprovação comercial de uma oferta respeita a disponibilidade do serviço no servidor.
+A AV11 habilita avaliação humana, a AV12 habilita aula particular e a AV13 habilita mentoria com plano de desenvolvimento. A aprovação comercial de cada oferta respeita a disponibilidade do serviço no servidor.
 
 ## AV06 — perfil profissional e aprovação
 
@@ -182,6 +182,25 @@ A confirmação do pedido reserva o horário por até 15 minutos, limitado pelo 
 A aula online aceita link HTTPS informado pelo mentor. A presencial usa endereço informado pelo mentor. A tela revalida o destino privado ao voltar à aba e durante a consulta da aula. O lembrete é registrado localmente com referência ao encontro. Depois do horário, cada parte pode registrar o que observou. Duas confirmações de realização liberam o resumo e a próxima prática. Um relato de ausência abre encaminhamento e relatos divergentes ficam registrados para a operação. O aceite do resumo encerra novas autorizações de material para aquela aula. As que já foram concedidas mantêm suas condições e continuam revogáveis.
 
 O cliente pode cancelar com estorno integral simulado até o limite de 24 horas antes do início, inclusive. A versão `marketplace-payment-private-lesson-v1` vincula a regra ao snapshot financeiro aceito. Depois desse limite, a operação recebe o motivo e o horário de abertura do caso com os movimentos preservados. O cancelamento voluntário do mentor pode reverter integralmente um encontro ainda sem realização. O comando exige o modo de cancelamento consultado e a reserva quando ela está visível. A interface reconfirma quando esses dados mudam. As decisões operacionais e a liquidação permanecem no escopo da AV15.
+
+## AV13 — mentoria e plano de desenvolvimento
+
+A oferta ou proposta congela quantidade e duração dos encontros, semanas de atividades, limite semanal de check-ins e prazo de resposta. A prévia mostra o período calculado a partir do primeiro horário no fuso IANA da agenda. O período de atividades tem sete dias corridos por semana. A janela de fechamento preserva os prazos dos check-ins já recebidos. Os dias úteis do piloto contam de segunda a sexta no fuso contratado. A busca só oferece horários que permitem concluir toda a janela dentro da retenção.
+
+O pagamento simulado confirma a primeira reserva e cria o programa e seus encontros na mesma transação. Outros horários podem ser reservados dentro do período, respeitando a ordem dos encontros e a ocupação comum de aulas e mentorias. A remarcação conserva o encontro anterior até o aceite da outra parte e retira o destino anterior. Ambos os participantes registram presença após o horário. Ausência ou contestação preserva a captura e encaminha o caso.
+
+| Caminho relativo a `/api/marketplace/orders/:id/program` | Operação |
+| --- | --- |
+| `GET /`, `POST /plan` e `POST /progress` | Programa, diagnóstico e plano assinados pelo mentor, com versões e progresso escrito pelo cliente |
+| `GET /plan/history` | Página anterior de versões assinadas, com cursor por versão |
+| `POST /check-ins` e `POST /check-ins/:checkInId/reply` | Check-in semanal, prazo, evidência opcional e resposta assinada |
+| `GET /meetings/:meetingNumber/booking`, `GET /meetings/:meetingNumber/slots` e `POST /meetings/:meetingNumber/booking` | Horários e agenda de cada encontro |
+| `/meetings/:meetingNumber/reschedule`, `/venue` e `/attendance` | Remarcação bilateral, destino privado e presença |
+| `POST /final` e `POST /accept` | Revisão final assinada e aceite da versão pelo cliente |
+
+Os comandos registram revisão esperada e chave de reenvio. A revisão final exige a realização dos encontros, a conclusão dos itens obrigatórios e a resposta aos check-ins existentes. O mentor entrega na janela de fechamento, e o cliente pode aceitar a versão publicada dentro da retenção do pedido. A continuidade exige nova contratação.
+
+Uma gravação ou um relatório compartilhado pode acompanhar um check-in do próprio pedido. A validade da concessão respeita a primeira data entre o fim das atividades, o prazo do pedido, o prazo do recurso e a expiração da concessão principal, se aplicável. Revogação, aceite ou encaminhamento operacional retiram o acesso. O texto já entregue conserva autoria e histórico. Na retenção, saem os conteúdos, comandos, encontros e referências à mídia. O comprovante e o encaminhamento operacional mínimo permanecem.
 
 ## Invariantes aprovadas para as fases seguintes
 

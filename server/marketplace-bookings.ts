@@ -17,6 +17,7 @@ export interface MarketplaceBookingRow {
   status: Exclude<MarketplaceBooking['status'], 'expired'>;
   starts_at: Date;
   ends_at: Date;
+  busy_ends_at: Date;
   time_zone: string;
   hold_expires_at: Date;
   replaces_booking_id: string | null;
@@ -100,6 +101,15 @@ export async function confirmMarketplaceBookingHoldTx(
   [hold.id, hold.org_id, hold.order_id, hold.revision, approvedAt])).rows[0];
   if (!row) throw bookingConflict();
   return marketplaceBookingView(row, approvedAt);
+}
+
+/** The paid order and calendar are locked. Later meetings never depend on the checkout deadline. */
+export async function scheduleMarketplaceProgramBookingTx(
+  db: PoolClient, order: BookingOrder, quote: MarketplaceCalendarQuote, now: Date, activityEndsAt: Date, meetingNumber: number,
+): Promise<MarketplaceBooking> {
+  if (order.service_type !== 'development_mentoring' || meetingNumber < 2) throw bookingConflict();
+  const hold = await insertHeldBooking(db, order, quote, now, activityEndsAt, meetingNumber, null);
+  return confirmMarketplaceBookingHoldTx(db, hold, now);
 }
 
 /** This update only removes occupied intervals. The caller holds the order; no additional calendar lock is needed. */

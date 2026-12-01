@@ -17,7 +17,7 @@ import {
 import { marketplaceOrderAdmission, orderConflict, orderMoney, withMarketplaceOrder } from './marketplace-order-scope.js';
 import {
   createMarketplaceOrder, listMarketplaceOrders, previewMarketplaceOrder, readMarketplaceOrder, readMarketplaceOrderTx,
-  searchMarketplaceOrderSlots, type MarketplaceOrderRuntime,
+  requiresMarketplaceOrderBooking, searchMarketplaceOrderSlots, type MarketplaceOrderRuntime,
 } from './marketplace-orders.js';
 import { applyMarketplacePaymentEffect, cancelMarketplaceOrderTx, requestMarketplaceReviewCancellation } from './marketplace-order-transitions.js';
 import { simulateMarketplacePayment } from './marketplace-payment-policy.js';
@@ -28,6 +28,8 @@ import { notifyMarketplaceMaterialReaders } from './marketplace-material-leases.
 import { hasMarketplaceReviewRecording, missingMarketplaceReviewRecording } from './marketplace-review-checkout.js';
 import { initializeMarketplacePrivateLessonTx, openMarketplacePrivateLessonCaseTx,
   readMarketplacePrivateLessonCancellationIntentTx } from './marketplace-private-lessons.js';
+import { initializeMarketplaceProgramTx, openMarketplaceProgramCaseTx,
+  readMarketplaceProgramCancellationIntentTx } from './marketplace-programs.js';
 import { cancelMarketplaceMaterialReaders } from './marketplace-material-retention.js';
 
 const bodyLimit = { bodyLimit: 8192 };
@@ -85,7 +87,7 @@ async function simulate(
       }
       if (await marketplaceOrderAdmission(client, scope, row, services)) throw orderConflict();
     }
-    const requiresBooking = row.service_type === 'private_lesson' && (runtime.requireLessonBooking || order.booking !== null);
+    const requiresBooking = requiresMarketplaceOrderBooking(row.service_type, runtime) || order.booking !== null;
     return { row, actor: scope.actor, document: order.document, requiresBooking };
   });
   if (started.result) return started.result;
@@ -131,7 +133,12 @@ async function simulate(
       reason ?? (outcome === 'declined' ? 'payment_declined' : 'payment_cancelled');
     await applyMarketplacePaymentEffect(client, row, settled.effect, actor, cancellationReason);
     if (settled.effect === 'activate' && confirmedBooking) {
-      await initializeMarketplacePrivateLessonTx(client, row, confirmedBooking, await runtime.clock(client));
+      const activatedAt = await runtime.clock(client);
+      if (row.service_type === 'private_lesson') {
+        await initializeMarketplacePrivateLessonTx(client, row, confirmedBooking, activatedAt);
+      } else {
+        await initializeMarketplaceProgramTx(client, row, confirmedBooking, activatedAt);
+      }
     }
     return { order: await readMarketplaceOrderTx(client, scope, orderId, runtime),
       replay: settled.replay, applied: eventApplied(settled.event.disposition), simulated: true as const };
@@ -171,29 +178,32 @@ async function cancel(
       return { order: await readMarketplaceOrderTx(client, scope, orderId, runtime),
         replay: true, applied: true, simulated: true as const };
     }
-    if (row.service_type === 'private_lesson') {
-      const lessonIntent = await readMarketplacePrivateLessonCancellationIntentTx(client, row.org_id, row.id);
-      if (lessonIntent?.clientKey === input.clientKey && lessonIntent.actorOrgId === scope.actor.org.id
-        && lessonIntent.actorUserId === scope.actor.user.id) {
-        if (lessonIntent.fingerprint !== fingerprint) throw orderConflict();
+    if (row.service_type !== 'human_review') {
+      const readIntent = row.service_type === 'private_lesson' ? readMarketplacePrivateLessonCancellationIntentTx
+        : readMarketplaceProgramCancellationIntentTx;
+      const pendingIntent = await readIntent(client, row.org_id, row.id);
+      if (pendingIntent?.clientKey === input.clientKey && pendingIntent.actorOrgId === scope.actor.org.id
+        && pendingIntent.actorUserId === scope.actor.user.id) {
+        if (pendingIntent.fingerprint !== fingerprint) throw orderConflict();
         return { order: await readMarketplaceOrderTx(client, scope, orderId, runtime),
           replay: true, applied: true, simulated: true as const };
       }
     }
     const view = await readMarketplaceOrderTx(client, scope, orderId, runtime);
-    const requireBookingTerms = row.service_type === 'private_lesson' && (view.booking !== null || runtime.requireLessonBooking);
+    const requireBookingTerms = view.booking !== null || requiresMarketplaceOrderBooking(row.service_type, runtime);
     if (row.revision !== input.expectedRevision || !view.cancellationMode
       || (requireBookingTerms && (!input.expectedCancellationMode || (view.booking && !input.expectedBookingId)))
       || (input.expectedBookingId && view.booking?.id !== input.expectedBookingId)
       || (input.expectedCancellationMode && view.cancellationMode !== input.expectedCancellationMode)) throw orderConflict();
     const actor = participant(scope), intent = { clientKey: input.clientKey, fingerprint };
     if (view.cancellationMode === 'operational') {
+      const details = { actor: scope.actorSide, now: new Date(view.serverNow),
+        intent: { ...intent, actorOrgId: actor.orgId, actorUserId: actor.userId } };
       if (row.service_type === 'private_lesson') {
-        await openMarketplacePrivateLessonCaseTx(client, row, {
-          reason: 'late_cancellation', actor: scope.actorSide, now: new Date(view.serverNow),
-          intent: { ...intent, actorOrgId: actor.orgId, actorUserId: actor.userId },
-        });
+        await openMarketplacePrivateLessonCaseTx(client, row, { ...details, reason: 'late_cancellation' });
         await cancelMarketplaceMaterialReaders(client, [], [row.id]);
+      } else if (row.service_type === 'development_mentoring') {
+        await openMarketplaceProgramCaseTx(client, row, { ...details, reason: 'cancellation_requested' });
       } else {
         await requestMarketplaceReviewCancellation(client, row, actor, scope.actorSide === 'operator' ? 'operator_requested' : 'client_requested', intent);
       }
@@ -213,6 +223,7 @@ export async function registerMarketplaceOrders(
   const runtime: MarketplaceOrderRuntime = { services, clock,
     requireReviewMedia: fixture?.requireHumanReviewMedia === true || !fixture?.services.includes('human_review'),
     requireLessonBooking: fixture?.requirePrivateLessonBooking === true || !fixture?.services.includes('private_lesson'),
+    requireProgramBooking: fixture?.requireDevelopmentMentoringBooking === true || !fixture?.services.includes('development_mentoring'),
   };
   app.post(`${customer}/slots`, bodyLimit, request => {
     assertMutation(request);

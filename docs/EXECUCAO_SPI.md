@@ -23,8 +23,9 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV09 | Concluída tecnicamente | PR #69, merge `1565edc`; fechamento PR #71, merge `3111403`; CI/revisões verdes e smoke de 270 regressões mais Chromium |
 | AV10 | Concluída tecnicamente | PR #72, merge `ca6c1a2`; fechamento PR #73, merge `37349cb`; CI/revisões verdes e smoke de 77 regressões mais Chromium |
 | AV11 | Concluída tecnicamente | PR #75, merge `5d61652`; fechamento PR #76, merge `9d3c56d`; CI/revisões e smoke de 90 regressões mais Chromium |
-| AV12 | Concluída tecnicamente | PR #77, merge `e673570`; revisões, CI, smoke de 148 regressões mais Chromium e fechamento no registro |
-| AV13–AV17 | Não iniciadas | Dependem do gate da fase anterior |
+| AV12 | Concluída tecnicamente | PR #77, merge `e673570`; fechamento PR #78, merge `35725bd`; CI e revisões verdes, 148 regressões e Chromium no merge |
+| AV13 | Em implementação | Base `35725bd`, mentoria e plano de desenvolvimento |
+| AV14–AV17 | Não iniciadas | Dependem do gate da fase anterior |
 
 #### AV01 — baseline e fronteiras
 
@@ -291,6 +292,14 @@ A AV12 habilita aula particular em ofertas e propostas. O checkout confirma o ho
 A PR #77 foi integrada na main em `e673570bc8a921a81072530ef828c0574fe21a4e`. O head `36b21d21bf689e5a928e26ec323acd254cfe2553` passou em validate e Business E2E. A revisão independente confirmou a correção da lista de horários, a reconsulta do destino após remarcação, o bloqueio de novos compartilhamentos após aceite e a proteção do rascunho concorrente. Os dois ciclos do Codex encerraram sem achados, o primeiro sobre `6aad38a` e o segundo sobre o head final. As execuções automáticas do primeiro head foram substituídas após a correção de concorrência. [PR #77](https://github.com/olimposlabs/matraca/pull/77) · [CI](https://github.com/olimposlabs/matraca/actions/runs/46532094281) · [Business E2E](https://github.com/olimposlabs/matraca/actions/runs/46532094072) · [Resumo atualizado do Codex](https://github.com/olimposlabs/matraca/pull/77#issuecomment-7294461436) · [Segundo ciclo](https://github.com/olimposlabs/matraca/pull/77#issuecomment-7294580130)
 
 Passaram 941 testes locais em 81 arquivos, tipos, lint, build, FFmpeg, proteção web e restauração do PostgreSQL com as migrações 032 e 033. O Chromium passou onze critérios de aula por oferta e proposta, cancelamento, destino e edição concorrente. Os seis roteiros de regressão AV06–AV11 passaram. A árvore integrada coincide com a validada. No merge passaram 148 regressões e as onze verificações Chromium, sem erros de página. A integração acionou CI e Business E2E na main. A homologação manual do encontro permanece posterior. [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46533667942) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46533667925)
+
+O registro da AV12 foi integrado em `35725bdb3f2d5445651513eab62b7a762407f835` na PR #78. O head `c31f341f9e9dfdaf6b08226534bee0f950954bf7` passou em CI e em revisão independente. Os dois ciclos do Codex encerraram sem achados. Passaram na main o CI funcional, o Business E2E funcional e o CI documental de fechamento. A árvore integrada coincide com o head aprovado. [PR #78](https://github.com/olimposlabs/matraca/pull/78) · [CI do registro](https://github.com/olimposlabs/matraca/actions/runs/46534242279) · [Revisão final](https://github.com/olimposlabs/matraca/pull/78#issuecomment-7294834019) · [CI funcional](https://github.com/olimposlabs/matraca/actions/runs/46533667942) · [Business E2E funcional](https://github.com/olimposlabs/matraca/actions/runs/46533667925) · [CI documental na main](https://github.com/olimposlabs/matraca/actions/runs/46535089841)
+
+#### AV13 — baseline e fronteiras
+
+Branch `codex/av13-development-program`, base `35725bdb3f2d5445651513eab62b7a762407f835`. Escopo AM10, AM18, AM22 e AM28–AM31. Oferta e proposta congelam duração, encontros, check-ins e regras no mesmo pedido de serviço. O primeiro horário disputa a mesma agenda usada pela aula e é confirmado junto da captura. O programa conserva autoria e revisões do diagnóstico, plano e entrega final. O cliente atualiza o próprio progresso e dá o aceite. As novas práticas e mídias exigem vínculo autorizado por pedido.
+
+Validar os dois caminhos, concorrência de agenda e de revisões, fuso e dias úteis, vencimento, revogação, escopos de dois mentores e expurgo com histórico financeiro mínimo. O fim do vínculo mantém o conteúdo entregue durante a retenção e encerra as ações autorizadas pelo programa. A reversão suspende novos programas e preserva contratos e revisões para consulta. As áreas escolares de mentoria conservam seus escopos e fluxos.
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 

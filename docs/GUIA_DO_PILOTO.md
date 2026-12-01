@@ -13,7 +13,7 @@ Entre com e-mail e senha. Para a primeira entrada numa conta de demonstração s
 5. Depois da avaliação, abra o relatório, selecione um trecho indicado e confira a posição do player. Hoje permite retomar a última avaliação livre ou diagnóstica e distingue relatório removido de relatório disponível. Consulte Evolução para comparar tentativas e Conta → Minha carteira para ver o débito. A cobrança considera a duração verificada e arredonda para o minuto seguinte quando há fração.
 6. Edite o objetivo em Hoje e confira que uma nova prática usa a versão atual. Se outra aba tiver alterado o rascunho, a tela mantém sua edição e informa o conflito. “Recarregar e descartar esta edição” recupera o estado salvo. As gravações anteriores conservam o próprio texto.
 
-A opção de encontrar um mentor conserva a intenção e apresenta aula particular, avaliação humana de gravação e mentoria com plano. A página Mentores mostra perfis aprovados e suas áreas de atuação. Em Ofertas, filtre por serviço, especialidade, idioma, formato, preço e disponibilidade declarada. O detalhe apresenta o preço em reais, os insumos, as entregas e as condições. Avaliação humana e aula particular aceitam contratação simulada. A mentoria com plano terá contratação na AV13.
+A opção de encontrar um mentor conserva a intenção e apresenta aula particular, avaliação humana de gravação e mentoria com plano. A página Mentores mostra perfis aprovados e suas áreas de atuação. Em Ofertas, filtre por serviço, especialidade, idioma, formato, preço e disponibilidade declarada. O detalhe apresenta o preço em reais, os insumos, as entregas e as condições. Os três serviços aceitam contratação simulada.
 
 Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avaliações, conquistas, carteira, loja e troca de senha. Para experimentar um curso, use Conta → Minha jornada ou Meus cursos, leia uma aula, complete o checklist e confira o limite da atividade antes de gravar. Para experimentar uma compra, use Conta → Loja e simule o pagamento; confirme a matrícula ou os créditos no portal. Com `aluno2@matraca.test`, há uma compra incluída pelo seed de exemplos. A entrada direta não substitui os vínculos escolares existentes.
 
@@ -35,7 +35,7 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 ### Ofertas do mentor
 
 1. Na área de mentor aprovado, abra Minhas ofertas e selecione aula particular, avaliação humana ou mentoria com plano. Salve o rascunho com as condições do serviço. Escolha um idioma e um formato presentes no perfil profissional aprovado.
-2. Confira na prévia o preço em reais, o que está incluído, o que o cliente precisa fornecer, os limites e as condições da demonstração. A oferta mostra a disponibilidade declarada. Para aula particular, configure também a agenda que o checkout consulta.
+2. Confira na prévia o preço em reais, o que está incluído, o que o cliente precisa fornecer, os limites e as condições da demonstração. A oferta mostra a disponibilidade declarada. Para aula particular ou mentoria com plano, configure também a agenda que o checkout consulta.
 3. Publique a versão revisada e confira o detalhe no catálogo. A edição do rascunho conserva a publicação anterior. Publique as alterações para trocar a versão; consulte o histórico na área de mentor.
 4. Pause para ocultar a oferta. Retomar a versão publicada conserva suas condições e exige perfil elegível. Arquivar encerra a oferta. Após suspensão e nova aprovação do perfil, retome deliberadamente as ofertas que deseja mostrar.
 
@@ -54,11 +54,18 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 4. Depois do encontro, cada participante registra o que observou. Com presença confirmada pelas duas partes, o mentor publica o resumo e o próximo passo e o cliente confirma o aceite. Um relato de ausência ou uma contestação abre um caso operacional.
 5. Se precisar cancelar, confira o efeito informado na confirmação. O cancelamento do cliente com pelo menos 24 horas de antecedência gera estorno integral simulado. Depois desse prazo, a solicitação segue para a operação.
 
+### Mentoria com plano de desenvolvimento
+
+1. Abra uma oferta ou proposta selecionada e escolha o primeiro encontro. Confira o fuso, o período de atividades, a quantidade de encontros e check-ins e o prazo de resposta. Confirme as condições e simule o pagamento.
+2. Abra o pedido pago para marcar os próximos encontros. O mentor informa o destino privado. As duas partes registram a presença depois de cada encontro e podem propor nova data com aceite da contraparte.
+3. O mentor publica o diagnóstico e o plano com objetivos, marcos e tarefas. Consulte as versões no pedido. O cliente registra seu progresso e, se quiser, inclui uma gravação já autorizada ao enviar um check-in da semana.
+4. Após concluir os encontros e os itens obrigatórios, confira as respostas aos check-ins. Na janela de fechamento, o mentor entrega a revisão final com o próximo passo. O cliente aceita expressamente a entrega. Uma nova etapa pode começar por outro pedido.
+
 ### Pedido de ajuda e propostas
 
 1. Na área de cliente, abra Pedidos de ajuda. Escolha o serviço e preencha o objetivo, o idioma, o formato e as condições que você quer compartilhar. Use a seção privada para anotações próprias. Confira a prévia antes de publicar o resumo.
 2. No mural de mentor, veja os pedidos compatíveis. Revise as condições, preço e validade da proposta antes de enviar. A conversa da proposta fica entre as duas contas. Use bloquear ou denunciar quando precisar de intervenção.
-3. De volta ao pedido, compare preço, prazo e entregas das propostas. Se você publicar outra versão do resumo, uma proposta anterior precisa ser atualizada antes de entrar na seleção. Selecione uma proposta por até quinze minutos ou libere a escolha antes do prazo. Para avaliação humana ou aula particular, prossiga da seleção para a prévia e confirme a compra separadamente.
+3. De volta ao pedido, compare preço, prazo e entregas das propostas. Se você publicar outra versão do resumo, uma proposta anterior precisa ser atualizada antes de entrar na seleção. Selecione uma proposta por até quinze minutos ou libere a escolha antes do prazo. Prossiga da seleção para a prévia e confirme a compra separadamente.
 4. Abra **Pessoas bloqueadas** na navegação de cliente ou mentor para desfazer um bloqueio que você fez. A opção continua disponível quando a conversa deixa de existir.
 5. No backoffice, abra as denúncias do marketplace. Confira o contexto disponível do caso aberto e registre a decisão. É possível ocultar a mensagem denunciada ao resolver o caso.
 

@@ -11,7 +11,7 @@ O sandbox original do roteiro de aceite usa a versão `37349cb6` de 30/11/2026, 
 | Aluno avulso | Preparar uma fala ou rotina, gravar ou enviar áudio e vídeo, salvar a prática e seguir do feedback por rubrica para a próxima tentativa. O curso base tem 12 módulos, 36 aulas e 12 revisões. |
 | Escola e organização | Marca própria, domínios e sessões separados, escolas, turmas, professores, mentoria, cursos e rubricas configuráveis, créditos e rankings. |
 | Backoffice | Cadastro de organizações, catálogo, preços, acompanhamento de uso e apuração de faturas. Valores de demonstração são ilustrativos. |
-| Marketplace | Perfis aprovados, catálogo, pedidos de ajuda, propostas privadas e seleção temporária. Por oferta ou proposta, o cliente pode contratar avaliação humana com consentimento revogável ou aula particular com horário reservado. O pagamento é simulado. A mentoria com plano segue na AV13. |
+| Marketplace | Perfis aprovados, catálogo, pedidos de ajuda e propostas privadas. Por oferta ou proposta, o cliente pode contratar aula particular, avaliação humana de áudio ou vídeo e mentoria com plano de desenvolvimento. O pagamento é simulado. |
 
 O sandbox usa IA, e-mail e pagamentos simulados. Há integração local opcional com a OpenAI, já verificada tecnicamente com mídia sintética. Publicação, infraestrutura AWS e cobrança real permanecem etapas futuras. [Roteiro de demonstração](docs/GUIA_DO_PILOTO.md) · [Matriz de aceite](docs/technical/PILOT_ACCEPTANCE.md#homologação-manual-consolidada) · [Limites do marketplace](docs/technical/MARKETPLACE.md#disponibilidade-dos-serviços)
 

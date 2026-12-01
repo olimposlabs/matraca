@@ -170,7 +170,7 @@ try {
   assert.ok(open.slots.some((slot) => civilDate(new Date(slot.startsAt)) === firstDate));
   assert.ok(open.slots.some((slot) => civilDate(new Date(slot.startsAt)) === secondDate));
   const gate = (await call(customer, '/api/marketplace/capabilities')).json().services;
-  assert.deepEqual(gate, { private_lesson: true, human_review: true, development_mentoring: false });
+  assert.deepEqual(gate, { private_lesson: true, human_review: true, development_mentoring: true });
 
   async function openOfferCheckout(tab: Page) {
     const response = tab.waitForResponse((response) => new URL(response.url()).pathname === '/api/marketplace/offers/' + offer.id);

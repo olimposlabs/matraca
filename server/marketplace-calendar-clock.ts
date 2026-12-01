@@ -3,6 +3,12 @@ import type { PoolClient } from 'pg';
 export type MarketplaceCalendarClock = (client: PoolClient) => Promise<Date>;
 export type MarketplaceClockFixture = Readonly<{ offsetMs: (databaseNow: Date) => number }>;
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    marketplaceCalendarClock: MarketplaceCalendarClock;
+  }
+}
+
 /** Only isolated application fixtures can shift the database clock used by marketplace scheduling. */
 export function createMarketplaceCalendarClock(fixture?: MarketplaceClockFixture): MarketplaceCalendarClock {
   return async (client) => {

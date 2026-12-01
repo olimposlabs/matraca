@@ -11,11 +11,14 @@ import { requireRuntimeDatabase } from '../server/db-runtime.js';
 import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import { marketplaceMoneySnapshot } from '../server/marketplace-payment-policy.js';
 import { settleMarketplacePayment } from '../server/marketplace-payments.js';
-import { saveMarketplaceCalendarTx } from '../server/marketplace-calendars.js';
+import { quoteMarketplaceSlotTx, saveMarketplaceCalendarTx } from '../server/marketplace-calendars.js';
 import { confirmMarketplaceBookingHoldTx, insertMarketplaceBookingHoldTx, readAdmissibleMarketplaceBookingHoldTx } from '../server/marketplace-bookings.js';
 import { applyMarketplacePaymentEffect } from '../server/marketplace-order-transitions.js';
 import type { MarketplaceOrderRow } from '../server/marketplace-order-scope.js';
 import { initializeMarketplacePrivateLessonTx, openMarketplacePrivateLessonCaseTx } from '../server/marketplace-private-lessons.js';
+import { initializeMarketplaceProgramTx, openMarketplaceProgramCaseTx, readMarketplaceProgramFinanceStateTx } from '../server/marketplace-programs.js';
+import { buildPublishedOfferDocument, OFFER_POLICY_VERSION } from '../server/mentor-offer-policy.js';
+import { newOfferDraft } from '../server/mentor-offer-schema.js';
 import { startPostgresCluster } from './db-start.js';
 import { localDatabaseConnection, localDatabaseNames } from '../server/local-database-config.js';
 import { provisionLocalDatabase } from './provision-local-db.js';
@@ -101,6 +104,22 @@ async function checkRuntimeTables(db: Database) {
       VALUES($1,$2,$3,1,1,1,'Aula de ensaio','Descrição sintética da aula particular.','BRL',8000,'Português','online',1,'{}')`,
     [orgId, lessonOfferId, userId]);
     await client.query("UPDATE mentor_offers SET revision=revision+1,status='published',published_version=1 WHERE id=$1", [lessonOfferId]);
+    const programOfferId = randomUUID();
+    const programDraft = {
+      ...newOfferDraft('development_mentoring'), title: 'Mentoria de ensaio',
+      description: 'Acompanhamento sintético para conferir o programa após restauração.',
+      included: ['Diagnóstico e plano'], requiredInputs: ['Objetivo de prática'],
+      objectives: ['Preparar uma apresentação'], priceCents: 16000, language: 'Português',
+    };
+    const programDocument = buildPublishedOfferDocument(programDraft, OFFER_POLICY_VERSION);
+    await client.query(`INSERT INTO mentor_offers(id,org_id,mentor_id,service_type,draft,client_key,fingerprint)
+      VALUES($1,$2,$3,'development_mentoring',$4,$5,$6)`,
+    [programOfferId, orgId, userId, programDraft, randomUUID(), offerFingerprint]);
+    await client.query(`INSERT INTO mentor_offer_versions(org_id,offer_id,mentor_id,version,source_draft_revision,profile_published_revision,
+      title,description,currency,price_cents,language,format,capacity,data)
+      VALUES($1,$2,$3,1,1,1,$4,$5,'BRL',$6,'Português','online',1,'{}')`,
+    [orgId, programOfferId, userId, programDocument.title, programDocument.description, programDocument.priceCents]);
+    await client.query("UPDATE mentor_offers SET revision=revision+1,status='published',published_version=1 WHERE id=$1", [programOfferId]);
 
     await client.query("UPDATE mentor_applications SET status='suspended' WHERE user_id=$1", [userId]);
     assert.equal((await client.query('SELECT status FROM mentor_applications WHERE user_id=$1', [userId])).rows[0].status, 'suspended');
@@ -293,6 +312,53 @@ async function checkRuntimeTables(db: Database) {
     assert.deepEqual((await client.query(`SELECT p.status,c.reason FROM marketplace_payments p
       JOIN marketplace_private_lesson_cases c USING(org_id,order_id) WHERE order_id=$1`, [lessonOrder.id])).rows[0],
     { status: 'approved', reason: 'late_cancellation' });
+
+    const programMoney = marketplaceMoneySnapshot(programDocument.priceCents, 'development_mentoring');
+    const programOrder = (await client.query<MarketplaceOrderRow>(`INSERT INTO marketplace_orders
+      (org_id,client_id,mentor_id,service_type,source_kind,offer_id,offer_version,currency,
+       gross_cents,commission_bps,commission_cents,mentor_cents,policy_version,client_key,fingerprint,
+       checkout_expires_at,content_expires_at)
+      VALUES($1,$2,$3,'development_mentoring','offer',$4,1,'BRL',$5,$6,$7,$8,$9,$10,$11,
+        clock_timestamp()+interval '15 minutes',clock_timestamp()+interval '365 days') RETURNING *`,
+    [orgId, clientId, userId, programOfferId, programMoney.grossCents, programMoney.commissionBps,
+      programMoney.commissionCents, programMoney.mentorCents, programMoney.policyVersion, randomUUID(), offerFingerprint])).rows[0];
+    await client.query('INSERT INTO marketplace_payments(org_id,order_id) VALUES($1,$2)', [orgId, programOrder.id]);
+    await client.query('INSERT INTO marketplace_order_documents(org_id,order_id,document) VALUES($1,$2,$3)',
+      [orgId, programOrder.id, programDocument]);
+    const programStart = new Date(nextMonday);
+    programStart.setUTCHours(14);
+    const quote = await quoteMarketplaceSlotTx(client, {
+      orgId, mentorId: userId, durationMinutes: 50, availableFrom: null, latestEndsAt: programOrder.content_expires_at,
+      programWindow: { durationWeeks: 4, responseBusinessDays: 2 },
+    }, programStart.toISOString(), programOrder.created_at);
+    assert.ok(quote);
+    await insertMarketplaceBookingHoldTx(client, programOrder, quote, programOrder.created_at);
+    const programApprovedAt = (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
+    const programHold = await readAdmissibleMarketplaceBookingHoldTx(client, orgId, programOrder.id, programApprovedAt);
+    assert.ok(programHold);
+    const programCapture = await settleMarketplacePayment(client, {
+      ...receipt, orderId: programOrder.id, money: programMoney, eventId: randomUUID(), action: 'simulate',
+      outcome: 'approved', orderStatus: 'awaiting_payment',
+    }, async () => true);
+    const firstMeeting = await confirmMarketplaceBookingHoldTx(client, programHold, programApprovedAt);
+    await applyMarketplacePaymentEffect(client, programOrder, programCapture.effect, receipt.actor, null);
+    await initializeMarketplaceProgramTx(client, programOrder, firstMeeting, programApprovedAt);
+    assert.deepEqual((await client.query(`SELECT meeting_number,booking_id FROM marketplace_program_meetings
+      WHERE order_id=$1 ORDER BY meeting_number`, [programOrder.id])).rows, [
+      { meeting_number: 1, booking_id: firstMeeting.id }, { meeting_number: 2, booking_id: null },
+    ]);
+    await client.query(`INSERT INTO marketplace_program_plan_versions(org_id,order_id,version,author_id,author_label,document,published_at)
+      VALUES($1,$2,1,$3,'Mentor de ensaio','{"diagnosis":"Ensaio"}',clock_timestamp())`, [orgId, programOrder.id, userId]);
+    await client.query(`UPDATE marketplace_development_programs SET plan_version=1,activity_started_at=clock_timestamp(),
+      revision=revision+1,updated_at=clock_timestamp() WHERE org_id=$1 AND order_id=$2`, [orgId, programOrder.id]);
+    await client.query('SAVEPOINT program_immutable_probe');
+    await assert.rejects(() => client.query("UPDATE marketplace_program_plan_versions SET document='{}' WHERE order_id=$1", [programOrder.id]),
+      { code: '23514' });
+    await client.query('ROLLBACK TO SAVEPOINT program_immutable_probe');
+    await openMarketplaceProgramCaseTx(client, programOrder, { reason: 'cancellation_requested', actor: 'client' });
+    const programState = await readMarketplaceProgramFinanceStateTx(client, programOrder);
+    assert.equal(programState.activityStarted, true);
+    assert.equal(programState.case?.reason, 'cancellation_requested');
     // User creation also writes historical billing references. Roll back the whole synthetic probe.
     await client.query('ROLLBACK TO SAVEPOINT password_runtime_probe');
   });

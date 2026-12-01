@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { withMarketplaceActor, type MarketplaceParticipantsScope } from './marketplace-access-scope.js';
 import { MARKETPLACE_SERVICES, type MarketplaceServiceAvailability } from './marketplace-access.js';
+import type { MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
 import { MARKETPLACE_MATERIAL_NOTICE_VERSION, MarketplaceMaterialError, type MaterialKind, type MaterialReason } from './marketplace-material-contract.js';
 import { withMarketplaceOrder, type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { offerProfileCompatibilityIssues, publishedOfferDocumentSchema, type PublishedOfferDocument } from './mentor-offer-schema.js';
@@ -37,30 +38,40 @@ const addDays = (time: Date, days: number) => new Date(time.getTime() + days * 8
 
 /** Paid-service eligibility only: checkout deadlines and pending selection admission no longer apply. */
 export async function materialOrderEligibility(client: PoolClient, scope: MarketplaceParticipantsScope,
-  order: MarketplaceOrderRow, services: MarketplaceServiceAvailability, grantedAt?: Date): Promise<{
-    document: PublishedOfferDocument | null; serverNow: Date; reason: MaterialReason | null; canIssueGrant: boolean;
+  order: MarketplaceOrderRow, services: MarketplaceServiceAvailability, grantedAt?: Date, clock?: MarketplaceCalendarClock): Promise<{
+    document: PublishedOfferDocument | null; serverNow: Date; reason: MaterialReason | null;
+    grantDeadline: Date; canIssueGrant: boolean;
   }> {
   const row = (await client.query<{ status: string; document: unknown; content_removed_at: Date | null;
-    server_now: Date; suspended: boolean; blocked: boolean; lesson_paused: boolean; lesson_accepted: boolean }>(
+    server_now: Date; suspended: boolean; blocked: boolean; lesson_paused: boolean; lesson_accepted: boolean;
+    program_grant_end: Date | null; program_accepted: boolean; program_paused: boolean }>(
     `SELECT p.status,d.document,d.content_removed_at,clock_timestamp() AS server_now,
       EXISTS(SELECT 1 FROM mentor_profile_events e WHERE e.org_id=$1 AND e.user_id=$3 AND e.action='suspend' AND e.created_at>=$4) AS suspended,
       EXISTS(SELECT 1 FROM marketplace_blocks b WHERE b.org_id=$1 AND (b.active OR b.updated_at>=$4)
         AND ((b.blocker_id,b.blocked_id)=($2,$3) OR (b.blocker_id,b.blocked_id)=($3,$2))) AS blocked,
       EXISTS(SELECT 1 FROM marketplace_private_lesson_cases c WHERE c.org_id=$1 AND c.order_id=$5) AS lesson_paused,
-      EXISTS(SELECT 1 FROM marketplace_private_lessons l WHERE l.org_id=$1 AND l.order_id=$5 AND l.accepted_at IS NOT NULL) AS lesson_accepted
+      EXISTS(SELECT 1 FROM marketplace_private_lessons l WHERE l.org_id=$1 AND l.order_id=$5 AND l.accepted_at IS NOT NULL) AS lesson_accepted,
+      program.activity_ends_at AS program_grant_end, program.accepted_at IS NOT NULL AS program_accepted,
+      EXISTS(SELECT 1 FROM marketplace_program_cases c WHERE c.org_id=$1 AND c.order_id=$5) AS program_paused
       FROM marketplace_payments p LEFT JOIN marketplace_order_documents d ON(d.org_id,d.order_id)=(p.org_id,p.order_id)
+      LEFT JOIN marketplace_development_programs program ON(program.org_id,program.order_id)=(p.org_id,p.order_id)
       WHERE p.org_id=$1 AND p.order_id=$5`, [scope.orgId, scope.clientId, scope.mentorId, grantedAt ?? null, order.id])).rows[0];
-  const serverNow = row?.server_now ?? (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
+  const isProgram = order.service_type === 'development_mentoring';
+  const serverNow = isProgram && clock ? await clock(client)
+    : row?.server_now ?? (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
+  const grantDeadline = new Date(Math.min(order.content_expires_at.getTime(), row?.program_grant_end?.getTime() ?? Infinity));
   const parsed = publishedOfferDocumentSchema.safeParse(row?.document), document = parsed.success ? parsed.data : null;
   let reason: MaterialReason | null = null;
-  if (!scope.partiesAvailable || !row || row.status !== 'approved' || order.status !== 'awaiting_inputs' || order.human_review_cancellation_pending_at || row.lesson_paused
-    || order.source_removed_at || row.content_removed_at || order.content_expires_at <= serverNow || !document) reason = 'order_unavailable';
+  if (!scope.partiesAvailable || !row || row.status !== 'approved' || order.status !== 'awaiting_inputs'
+    || order.human_review_cancellation_pending_at || row.lesson_paused
+    || isProgram && (!row.program_grant_end || row.program_accepted || row.program_paused)
+    || order.source_removed_at || row.content_removed_at || grantDeadline <= serverNow || !document) reason = 'order_unavailable';
   else if (!services[order.service_type]) reason = 'service_unavailable';
   else if (!scope.clientActive) reason = 'client_unavailable';
   else if (!scope.mentorApproved || !scope.mentorProfile || row.suspended
     || offerProfileCompatibilityIssues(document, scope.mentorProfile).length) reason = 'mentor_unavailable';
   else if (scope.blocked || row.blocked) reason = 'pair_blocked';
-  return { document, serverNow, reason, canIssueGrant: !reason && !row?.lesson_accepted };
+  return { document, serverNow, reason, grantDeadline, canIssueGrant: !reason && !row?.lesson_accepted };
 }
 
 /** Caller has locked order/grants. lock:false is only for an owner's candidate metadata; never byte/report access or consent. */
@@ -127,7 +138,8 @@ export type MarketplaceMaterialAccessResult = { ok: true; access: MarketplaceMat
 
 /** SQL-only guard. The caller already holds participant/source/order locks; it may hold a service aggregate before grants. */
 export async function readMarketplaceMaterialAccess(client: PoolClient, scope: MarketplaceParticipantsScope, order: MarketplaceOrderRow,
-  grantId: string, action: MaterialAccessAction, services: MarketplaceServiceAvailability = MARKETPLACE_SERVICES): Promise<MarketplaceMaterialAccessResult> {
+  grantId: string, action: MaterialAccessAction, services: MarketplaceServiceAvailability = MARKETPLACE_SERVICES,
+  clock?: MarketplaceCalendarClock): Promise<MarketplaceMaterialAccessResult> {
   let grant: MaterialGrantRow | undefined = undefined;
   const deny = (reason: AuditReason, status: 403 | 404 = 403): MarketplaceMaterialAccessResult => ({ ok: false, grantId: grant?.id ?? null, reason, status });
   if (scope.actorSide === 'operator') return deny('scope_denied');
@@ -153,10 +165,10 @@ export async function readMarketplaceMaterialAccess(client: PoolClient, scope: M
     if (error instanceof MarketplaceMaterialError) return deny('not_found', 404);
     throw error;
   }
-  const eligibility = await materialOrderEligibility(client, scope, order, services, parent?.granted_at ?? grant.granted_at);
+  const eligibility = await materialOrderEligibility(client, scope, order, services, parent?.granted_at ?? grant.granted_at, clock);
   if (eligibility.reason || !eligibility.document) return deny(auditReason(eligibility.reason ?? 'order_unavailable'));
   const expiresAt = new Date(Math.min(grant.expires_at.getTime(), parent?.expires_at.getTime() ?? Infinity,
-    resource.resourceExpiresAt.getTime(), addDays(resource.recording.created_at, 30).getTime(), order.content_expires_at.getTime()));
+    resource.resourceExpiresAt.getTime(), addDays(resource.recording.created_at, 30).getTime(), eligibility.grantDeadline.getTime()));
   if (expiresAt <= eligibility.serverNow) return deny('grant_expired');
   if (resource.reason) return deny(auditReason(resource.reason));
   return { ok: true, access: { scope, order, grant, parent, resource, serverNow: eligibility.serverNow, expiresAt, document: eligibility.document } };
@@ -169,7 +181,8 @@ export async function withMarketplaceMaterialAccess<T>(request: FastifyRequest,
   let recorded = false;
   try {
     const result = await withMarketplaceOrder(request, target.orderId, { write: false }, async (client, scope, order) => {
-      const resolved = await readMarketplaceMaterialAccess(client, scope, order, target.grantId, target.action, services);
+      const clock = request.server.marketplaceCalendarClock;
+      const resolved = await readMarketplaceMaterialAccess(client, scope, order, target.grantId, target.action, services, clock);
       const deny = async (reason: AuditReason, status: 403 | 404 = 403) => {
         await recordMarketplaceMaterialAccess(client, scope.actor, { orderId: order.id, grantId: resolved.ok ? resolved.access.grant.id : resolved.grantId }, target.action, 'denied', reason);
         recorded = true; return { ok: false as const, error: unavailable(status) };
@@ -180,7 +193,8 @@ export async function withMarketplaceMaterialAccess<T>(request: FastifyRequest,
       await client.query('SAVEPOINT marketplace_material_audit');
       await recordMarketplaceMaterialAccess(client, scope.actor, { orderId: order.id, grantId: grant.id }, target.action, 'allowed');
       // Audit deduplication may wait on another transaction; a report must not leave after its deadline.
-      const finishedAt = (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
+      const finishedAt = order.service_type === 'development_mentoring' ? await clock(client)
+        : (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
       if (expiresAt <= finishedAt) {
         await client.query('ROLLBACK TO SAVEPOINT marketplace_material_audit');
         await client.query('RELEASE SAVEPOINT marketplace_material_audit');

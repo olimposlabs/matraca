@@ -7,6 +7,7 @@ import type {
 } from '../server/marketplace-order-contract';
 import { ApiError, apiJson } from './api';
 import { RequestState, useJourneyRead } from './avulso-journey';
+import { DevelopmentProgram, programCaseLabels } from './development-program';
 import { MentorError, mentorDate, mentorError, mentorServices } from './mentor-shared';
 import { Pagination } from './mentor-offers';
 import { OfferDocument, offerMoney } from './offer-content';
@@ -84,7 +85,10 @@ function Orders({ side }: { side: MarketplaceOrderViewer }) {
                 </p>
                 <p className="offer-price">{offerMoney(order.finance.grossCents)}</p>
                 <p>Criado em {mentorDate(order.createdAt)}.</p>
-                {order.booking?.status === 'confirmed' && <p>Encontro <BookingTime slot={order.booking} />.</p>}
+                {order.booking?.status === 'confirmed' && (
+                  <p>{order.serviceType === 'development_mentoring' ? 'Primeiro encontro' : 'Encontro'}{' '}
+                    <BookingTime slot={order.booking} />.</p>
+                )}
                 {order.documentState === 'removed' && (
                   <p>O conteúdo comercial não está mais disponível. O comprovante numérico foi preservado.</p>
                 )}
@@ -159,6 +163,7 @@ function OrderDetails({
     paymentKey = useRef<string | null>(null);
   const refreshSequence = useRef(0);
   const isLesson = value.serviceType === 'private_lesson';
+  const isProgram = value.serviceType === 'development_mentoring';
   const booking = value.booking;
   const cancellationNeedsReview = value.cancellationMode === 'operational';
   const cancellationIntent = JSON.stringify([value.id, value.revision, booking?.id, value.cancellationMode]);
@@ -192,7 +197,9 @@ function OrderDetails({
       setNotice(
         result.order.status === 'awaiting_inputs'
           ? result.order.booking?.status === 'confirmed'
-            ? 'Pagamento simulado aprovado. O horário da aula foi confirmado.'
+            ? isProgram
+              ? 'Pagamento simulado aprovado. A mentoria e o primeiro encontro foram confirmados.'
+              : 'Pagamento simulado aprovado. O horário da aula foi confirmado.'
             : 'Pagamento simulado aprovado. O pedido aguarda insumos; nenhum material foi compartilhado.'
           : result.order.status === 'cancelled'
             ? 'A simulação terminou com o pedido cancelado. Confira a situação do pagamento.'
@@ -209,7 +216,7 @@ function OrderDetails({
     if (busy.current || !value.canCancel || confirming !== cancellationIntent) return;
     const payload = {
       expectedRevision: value.revision,
-      ...(isLesson && value.cancellationMode ? {
+      ...((isLesson || isProgram) && value.cancellationMode ? {
         expectedCancellationMode: value.cancellationMode, ...(booking ? { expectedBookingId: booking.id } : {}),
       } : {}),
     };
@@ -262,7 +269,7 @@ function OrderDetails({
         {booking && (
           <p>
             {booking.status === 'held' ? 'Horário reservado temporariamente' :
-              booking.status === 'confirmed' ? 'Encontro confirmado' : 'Horário deste pedido'}
+              booking.status === 'confirmed' ? (isProgram ? 'Primeiro encontro confirmado' : 'Encontro confirmado') : 'Horário deste pedido'}
             {' · '}<BookingTime slot={booking} />.
             {booking.status === 'expired' && <> A reserva expirou. Escolha outro horário na origem do pedido.</>}
           </p>
@@ -276,7 +283,9 @@ function OrderDetails({
         )}
         {value.status === 'awaiting_inputs' && (
           <p>
-            {isLesson && booking
+            {isProgram && booking
+              ? 'Acompanhe a agenda, o plano de desenvolvimento e os check-ins no programa abaixo.'
+              : isLesson && booking
               ? 'Consulte no pedido as informações privadas do encontro e o andamento da aula.'
               : value.events.some((event) => event.kind === 'work_started')
               ? 'Acompanhe abaixo a avaliação e suas entregas. O pagamento e o andamento do atendimento são registrados separadamente.'
@@ -285,6 +294,7 @@ function OrderDetails({
         )}
         {value.cancellationReason && <p>{serviceCancellationReasons[value.cancellationReason]}</p>}
         {isLesson && value.lessonCase && <p>Ocorrência da aula · {lessonCaseLabels[value.lessonCase.reason]}.</p>}
+        {isProgram && value.programCase && <p>Ocorrência da mentoria · {programCaseLabels[value.programCase.reason]}.</p>}
         {value.cancellationPending && (
           <p>
             Há uma solicitação de cancelamento em análise pela operação. Ela não confirma reembolso nem
@@ -300,11 +310,10 @@ function OrderDetails({
           {notice}
         </p>
       )}
+      <DevelopmentProgram order={value} orderChanged={refreshAfterServiceCommand} />
       <ServiceMaterials
         order={value}
-        orderChanged={
-          value.serviceType === 'human_review' ? refreshAfterServiceCommand : undefined
-        }
+        orderChanged={value.serviceType === 'human_review' ? refreshAfterServiceCommand : undefined}
       />
       <HumanReview order={value} orderChanged={refreshAfterServiceCommand} />
       <PrivateLesson order={value} orderChanged={refreshAfterServiceCommand} />
@@ -343,9 +352,11 @@ function OrderDetails({
           <h2 id="service-cancel-title">Confirmar cancelamento</h2>
           <p>
             {cancellationNeedsReview
-              ? isLesson
-                ? 'O prazo de estorno integral terminou. A operação vai avaliar o cancelamento e os valores.'
-                : 'O trabalho já foi iniciado. Sua solicitação será enviada à operação para avaliar o cancelamento e os valores; não haverá reembolso automático por este comando.'
+              ? isProgram
+                ? 'A operação vai avaliar o cancelamento e os valores conforme as condições da mentoria.'
+                : isLesson
+                  ? 'O prazo de estorno integral terminou. A operação vai avaliar o cancelamento e os valores.'
+                  : 'O trabalho já foi iniciado. Sua solicitação será enviada à operação para avaliar o cancelamento e os valores; não haverá reembolso automático por este comando.'
               : value.cancellationMode === 'full_refund'
                 ? 'O cancelamento encerra este pedido e registra reembolso integral dos valores congelados na simulação.'
                 : 'O cancelamento encerra este pedido. Um resultado tardio não deverá reativá-lo.'}{' '}
