@@ -26,7 +26,7 @@ export async function registerMarketplaceFinance(app: FastifyInstance, payoutsEn
         captured: string; refunded: string; fee: string; net: string; awaiting: string; retained: string;
         settled: string; compensation: string; entries: MarketplaceFinanceEntry[];
       }>(`WITH owned AS (
-        SELECT o.id,o.org_id, NOT $3::boolean OR payout_context.blocked
+        SELECT o.id,o.org_id, NOT $4::boolean OR payout_context.blocked
           OR (payout_context.decision_withheld AND NOT payout_context.authorized) AS held
         FROM marketplace_orders o ${marketplacePayoutContextJoins}
         WHERE (o.org_id,o.mentor_id)=($1,$2)
@@ -51,7 +51,7 @@ export async function registerMarketplaceFinance(app: FastifyInstance, payoutsEn
           commission_delta_cents AS "commissionDeltaCents",mentor_delta_cents AS "mentorDeltaCents",
           payout_delta_cents AS "payoutDeltaCents",currency,created_at AS sort_at,
           to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"
-        FROM movements ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5
+        FROM movements ORDER BY created_at DESC,id DESC LIMIT $5 OFFSET $6
       )
       SELECT COALESCE(SUM(captured),0) AS captured,COALESCE(SUM(refunded),0) AS refunded,
         COALESCE(SUM(fee),0) AS fee,COALESCE(SUM(net),0) AS net,
@@ -59,7 +59,7 @@ export async function registerMarketplaceFinance(app: FastifyInstance, payoutsEn
         COALESCE(SUM(net-settled+compensation) FILTER (WHERE held),0) AS retained,
         COALESCE(SUM(settled),0) AS settled,COALESCE(SUM(compensation),0) AS compensation,
         COALESCE((SELECT jsonb_agg(to_jsonb(portion)-'sort_at' ORDER BY sort_at DESC,id DESC) FROM portion),'[]'::jsonb) AS entries
-      FROM balances`, [actor.org.id, actor.user.id, payoutsEnabled, pageSize + 1, (page - 1) * pageSize]);
+      FROM balances`, [actor.org.id, actor.user.id, await app.marketplaceCalendarClock(db), payoutsEnabled, pageSize + 1, (page - 1) * pageSize]);
       const totals: MarketplaceFinanceTotals = {
         currency: 'BRL', capturedGrossCents: cents(row.captured), refundedGrossCents: cents(row.refunded),
         commissionCents: cents(row.fee), mentorNetCents: cents(row.net),

@@ -70,7 +70,7 @@ async function settlePayout(db: Database, claim: Claim, clock: MarketplaceCalend
         SELECT COALESCE(SUM(mentor_delta_cents),0)::int AS mentor_net FROM marketplace_money_entries m
         WHERE (m.org_id,m.order_id)=(o.org_id,o.id)
       ) balance
-      WHERE (o.org_id,o.id)=($1,$2)`, ids);
+      WHERE (o.org_id,o.id)=($1,$2)`, [...ids, now]);
     let state: 'settled' | 'closed' | 'held' = 'closed';
     if (context?.paid) state = 'settled';
     else if (payment?.status === 'approved' && context?.capture_id && context.mentor_net > 0) {

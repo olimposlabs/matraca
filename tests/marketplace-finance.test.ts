@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { MarketplaceMentorFinancePage } from '../server/marketplace-finance-contract.js';
+import { newHumanReviewDraft, type HumanReviewView } from '../server/marketplace-human-review-contract.js';
+import type { MaterialPreview } from '../server/marketplace-material-contract.js';
 import type { MarketplaceOrder } from '../server/marketplace-order-contract.js';
 import { orderMoney, type MarketplaceOrderRow } from '../server/marketplace-order-scope.js';
 import { readMarketplaceRefundBalanceTx, settleMarketplaceCaseRefundTx, settleMarketplacePayment } from '../server/marketplace-payments.js';
 import { runMarketplacePayoutJob } from '../server/marketplace-payout-worker.js';
 import { authorizeMarketplacePayoutByDecisionTx } from '../server/marketplace-payouts.js';
+import { reconcileMarketplaceServiceCases } from '../server/marketplace-service-case-reconciliation.js';
 import type { OfferPreview, OwnOffer } from '../server/mentor-offers.js';
 import type { JourneyActor } from './client-journey-fixture.js';
 import { createMarketplaceOrderFixture, orders } from './marketplace-order-fixture.js';
@@ -88,6 +91,51 @@ describe('AV15 simulated marketplace finance', () => {
   async function payoutJob(order: OrderKey) {
     return (await f.db.query<{ state: string; attempts: number; lease_token: string | null }>(
       'SELECT state,attempts,lease_token FROM marketplace_payout_jobs WHERE (org_id,order_id)=($1,$2)', [order.org_id, order.id])).rows[0];
+  }
+
+  async function finishHumanReview(order: OrderKey, customer: JourneyActor, mentor: JourneyActor) {
+    const media = await f.recording(customer);
+    const materials = orders + '/' + order.id + '/materials';
+    const share = { resource: { kind: 'recording', recordingId: media.id }, expectedMaterialsRevision: 0 };
+    const preview = (await f.call(customer, materials + '/preview', 'POST', share)).json<MaterialPreview>();
+    expect(preview.available).toBe(true);
+    const granted = await f.call(customer, materials + '/grants', 'POST', {
+      ...share, previewFingerprint: preview.previewFingerprint, noticeVersion: preview.noticeVersion,
+      clientKey: randomUUID(), consentConfirmed: true,
+    });
+    expect(granted.statusCode, granted.body).toBe(201);
+    const path = orders + '/' + order.id + '/human-review';
+    const started = await f.call(mentor, path + '/start', 'POST', {
+      grantId: granted.json().materials.grants[0].id, expectedRevision: 0, clientKey: randomUUID(),
+    });
+    expect(started.statusCode, started.body).toBe(201);
+    const { review } = started.json<{ review: HumanReviewView }>();
+    const document = newHumanReviewDraft(review.context!);
+    document.summary = 'Avaliação sintética de apresentação.';
+    document.strengths = ['A ideia inicial ficou clara.'];
+    document.practicePlan = ['Ensaiar a primeira pausa.'];
+    for (const item of document.observations) {
+      item.level = review.context!.criteria.find(criterion => criterion.id === item.criterionId)!.observable ? 3 : null;
+      item.rationale = 'Critério observado no material sintético.';
+      item.recommendation = 'Experimente uma pausa curta.';
+    }
+    const draft = await f.call(mentor, path + '/draft', 'PUT', { document, expectedRevision: review.revision, clientKey: randomUUID() });
+    expect(draft.statusCode, draft.body).toBe(200);
+    const delivered = await f.call(mentor, path + '/submit', 'POST', {
+      expectedRevision: draft.json().review.revision, clientKey: randomUUID(),
+    });
+    expect(delivered.statusCode, delivered.body).toBe(201);
+    const accepted = await f.call(customer, path + '/accept', 'POST', {
+      expectedRevision: delivered.json().review.revision, clientKey: randomUUID(),
+    });
+    expect(accepted.statusCode, accepted.body).toBe(200);
+  }
+
+  async function suspendAndApprove(operator: JourneyActor, mentor: JourneyActor) {
+    expect((await f.decide(operator, mentor, 'suspend')).statusCode).toBe(200);
+    expect((await f.decide(operator, mentor, 'reopen')).statusCode).toBe(200);
+    expect((await f.submit(mentor)).statusCode).toBe(200);
+    expect((await f.decide(operator, mentor, 'approve')).statusCode).toBe(200);
   }
 
   it('allocates cumulative cents, rejects over-refund and keeps an immutable decision receipt on replay', async () => {
@@ -173,6 +221,47 @@ describe('AV15 simulated marketplace finance', () => {
     expect(await runMarketplacePayoutJob(f.db)).toBe(true);
     expect(await payoutJob(order)).toMatchObject({ state: 'held' });
     expect((await finance(mentor)).totals).toMatchObject({ retainedPayoutCents: 9000, settledPayoutCents: 0 });
+  });
+
+  it.each(['reconciled suspension', 'later explicit decision'] as const)(
+    'holds a pre-acceptance suspension across reapproval until a %s', async mode => {
+      const { order, operator, mentor, customer } = await setup();
+      await suspendAndApprove(operator, mentor);
+      await finishHumanReview(order, customer, mentor);
+      expect((await f.db.query('SELECT 1 FROM marketplace_service_cases WHERE order_id=$1', [order.id])).rowCount).toBe(0);
+      expect((await finance(mentor)).totals).toMatchObject({ retainedPayoutCents: 9000, awaitingPayoutCents: 0 });
+      expect(await runMarketplacePayoutJob(f.db)).toBe(true);
+      expect(await payoutJob(order)).toMatchObject({ state: 'held', attempts: 0 });
+
+      let caseId: string;
+      if (mode === 'reconciled suspension') {
+        expect(await reconcileMarketplaceServiceCases(f.db)).toMatchObject({ observed: 1 });
+        const { rows: [fact] } = await f.db.query<{ case_id: string; source_key: string }>(`
+          SELECT case_id,source_key FROM marketplace_service_case_facts WHERE order_id=$1 AND reason='mentor_suspended'`, [order.id]);
+        caseId = fact.case_id;
+        expect(fact.source_key).toMatch(/^suspended:/u);
+      } else caseId = await openCase(order);
+      const { rows: [current] } = await f.db.query<{ revision: number }>(
+        'SELECT revision FROM marketplace_service_cases WHERE id=$1', [caseId]);
+      const decision = await f.call(operator, '/api/backoffice/marketplace/cases/' + caseId + '/decision', 'POST', {
+        expectedRevision: current.revision, clientKey: randomUUID(), action: 'close_without_refund', releasePayout: true,
+        reason: 'Decisão sintética autoriza repasse após conferir o atendimento.',
+      });
+      expect(decision.statusCode, decision.body).toBe(200);
+      expect(await runMarketplacePayoutJob(f.db)).toBe(true);
+      expect(await payoutJob(order)).toMatchObject({ state: 'settled' });
+      expect((await finance(mentor)).totals).toMatchObject({ retainedPayoutCents: 0, settledPayoutCents: 9000 });
+    },
+  );
+
+  it('does not retain a completed service for a suspension that happened after acceptance and ended', async () => {
+    const { order, operator, mentor, customer } = await setup();
+    await finishHumanReview(order, customer, mentor);
+    await suspendAndApprove(operator, mentor);
+    expect(await reconcileMarketplaceServiceCases(f.db)).toMatchObject({ observed: 0 });
+    expect((await finance(mentor)).totals).toMatchObject({ retainedPayoutCents: 0, awaitingPayoutCents: 9000 });
+    expect(await runMarketplacePayoutJob(f.db)).toBe(true);
+    expect(await payoutJob(order)).toMatchObject({ state: 'settled' });
   });
 
   it('bounds payout worker retries after an atomic transaction failure', async () => {
