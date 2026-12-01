@@ -360,6 +360,8 @@ A curadoria aplica decisões registradas ao perfil, à oferta ou à demanda. A o
 
 O funil mede eventos do Matraca por período, separa a origem dos dados e o provedor de avaliação e apresenta o ledger simulado em centavos. Validar concorrência, reenvio, expurgo, estados vazios, isolamento do parceiro e totais calculados de forma independente. O rollback oculta os recursos novos por configuração e conserva avaliações, trilhas e pedidos. Os testes e o material de demonstração usam dados sintéticos.
 
+As migrações 039–041 acrescentam reputação, curadoria e eventos do funil. O pedido exibe avaliação após aceite e um próximo passo de prática conforme a preferência do cliente. O backoffice permite revisar o conteúdo denunciado e a versão pública sujeita à curadoria. O painel de métricas distingue origem dos dados, provedor e operações financeiras simuladas. Os metadados usam conteúdo geral e o piloto local declara `noindex`. [Guia](GUIA_DO_PILOTO.md#avaliações-públicas-e-continuidade-da-prática) · [Operações](OPERATIONS.md#curadoria-reputação-e-métricas-avulsas) · [Contrato de métricas](technical/OPERATIONS_CONSOLE.md#funil-da-jornada-avulsa)
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.

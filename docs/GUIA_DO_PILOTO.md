@@ -83,6 +83,12 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 2. No backoffice, abra **Casos de atendimento**. Consulte ocorrências, horários, declarações e datas de entrega que o caso apresenta. Registre o motivo da decisão e indique o valor quando houver estorno. A autorização de repasse exige uma escolha expressa.
 3. O pedido mostra o valor devolvido na simulação. Em **Financeiro**, o mentor acompanha os saldos e abre o comprovante de cada lançamento pelo extrato.
 
+### Avaliações públicas e continuidade da prática
+
+1. Depois de aceitar a entrega, abra **Avaliação do atendimento**. Envie uma nota e, se desejar, um comentário público. Você pode editar sua avaliação no mesmo pedido. Preserve a privacidade do atendimento ao escrever.
+2. O mentor pode responder pelo próprio pedido. Cliente e mentor podem denunciar o conteúdo publicado pela outra parte. A operação analisa o conteúdo denunciado em **Candidaturas de mentores → Moderação de avaliações**.
+3. O perfil público mostra a média e a contagem das avaliações visíveis. Após aceitar a entrega, o cliente também vê um caminho para retomar uma tarefa, um objetivo ou a prática livre. Ajuste essa sugestão em **Minha conta → Preferências de prática**.
+
 ## Escola, professores e aluno parceiro
 
 1. Entre no parceiro com `admin@parceiro.test`. Abra Pessoas e turmas para gerir escolas, professores, certificações, alunos e grupos.
@@ -97,5 +103,6 @@ Conta reúne os acessos existentes a cursos, turmas, mentorias vinculadas, avali
 2. Abra as áreas de cursos, créditos, catálogo e faturamento para gerenciar regras e preços. Valores financeiros do seed são ilustrativos.
 3. Em Operação, filtre por organização, escola e aluno. Compare minutos verificados, créditos, pedidos e faturas. Ajuste um cenário local, teste o resultado e restaure a configuração.
 4. Para um exercício de fechamento, use um sandbox sem fatura de exemplo. Cadastre um contrato, confirme uma avaliação, consulte a prévia e avance o relógio financeiro para depois do corte. Compare consumo da competência e licenças do mês seguinte. A liquidação é simulada.
+5. Em **Candidaturas de mentores → Curadoria do marketplace**, revise perfis, ofertas e demandas e consulte o histórico de decisões. Em **Operação**, selecione o Matraca direto e abra **Jornada avulsa** para filtrar atividade por período, origem de dados, serviço e caminho de contratação.
 
 A mídia de demonstração é sintética. O piloto oferece avaliação simulada; o uso da OpenAI exige liberação explícita, crédito elegível e consentimento no pedido. Salvar um objetivo ou uma gravação não concede essas autorizações. A homologação manual permanece para a rodada posterior prevista no [registro SPI](EXECUCAO_SPI.md). Consulte as [operações](OPERATIONS.md) para os ensaios autorizados com o provedor real.

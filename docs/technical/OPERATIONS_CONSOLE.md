@@ -10,6 +10,14 @@ As preferências da operação são versionadas por organização. Atualize a re
 
 Os limites de gravação, solicitações por hora, avaliações em andamento e concessão manual são reavaliados no servidor. Tentativas rejeitadas, falhas e reservas antigas aparecem nos indicadores com a auditoria disponível ao operador.
 
+## Funil da jornada avulsa
+
+O backoffice do Matraca consulta `GET /api/backoffice/ops/:orgId/avulso-funnel`. A janela considera dias inclusivos de São Paulo e aceita até 366 dias. A rota retorna contagens agregadas por origem, provedor, serviço e caminho de contratação. A coleta começa na migração 041. Cada gatilho grava o evento na transação da mudança e usa uma chave derivada do fato de origem para deduplicação. O painel exibe somente os totais.
+
+Na prática, as contagens cobrem preparação concluída, gravações livres e diagnósticas, tarefas concluídas uma vez, avaliações solicitadas e finalizadas por provedor e chamadas à OpenAI registradas. No marketplace, a primeira publicação conta uma vez por demanda. Cada seleção reservada conta como intenção. Um pedido ativado exige aprovação do pagamento. Confirmações são deduplicadas por encontro, entregas por pedido e aceites pela autorização durável do cliente. Cada etapa usa seu próprio instante no período.
+
+O ledger simulado preserva bruto capturado, devoluções, repasse e compensação em centavos. A aprovação tardia pode gerar captura e estorno sem uma ativação correspondente. As etapas do pedido e seus lançamentos herdam a origem do checkout. As etapas de avaliação herdam a origem da solicitação. Quando não há evento de origem, o total entra em **Origem indeterminada**. O custo cobrado pela OpenAI continua dependente do extrato do provedor. [Contrato OpenAI](OPENAI.md)
+
 ## Recuperação
 
 1. Se um relatório demora, verifique o estado do job, a tentativa e a validade da execução. Um job com execução vigente segue com o worker atual.
