@@ -243,22 +243,29 @@ function ParticipantCaseDetail({ endpoint, reloadRevision }: { endpoint: string;
   const [conflict, setConflict] = useState(false);
   const command = useCommandKey();
   const busy = useRef(false);
+  const lastAttempt = useRef<{ expectedRevision: number; narrative: string } | null>(null);
   async function submit() {
     if (busy.current || !read.data?.canRespond || !narrative.trim()) return;
     busy.current = true;
     setPending(true);
     setError(null);
     setConflict(false);
-    const input = { expectedRevision: read.data.case.revision, narrative: narrative.trim() };
+    const input = lastAttempt.current ?? { expectedRevision: read.data.case.revision, narrative: narrative.trim() };
+    lastAttempt.current = input;
     try {
       await apiJson<MarketplaceServiceCaseDetail>(`${endpoint}/responses`, {
         method: 'POST', body: { ...input, clientKey: command.forPayload(input) },
       });
+      lastAttempt.current = null;
       command.acknowledged();
       setNarrative('');
       setNotice('Resposta registrada.');
       read.retry();
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) {
+        lastAttempt.current = null;
+        command.acknowledged();
+      }
       setError(mentorError(cause));
       setConflict(cause instanceof ApiError && cause.status === 409);
     } finally {
@@ -276,7 +283,13 @@ function ParticipantCaseDetail({ endpoint, reloadRevision }: { endpoint: string;
             <label>
               Sua resposta
               <textarea aria-label="Sua resposta" required maxLength={2000} disabled={pending}
-                value={narrative} onChange={event => setNarrative(event.target.value)} />
+                value={narrative} onChange={event => {
+                  if (lastAttempt.current && lastAttempt.current.narrative !== event.target.value.trim()) {
+                    lastAttempt.current = null;
+                    command.acknowledged();
+                  }
+                  setNarrative(event.target.value);
+                }} />
             </label>
             <MentorError error={error} />
             {conflict && <button className="button button-secondary" type="button" onClick={read.retry}>Atualizar sem perder a resposta</button>}

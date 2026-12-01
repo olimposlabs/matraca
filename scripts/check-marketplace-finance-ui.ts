@@ -9,7 +9,7 @@ import { newHumanReviewDraft, type HumanReviewView } from '../server/marketplace
 import type { MarketplaceMentorFinancePage } from '../server/marketplace-finance-contract.js';
 import type { MarketplaceOrder } from '../server/marketplace-order-contract.js';
 import { startMarketplacePayoutWorker } from '../server/marketplace-payout-worker.js';
-import type { MarketplaceServiceCasesPage } from '../server/marketplace-service-case-contract.js';
+import type { MarketplaceServiceCaseDetail, MarketplaceServiceCasesPage } from '../server/marketplace-service-case-contract.js';
 import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import type { JourneyActor } from '../tests/client-journey-fixture.js';
 import { createMarketplaceOrderFixture, orders } from '../tests/marketplace-order-fixture.js';
@@ -183,10 +183,31 @@ try {
   await casePanel(adviser).getByRole('button', { name: 'Consultar caso', exact: true }).click();
   await expect(casePanel(adviser).getByText(privateReport, { exact: true })).toHaveCount(0);
   const privateResponse = 'Resposta sintética do mentor com o contexto do pedido.';
-  await casePanel(adviser).getByLabel('Sua resposta', { exact: true }).fill(privateResponse);
-  const answered = await submit(adviser, path + '/' + id + '/responses',
-    casePanel(adviser).getByRole('button', { name: 'Registrar resposta no caso', exact: true }));
-  const answeredRevision = (await answered.json()).case.revision;
+  const responseInput = casePanel(adviser).getByLabel('Sua resposta', { exact: true });
+  const responseButton = casePanel(adviser).getByRole('button', { name: 'Registrar resposta no caso', exact: true });
+  const responsePath = path + '/' + id + '/responses';
+  let firstAttempt: unknown;
+  await adviser.route(`**${responsePath}`, async route => {
+    firstAttempt = route.request().postDataJSON();
+    const committed = await route.fetch();
+    assert.ok(committed.ok(), scrub(await committed.text()));
+    await route.abort('failed');
+  }, { times: 1 });
+  await responseInput.fill(privateResponse);
+  await responseButton.click();
+  await expect(casePanel(adviser).getByRole('alert')).toContainText('Verifique sua conexão');
+  await switchCaseTab(adviser, true);
+  await switchCaseTab(adviser, false);
+  await expect(casePanel(adviser).getByRole('list', { name: 'Histórico do caso' })
+    .getByText(privateResponse, { exact: true })).toBeVisible();
+  await expect(responseInput).toHaveValue(privateResponse);
+  const answered = await submit(adviser, responsePath, responseButton);
+  assert.deepEqual(answered.request().postDataJSON(), firstAttempt);
+  const answer = await answered.json() as MarketplaceServiceCaseDetail & { replay: boolean };
+  assert.equal(answer.replay, true);
+  assert.equal(answer.narratives.filter(item => item.kind === 'response' && item.text === privateResponse).length, 1);
+  const answeredRevision = answer.case.revision;
+  checks.push('participant_replays_committed_response_after_connection_loss_and_tab_return');
   await office.bringToFront();
   await switchCaseTab(office, false);
   await expect(office.getByText(privateResponse, { exact: true })).toBeVisible();
