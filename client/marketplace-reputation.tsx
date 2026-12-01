@@ -90,14 +90,14 @@ export function MarketplaceOrderReputation({ orderId, refreshRevision = 0 }: { o
       </div>
       {draft && <form className="marketplace-reputation-form" onSubmit={submit}>
         {draft.mode === 'write' && <label>Nota do atendimento
-          <select required value={draft.rating} disabled={pending}
+          <select aria-label="Nota do atendimento" required value={draft.rating} disabled={pending}
             onChange={(event) => setDraft({ ...draft, rating: event.target.value })}>
             <option value="">Selecione uma nota</option>
             {[1, 2, 3, 4, 5].map(rating => <option key={rating} value={rating}>{rating} de 5</option>)}
           </select>
         </label>}
         {draft.mode === 'report' && <label>Motivo da denúncia
-          <select value={draft.category} disabled={pending}
+          <select aria-label="Motivo da denúncia" value={draft.category} disabled={pending}
             onChange={event => setDraft({ ...draft, category: event.target.value as ReportCategory })}>
             {Object.entries(reportCategories).map(([category, name]) => <option key={category} value={category}>{name}</option>)}
           </select>
@@ -247,7 +247,7 @@ function ModerationDetail({ reportId, refreshList }: { reportId: string; refresh
       </li>)}</ul>}
       {selected && <form className="marketplace-reputation-form" onSubmit={submit}>
         <label>Decisão
-          <select value={selected} disabled={pending}
+          <select aria-label="Decisão" value={selected} disabled={pending}
             onChange={event => setAction(event.target.value as MarketplaceReputationModerationAction)}>
             {data.allowedActions.map(option => <option key={option} value={option}>{decisions[option]}</option>)}
           </select>

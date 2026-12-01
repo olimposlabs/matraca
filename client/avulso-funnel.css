@@ -1,0 +1,16 @@
+.avulso-funnel-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 14px;
+  margin: 18px 0;
+}
+.avulso-funnel-filters button { justify-self: start; }
+.avulso-funnel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.avulso-funnel-panel { min-width: 0; }
+.avulso-funnel-panel dd { overflow-wrap: anywhere; }

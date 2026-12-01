@@ -275,8 +275,7 @@ export function OfferForm({ initial, profile, readonly, reload, save, mode = 'of
             </div>
             <p>
               Um arquivo por avaliação. Uma rodada de esclarecimento, solicitada em até 48 horas e respondida
-              em até 48 horas. Quando a contratação estiver aberta, o prazo começa após pagamento confirmado e
-              material válido.
+              em até 48 horas. O prazo começa após a confirmação do pagamento e a disponibilização de material válido.
             </p>
           </>
         )}

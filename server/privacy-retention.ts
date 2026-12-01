@@ -86,7 +86,6 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   )).rows[0];
   const files = await scanMailbox(storage, scope, subjectId(scope) ? users[0].email : undefined, Number(namespace.time));
   const parameters = filters(scope);
-  const marketplace = await marketplaceRetentionSnapshot(client, parameters);
   const marketplaceMaterials = await marketplaceMaterialRetentionSnapshot(client, parameters);
   const ids = async (statement: string, values: unknown[] = parameters) =>
     (await client.query<{ id: string }>(statement, values)).rows.map(row => row.id);
@@ -151,6 +150,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
   const offerVersions = scope.orgId ? await ids(`SELECT offer_id::text||':'||version AS id FROM mentor_offer_versions
     WHERE org_id=$1 AND ($2::uuid IS NULL OR mentor_id=$2) ORDER BY offer_id,version`) : [];
   const mentorOffers = offerRows.map(row => row.id);
+  const marketplace = await marketplaceRetentionSnapshot(client, parameters, mentorOffers);
 
 
   // Current goals/preferences are account profile data. Only explicit erasure removes them.

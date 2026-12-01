@@ -72,6 +72,8 @@ const ServiceOrderPage = lazy(() => import('./service-orders').then(page => ({ d
 const MarketplaceNotificationsPage = lazy(() => import('./marketplace-notifications').then(page => ({ default: page.MarketplaceNotificationsPage })));
 const MentorMarketplaceFinancePage = lazy(() => import('./marketplace-finance').then(page => ({ default: page.MentorMarketplaceFinancePage })));
 const MarketplacePayoutRecoveryPage = lazy(() => import('./marketplace-finance').then(page => ({ default: page.MarketplacePayoutRecoveryPage })));
+const MarketplaceCurationPage = lazy(() => import('./marketplace-curation').then(page => ({ default: page.MarketplaceCuration })));
+const MarketplaceReputationModerationPage = lazy(() => import('./marketplace-reputation').then(page => ({ default: page.MarketplaceReputationModerationPage })));
 const BlockedPeoplePage = lazy(() => import('./blocked-people').then(page => ({ default: page.BlockedPeoplePage })));
 const HelpRequestsPage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestsPage })));
 const HelpRequestCreatePage = lazy(() => import('./help-requests').then(page => ({ default: page.HelpRequestCreatePage })));
@@ -368,6 +370,8 @@ function AppShell() {
       '/backoffice/marketplace/order-reports': 'Denúncias de pedidos — Matraca',
       '/backoffice/marketplace/cases': 'Casos de atendimento — Matraca',
       '/backoffice/marketplace/payouts': 'Repasses com falha — Matraca',
+      '/backoffice/marketplace/curation': 'Curadoria do marketplace — Matraca',
+      '/backoffice/marketplace/reputation': 'Moderação de avaliações — Matraca',
       '/mentor/offers': 'Minhas ofertas — Matraca',
       '/mentor/offers/new': 'Criar oferta — Matraca',
       '/offers': 'Serviços dos mentores — Matraca',
@@ -407,8 +411,16 @@ function AppShell() {
       '/backoffice/billing': 'Faturamento — Matraca',
     };
     document.title = titles[location.pathname] ?? (location.pathname.startsWith('/backoffice/marketplace/cases/') ? 'Revisar caso de atendimento — Matraca' : /^\/(app|mentor)\/services\//.test(location.pathname) || location.pathname.startsWith('/backoffice/marketplace/orders/') ? 'Pedido de serviço — Matraca' : /^\/(app|mentor)\/proposals\//.test(location.pathname) ? 'Proposta privada — Matraca' : /^\/(app|mentor)\/requests\//.test(location.pathname) ? 'Pedido de ajuda — Matraca' : (/^\/backoffice\/marketplace\/(?:order-)?reports\//.test(location.pathname)) ? 'Revisar denúncia — Matraca' : location.pathname.startsWith('/mentor/offers/') ? 'Minha oferta — Matraca' : location.pathname.startsWith('/offers/') ? 'Serviço de mentor — Matraca' : location.pathname.startsWith('/mentors/') ? 'Perfil de mentor — Matraca' : location.pathname.startsWith('/backoffice/mentors/') ? 'Revisar mentor — Matraca' : location.pathname.startsWith('/app/evaluations/') ? 'Relatório — Matraca' : location.pathname.startsWith('/app/courses/') ? 'Meu curso — Matraca' : 'Página não encontrada — Matraca');
+    const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (description) {
+      const pilot = 'Pratique sua fala, acompanhe sua evolução e encontre ajuda humana no Matraca.';
+      const catalog = 'Explore aula particular, avaliação humana de áudio ou vídeo e mentoria com plano de desenvolvimento.';
+      const directory = 'Conheça os mentores do Matraca, sua apresentação e os serviços oferecidos no piloto.';
+      description.content = org?.kind === 'matraca' && /^\/offers(?:\/|$)/u.test(location.pathname) ? catalog
+        : org?.kind === 'matraca' && /^\/mentors(?:\/|$)/u.test(location.pathname) ? directory : pilot;
+    }
     if (!location.hash) window.scrollTo(0, 0);
-  }, [location.pathname, location.hash]);
+  }, [location.pathname, location.hash, org?.kind]);
 
   return (
     <div className="app-shell" style={organizationTheme(org)}>
@@ -468,6 +480,8 @@ function AppShell() {
             <Route path="/backoffice/marketplace/cases" element={<MarketplaceServiceCasesPage />} />
             <Route path="/backoffice/marketplace/cases/:id" element={<MarketplaceServiceCaseDetailPage />} />
             <Route path="/backoffice/marketplace/payouts" element={<MarketplacePayoutRecoveryPage />} />
+            <Route path="/backoffice/marketplace/curation" element={<MarketplaceCurationPage />} />
+            <Route path="/backoffice/marketplace/reputation" element={<MarketplaceReputationModerationPage />} />
             <Route path="/mentor/offers" element={<MentorOffersPage />} />
             <Route path="/mentor/offers/new" element={<OfferCreatePage />} />
             <Route path="/mentor/offers/:id" element={<OfferEditPage />} />

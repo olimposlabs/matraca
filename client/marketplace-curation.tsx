@@ -191,7 +191,7 @@ function CurationDetail({ kind, id, page, closePath, changePage, refreshQueue }:
       {read.data.canChange && <form className="service-order-filters" key={`${item.curation.revision}:${publication.version}:${action}`} onSubmit={submit}>
         <label>
           Motivo da decisão
-          <select name="reasonCode" defaultValue="" required disabled={pending}>
+          <select aria-label="Motivo da decisão" name="reasonCode" defaultValue="" required disabled={pending}>
             <option value="" disabled>Selecione um motivo</option>
             {marketplaceCurationReasons[action].map(reason => <option key={reason} value={reason}>{curationReasonLabels[reason]}</option>)}
           </select>
