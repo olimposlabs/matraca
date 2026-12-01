@@ -120,8 +120,16 @@ async function cancellationMode(client: PoolClient, scope: MarketplaceParticipan
 
 export async function readMarketplaceOrderTx(client:PoolClient,scope:MarketplaceParticipantsScope,id:string,
  runtime:MarketplaceOrderRuntime):Promise<MarketplaceOrder> {
- const row=(await client.query<MarketplaceOrderRow&{payment_status:PaymentStatus;document:unknown;content_removed_at:Date|null;server_now:Date}>(
-   `SELECT o.*,p.status AS payment_status,d.document,d.content_removed_at,clock_timestamp() AS server_now FROM marketplace_orders o
+ const row=(await client.query<MarketplaceOrderRow&{
+   payment_status:PaymentStatus;document:unknown;content_removed_at:Date|null;server_now:Date;
+   refunded_gross_cents:number;service_case_open:boolean;
+ }>(
+   `SELECT o.*,p.status AS payment_status,d.document,d.content_removed_at,clock_timestamp() AS server_now,
+       COALESCE((SELECT -sum(e.gross_delta_cents) FROM marketplace_money_entries e
+         WHERE (e.org_id,e.order_id)=(o.org_id,o.id) AND e.gross_delta_cents<0),0)::int AS refunded_gross_cents,
+       EXISTS(SELECT 1 FROM marketplace_service_cases c
+         WHERE (c.org_id,c.order_id)=(o.org_id,o.id) AND c.status='open') AS service_case_open
+     FROM marketplace_orders o
      JOIN marketplace_payments p ON(p.org_id,p.order_id)=(o.org_id,o.id)
      LEFT JOIN marketplace_order_documents d ON(d.org_id,d.order_id)=(o.org_id,o.id) WHERE o.org_id=$1 AND o.id=$2`,[scope.orgId,id])).rows[0];
  if(!row||row.client_id!==scope.clientId||row.mentor_id!==scope.mentorId) throw orderMissing();
@@ -144,11 +152,13 @@ export async function readMarketplaceOrderTx(client:PoolClient,scope:Marketplace
  const lessonCase=isLesson?await readMarketplacePrivateLessonCaseTx(client,row.org_id,row.id):null;
  const program=row.service_type==='development_mentoring'?await readMarketplaceProgramFinanceStateTx(client,row):null;
  const programCase=program?.case??null;
- const cancel=orderAccess?await cancellationMode(client,scope,row,storedBooking,!!lessonCase,program,now,runtime):null;
+ const cancel=orderAccess&&!row.service_case_open?await cancellationMode(client,scope,row,storedBooking,!!lessonCase,program,now,runtime):null;
  return {id:row.id,viewer:scope.actorSide,serviceType:row.service_type,status:row.status,paymentStatus:row.payment_status,revision:row.revision,
    source,document,documentState:document?'available':'removed',finance:orderMoney(row),cancellationReason:row.cancellation_reason,
-   cancellationPending:!!row.human_review_cancellation_pending_at||lessonCase?.reason==='late_cancellation'||lessonCase?.reason==='privacy_removed'
-     ||programCase?.reason==='cancellation_requested'||programCase?.reason==='privacy_removed',
+   refundedGrossCents:row.refunded_gross_cents,serviceCaseOpen:orderAccess&&row.service_case_open,
+   cancellationPending:row.status!=='cancelled'&&(!!row.human_review_cancellation_pending_at
+     ||lessonCase?.reason==='late_cancellation'||lessonCase?.reason==='privacy_removed'
+     ||programCase?.reason==='cancellation_requested'||programCase?.reason==='privacy_removed'),
    cancellationMode:cancel,booking,lessonCase:orderAccess?lessonCase:null,programCase:orderAccess?programCase:null,
    checkoutExpiresAt:row.checkout_expires_at.toISOString(),serverNow:now.toISOString(),createdAt:row.created_at.toISOString(),
    contractedAt:row.contracted_at?.toISOString()??null,cancelledAt:row.cancelled_at?.toISOString()??null,
@@ -244,7 +254,7 @@ export async function listMarketplaceOrders(request:FastifyRequest,input:Marketp
  const orders:MarketplaceOrderPage['orders']=[];
  for(const row of rows.slice(0,input.pageSize)) {
    const order=await readMarketplaceOrder(request,row.orderId,runtime,options);
-   const caseVisible=!!order.lessonCase||!!order.programCase||order.cancellationPending;
+   const caseVisible=!!order.lessonCase||!!order.programCase||order.cancellationPending||order.serviceCaseOpen;
    orders.push({...order,attention:order.document||caseVisible?row.attention:null});
  }
  return {orders,page:input.page,pageSize:input.pageSize,hasMore:rows.length>input.pageSize};

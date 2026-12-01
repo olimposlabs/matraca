@@ -27,6 +27,8 @@ import { registerMarketplaceReports } from './marketplace-reports.js';
 import { registerMarketplaceOrders } from './marketplace-order-routes.js';
 import { registerMarketplaceOrderConversations } from './marketplace-order-conversation-routes.js';
 import { registerMarketplaceNotifications } from './marketplace-notifications.js';
+import { registerMarketplaceFinance } from './marketplace-finance-routes.js';
+import { registerMarketplaceServiceCases } from './marketplace-service-case-routes.js';
 import { registerMarketplaceMaterialCommands } from './marketplace-material-routes.js';
 import { registerMarketplaceMaterialReads } from './marketplace-material-reads.js';
 import { registerMarketplaceHumanReviewRoutes } from './marketplace-human-review-routes.js';
@@ -131,6 +133,8 @@ export async function createApp(options: AppOptions = {}) {
   await registerMarketplaceOrders(app, checkoutServices, calendarClock, options.marketplaceCheckoutFixture);
   await registerMarketplaceOrderConversations(app, { services: checkoutServices, clock: calendarClock });
   await registerMarketplaceNotifications(app, calendarClock, config.marketplaceRemindersEnabled);
+  await registerMarketplaceFinance(app, config.marketplacePayoutsEnabled);
+  await registerMarketplaceServiceCases(app, { clock: calendarClock });
   await registerMarketplaceCalendar(app, {
     services: checkoutServices, clock: calendarClock, canRematch: mayRescheduleMarketplacePrivateLessonTx,
     onConfirmedRematch: async (client, order, booking) =>

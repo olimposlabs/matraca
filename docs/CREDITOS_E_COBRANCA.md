@@ -70,6 +70,14 @@ A aula particular confirma o horário com a captura simulada e congela a políti
 
 A mentoria com plano congela sua política financeira junto do primeiro horário. Antes de qualquer atividade e com pelo menos 24 horas para o primeiro encontro, o cliente pode cancelar com estorno integral simulado. A desistência do mentor antes de atividade permite estorno integral. Casos após o início do trabalho, próximos ao primeiro encontro ou contestados mantêm a captura até decisão operacional. [Mentoria com plano](technical/MARKETPLACE.md#av13--mentoria-e-plano-de-desenvolvimento)
 
+### Estorno e repasse na simulação
+
+A operação pode devolver parte do saldo capturado ou o saldo restante inteiro. Para cada devolução, o ledger calcula a comissão sobre o **total devolvido até então**, na proporção da comissão congelada na captura, arredondando meio centavo para cima. O lançamento devolve a diferença em relação à comissão já revertida. O líquido revertido é a diferença entre o bruto e a comissão da parcela.
+
+Em uma captura de R$ 100,00 com comissão de R$ 10,00, um estorno de R$ 33,33 reverte R$ 3,33 de comissão e R$ 30,00 do mentor. Se os R$ 90,00 já haviam sido liquidados na simulação, o extrato registra uma compensação de R$ 30,00 vinculada ao estorno. Devolver os R$ 66,67 restantes reverte os R$ 6,67 de comissão e R$ 60,00 remanescentes. Captura, estornos, repasse e compensações continuam consultáveis.
+
+A fila só liquida o saldo elegível com aceite registrado ou decisão expressa da operação. Disputa aberta ou suspensão retém a liquidação. O extrato do mentor separa bruto capturado, devoluções, comissão líquida, líquido dos serviços, valores aguardando repasse, valores retidos, repasses simulados e compensações. A carteira de créditos de IA é independente. [Casos e finanças](technical/MARKETPLACE.md#av15--casos-de-serviço-e-financeiro)
+
 ## Créditos extras no white label
 
 O administrador da organização poderá conceder ou adquirir créditos adicionais para alunos específicos. A organização definirá se cada escola também poderá realizar essas operações de forma independente ou se a atribuição ficará centralizada no administrador.

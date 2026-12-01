@@ -13,6 +13,7 @@ import { MentorError, mentorDate, mentorError, mentorServices } from './mentor-s
 import { Pagination } from './mentor-offers';
 import { OfferDocument, offerMoney } from './offer-content';
 import { OrderConversation } from './order-conversation';
+import { OrderServiceCases } from './marketplace-service-cases';
 import { useCommandKey } from './proposal-conversation';
 import { ServiceMaterials } from './service-materials';
 import { HumanReview } from './human-review';
@@ -27,7 +28,7 @@ import {
   serviceCancellationReasons,
   serviceListPath,
   serviceOrderStates,
-  servicePaymentStates,
+  servicePaymentLabel,
 } from './service-shared';
 
 export function ServiceOrdersPage({ side = 'client' }: { side?: MarketplaceOrderViewer }) {
@@ -119,7 +120,7 @@ function Orders({ side }: { side: MarketplaceOrderViewer }) {
                 </h2>
                 <p>
                   {serviceOrderStates[order.status]} · Pagamento{' '}
-                  {servicePaymentStates[order.paymentStatus].toLocaleLowerCase('pt-BR')}
+                  {servicePaymentLabel(order).toLocaleLowerCase('pt-BR')}
                 </p>
                 <p className="offer-price">{offerMoney(order.finance.grossCents)}</p>
                 <p>Criado em {mentorDate(order.createdAt)}.</p>
@@ -299,13 +300,16 @@ function OrderDetails({
             : serviceOrderStates[value.status]}
         </h2>
         <p>
-          Pagamento: <strong>{servicePaymentStates[value.paymentStatus]}</strong>.
+          Pagamento: <strong>{servicePaymentLabel(value)}</strong>.
         </p>
         <p>
           Serviço: {mentorServices[value.serviceType]} · Origem:{' '}
           {value.source.kind === 'offer' ? 'oferta direta' : 'proposta selecionada'}.
         </p>
         <p>Criado em {mentorDate(value.createdAt)}.</p>
+        {value.refundedGrossCents > 0 && (
+          <p>Valor devolvido na simulação {offerMoney(value.refundedGrossCents)}.</p>
+        )}
         {booking && (
           <p>
             {booking.status === 'held' ? 'Horário reservado temporariamente' :
@@ -341,6 +345,12 @@ function OrderDetails({
             encerra o pedido automaticamente.
           </p>
         )}
+        {value.serviceCaseOpen && !value.cancellationPending && (
+          <p>Há um caso em análise pela operação.</p>
+        )}
+        {value.serviceCaseOpen && value.viewer === 'operator' && (
+          <Link to="/backoffice/marketplace/cases">Consultar casos de atendimento</Link>
+        )}
         {value.cancellationReason === 'material_unavailable' && value.viewer === 'client' && (
           <Link to="/app/recordings">Preparar uma nova gravação</Link>
         )}
@@ -359,6 +369,7 @@ function OrderDetails({
       <HumanReview order={value} orderChanged={refreshAfterServiceCommand} recordingGrants={recordingGrants} />
       <PrivateLesson order={value} orderChanged={refreshAfterServiceCommand} />
       <OrderConversation order={value} orderChanged={refreshAfterServiceCommand} />
+      <OrderServiceCases order={value} orderChanged={refreshAfterServiceCommand} />
       <ServiceMoney finance={value.finance} />
       {value.documentState === 'available' && value.document ? (
         <OfferDocument document={value.document} availabilityNote="terms" />

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type {
   CheckoutSource,
+  MarketplaceOrder,
   MarketplaceOrderViewer,
   MoneySnapshot,
   OrderCancellationReason,
@@ -27,6 +28,10 @@ export const servicePaymentStates: Record<PaymentStatus, string> = {
   cancelled: 'Cancelado',
   refunded: 'Reembolsado na simulação',
 };
+export function servicePaymentLabel(order: Pick<MarketplaceOrder, 'paymentStatus' | 'refundedGrossCents' | 'finance'>) {
+  return order.refundedGrossCents > 0 && order.refundedGrossCents < order.finance.grossCents
+    ? 'Parcialmente reembolsado na simulação' : servicePaymentStates[order.paymentStatus];
+}
 export const serviceCancellationReasons: Record<OrderCancellationReason, string> = {
   client_cancelled: 'Cancelado pelo cliente.',
   mentor_cancelled: 'Cancelado pelo mentor.',

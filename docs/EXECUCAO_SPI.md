@@ -334,6 +334,10 @@ Branch `codex/av15-disputes-and-finance`, base `8a184522c216c81c3243e2217c0621ec
 
 O repasse simulado depende de prova durável de aceite ou decisão aplicável, com retenção durante disputa. Estorno parcial distribui comissão proporcionalmente sobre a captura original e o integral devolve o saldo remanescente. Ajustes após liquidação têm lançamentos próprios. A reversão suspende novas liquidações e conserva consulta e compensações. Validar concorrência, reenvio, falha de worker, expurgo e conciliação. A homologação manual permanece posterior.
 
+As migrações 037 e 038 acrescentam o ledger de ajustes, a autorização e fila de repasse e o caso com revisão e auditoria. Fatos dos três serviços convergem para a fila operacional. Manifestações exigem escopo e a decisão encerra o atendimento, revalida o saldo e preserva ocorrências passadas. A retenção remove os textos do caso e preserva os comprovantes e a prova do aceite. [Contrato técnico](technical/MARKETPLACE.md#av15--casos-de-serviço-e-financeiro) · [Política simulada](CREDITOS_E_COBRANCA.md#estorno-e-repasse-na-simulação) · [Operações](OPERATIONS.md#casos-de-serviço-e-repasse-local)
+
+O roteiro Chromium da AV15 usa cliente, mentor e operador sintéticos. Confere caso em 360 px e isolamento de conta, resposta protegida, revisão obsoleta com rascunho preservado, estorno após repasse e encaminhamentos de aula e programa. O ensaio de banco usa conexão restrita antes e depois de restaurar o schema e verifica estorno parcial e autorização persistida.
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.

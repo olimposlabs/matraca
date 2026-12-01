@@ -10,6 +10,9 @@ import {
   hasMarketplacePrivateLessonOccurredTx, openMarketplacePrivateLessonCaseTx, readMarketplacePrivateLessonCaseTx,
 } from './marketplace-private-lessons.js';
 import { openMarketplaceProgramCaseTx, readMarketplaceProgramFinanceStateTx } from './marketplace-programs.js';
+import {
+  eraseMarketplaceServiceCaseContentTx, hasOpenMarketplaceServiceCaseTx, readMarketplaceServiceCaseRetentionTx,
+} from './marketplace-service-cases.js';
 
 type ParticipantScope = [orgId: string | null, userId: string | null];
 type RevisionRow = { id: string; revision: number };
@@ -48,6 +51,7 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
     ORDER BY id`, [...scope, requestIds])).rows;
   const proposalIds = proposals.map(row => row.id);
   const orderIds = orders.map(row => row.id);
+  const serviceCases = await readMarketplaceServiceCaseRetentionTx(client, orderIds, !scope[0]);
   const reports = (await client.query<RevisionRow>(`
     SELECT id,revision FROM marketplace_reports WHERE proposal_id=ANY($1::uuid[]) OR order_id=ANY($2::uuid[]) ORDER BY id`,
   [proposalIds, orderIds])).rows;
@@ -97,14 +101,15 @@ export async function marketplaceRetentionSnapshot(client: PoolClient, scope: Pa
     SELECT mentor_id,revision FROM marketplace_mentor_calendars
     WHERE org_id=$1 AND ($2::uuid IS NULL OR mentor_id=$2) ORDER BY mentor_id`, scope)).rows : [];
   return {
-    requests, orders, proposals, reports, access, counts, blocks, limits, calendars, notifications, orderMessages, orderReads,
+    requests, orders, proposals, reports, access, counts, blocks, limits, calendars, notifications, orderMessages, orderReads, serviceCases,
     preview: { requests: requests.length, proposals: proposals.length, reports: reports.length,
       orderDocuments: orders.length, humanReviews: orders.filter(row => row.review_revision !== null).length,
       privateLessons: orders.filter(row => row.lesson_revision !== null).length,
       developmentPrograms: orders.filter(row => row.program_revision !== null).length,
       bookings: orders.reduce((total, row) => total + row.booking_revisions.length, 0), mentorCalendars: calendars.length,
       accessEvents: access.length, blocks: blocks.length, rateLimits: limits.length, notifications: notifications.length,
-      orderMessages: orderMessages.length, orderConversationReads: orderReads.length, ...counts },
+      orderMessages: orderMessages.length, orderConversationReads: orderReads.length, serviceCases: serviceCases.cases.length,
+      serviceCaseNarratives: serviceCases.narratives.length, serviceCaseAccessEvents: serviceCases.access.length, ...counts },
   };
 }
 
@@ -136,7 +141,10 @@ async function mayRefundBeforeFirstMeeting(client: PoolClient, order: Marketplac
 
 async function eraseOrderDocuments(client: PoolClient, rows: MarketplaceOrderRow[]) {
   for (const row of rows) {
-    if (row.status !== 'cancelled') {
+    if (await hasOpenMarketplaceServiceCaseTx(client, row.org_id, row.id)) {
+      await client.query(`SELECT marketplace_observe_service_case($1,$2,'privacy_removed','privacy_removal','system',clock_timestamp())`,
+        [row.org_id, row.id]);
+    } else if (row.status !== 'cancelled') {
       if (row.human_review_work_started_at) {
         const review = (await client.query<{ status: string }>(`SELECT status FROM marketplace_human_reviews
           WHERE org_id=$1 AND order_id=$2`, [row.org_id, row.id])).rows[0];
@@ -225,9 +233,15 @@ export async function eraseMarketplaceRetention(
     row.id !== reportIds[index] || row.revision !== manifest.reports[index].revision)) {
     throw new Error('A seleção de denúncias mudou. Emita nova simulação antes de aplicar.');
   }
+  const latestCases = await readMarketplaceServiceCaseRetentionTx(client, orderIds);
+  if (latestCases.cases.length !== manifest.serviceCases.cases.length || latestCases.cases.some((row, index) =>
+    row.id !== manifest.serviceCases.cases[index].id || row.revision !== manifest.serviceCases.cases[index].revision)) {
+    throw new Error('A seleção de casos mudou. Emita nova simulação antes de aplicar.');
+  }
 
   // Keep receipts and finance, unlink source versions, and clear copied terms before source retention.
   await eraseOrderDocuments(client, orders);
+  await eraseMarketplaceServiceCaseContentTx(client, orderIds, manifest.serviceCases.access);
   const noticeScope = { orderIds, proposalIds, orgId: scope[0], userId: scope[1] };
   const noticeRefs = await listMarketplaceNotificationErasureTx(client, noticeScope);
   const noticeFiles = new Set([...manifest.notifications, ...noticeRefs]

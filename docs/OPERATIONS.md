@@ -65,6 +65,12 @@ O mailbox usa `<mailboxRoot>/<organização>/<evento>.json` e um temporário com
 
 Para suspender lembretes opcionais, inicie a API com `MATRACA_MARKETPLACE_REMINDERS=0`. A central e o worker compartilham a chave. A preferência individual também silencia esses lembretes. Remarcação, cancelamento e perda de acesso retiram o aviso correspondente. Para investigar falhas, consulte estado, tentativas e próxima execução de `marketplace_notification_deliveries` pelo ID interno do evento.
 
+## Casos de serviço e repasse local
+
+O backoffice reúne os casos dos três serviços. Cancelamentos operacionais e declarações de ausência dos fluxos anteriores são espelhados na mesma transação. Um job confere prazos persistidos, perda de mídia necessária e suspensão. Uma ocorrência automática conserva o fato de origem. A decisão referencia a revisão consultada e encerra o atendimento com liberação das reservas futuras.
+
+O worker de repasse usa a autorização persistida e reconsulta pedido, caso, suspensão e saldo após adquirir suas travas. Consulta de extrato, devoluções e compensações seguem disponíveis com `MATRACA_MARKETPLACE_PAYOUTS=0`. Use a chave ao iniciar a API para suspender novas liquidações simuladas. Tentativas, próxima execução e situação ficam em `marketplace_payout_jobs`.
+
 ## Retenção e remoção local
 
 | Dados | Prazo do piloto | Tratamento |
@@ -79,6 +85,8 @@ Para suspender lembretes opcionais, inicie a API com `MATRACA_MARKETPLACE_REMIND
 | Pedidos de ajuda, versões, propostas, mensagens e decisões | Até 365 dias da criação do pedido | Encerrar a visibilidade na data limite e excluir o agregado na retenção. Republicar preserva o horizonte do pedido |
 | Documento e origem de pedido de serviço | Até 365 dias da criação do pedido, limitado pelo horizonte da demanda de origem | Apagar condições copiadas, desvincular as versões e preservar comprovantes. Encerrar ou estornar pedidos ainda sem trabalho. Em avaliação humana iniciada, preservar a captura e encaminhar trabalho incompleto à operação |
 | Conversas, denúncias e notificações de serviço | Mesmo horizonte do pedido ou da proposta de origem | Remover mensagens, cursores, decisões e eventos retirados. Apagar arquivos locais e temporários relacionados, inclusive avisos da contraparte. Em exclusão de conta, remover também sua preferência |
+| Manifestações e fundamentação de casos | Mesmo horizonte do pedido | Apagar textos e contexto pedagógico. Preservar fatos necessários à decisão, estado, lançamentos e comprovantes |
+| Leituras do contexto dos casos | 90 dias ou remoção do pedido | Remover a trilha de leitura na retenção. Manter os lançamentos financeiros próprios |
 | Avaliação humana avulsa, entregas e notificações | Mesmo horizonte do pedido | Apagar contexto, rascunho, versões, esclarecimento, comandos e outbox. Preservar o início do trabalho e o encaminhamento operacional no comprovante mínimo |
 | Reserva, aula particular e lembretes | Mesmo horizonte do pedido | Remover reservas, destino, presença, resumo, comandos e outbox. Aula realizada e casos próximos ou contestados preservam a captura e a referência operacional mínima |
 | Programa de mentoria, encontros, plano, progresso e check-ins | Mesmo horizonte do pedido. Novas atividades e acessos à mídia têm vigência menor | Apagar revisões, registros de reunião, destinos, respostas, ligações com concessões e comandos. Preservar comprovante e motivo operacional mínimo quando aplicável |
