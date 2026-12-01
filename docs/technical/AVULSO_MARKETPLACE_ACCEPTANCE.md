@@ -119,3 +119,53 @@ Um registro por execução pode usar:
 | Homologação manual | Pendente até execução humana registrada |
 
 Esta matriz não autoriza publicação, gasto externo, envio de mensagens, contratação real ou manipulação de produção. A entrega do programa continua local; a aprovação da implementação, a homologação manual e uma futura liberação comercial são evidências distintas.
+
+### Execução integrada AV17
+
+As referências a Chromium abaixo correspondem aos roteiros `scripts/check-*-ui.ts` do comando agregado. As referências de domínio são suites de `tests/`, executadas com PostgreSQL descartável. O [registro SPI](../EXECUCAO_SPI.md#av17--integração-e-aceite-técnico) reúne os SHAs e resultados por ambiente.
+
+| Critérios | Evidência executada | Resultado técnico observado |
+| --- | --- | --- |
+| AM01–AM02 | `password-identity-registration`, `password-capabilities`, Chromium `password-auth` e `mentor-profile` | Cadastros distintos com maioridade e termos, código e senha, candidatura em rascunho e conta dupla com reautenticação. |
+| AM03–AM04 | `password-identity-access`, Chromium `password-auth`, `recovery` e `sandbox` | Sessões por host, logout, recuperação única e sem sessão automática, credenciais e autorização no próprio portal. |
+| AM05–AM07 | `password-identity-upgrade`, `password-identity-concurrency`, `password-capabilities-concurrency`, `passwords` e teste de segurança web | Upgrade das identidades, revogação e limites transacionais, validação de origem, erros uniformes e proteção de tokens. |
+| AM08–AM09 | `client-journey`, `recordings`, `evaluations`, Chromium `avulso-journey`, `recordings` e `evaluations` | Preparação retomável, prática sem curso, mídia inspecionada no servidor, nova tentativa e consumo único quando há avaliação. |
+| AM10–AM11 | `personal-practice`, `personal-practice-privacy`, `evaluation-provider`, `evaluations`, `openai-provider`, `privacy-upgrade`, Chromium `practice-routine` e `development-program` | Metas, autoria, progresso, revisão concorrente, consentimento, quotas, relatório removido e evolução com transporte de IA substituto. |
+| AM12–AM14 | `mentor-profiles`, `mentor-assets`, `mentor-offers`, `mentor-offer-catalog`, Chromium `mentor-profile`, `marketplace-offers` e `marketplace-quality` | Curadoria, publicação elegível, filtros, escopo de anexos e versões congeladas. |
+| AM15–AM17 | `marketplace-requests`, `marketplace-proposals`, `marketplace-request-selection`, `marketplace-request-concurrency`, Chromium `marketplace-requests` | Resumo público autorizado, propostas privadas, seleção única concorrente e preservação das revisões. |
+| AM18–AM19 | `marketplace-orders`, `marketplace-order-concurrency`, `marketplace-calendar`, `marketplace-calendar-http`, Chromium `marketplace-orders`, `private-lesson`, `development-program` e `sandbox` | Oferta e proposta, revisão de termos, horários em fuso, disputa, expiração e remarcação sem duplicar capacidade. |
+| AM20 | `marketplace-private-lessons`, `marketplace-lesson-checkout`, Chromium `private-lesson` | Destino privado, presença bilateral, resumo, contestação e aceite expresso. |
+| AM21 | `marketplace-human-reviews`, `marketplace-human-review-access`, `marketplace-review-checkout`, Chromium `human-review` | Áudio WAV e vídeo WebM enviados pelo estúdio. A proposta que exige vídeo usa o WebM com codec registrado pelo probe, com autorização e reprodução pelo mentor. Entrega humana com saldo de IA zerado verificada. |
+| AM22 | `marketplace-programs`, `marketplace-program-meetings`, `marketplace-program-checkout`, Chromium `development-program` | Agenda, diagnóstico, plano versionado, progresso, check-ins, revisão final e aceite. |
+| AM23 | `marketplace-order-conversation`, `marketplace-conversations`, `marketplace-notifications`, Chromium `marketplace-notifications` e `marketplace-workspaces` | Participantes autorizados, referências por autorização vigente, limite e limpeza de anexos, leitura e preferências, reexecução e recuperação de lease na outbox. |
+| AM24–AM26 | `marketplace-payments`, `marketplace-payment-http`, `marketplace-payment-policy`, `marketplace-finance`, `marketplace-service-cases`, Chromium `marketplace-finance` e `private-lesson` | Captura e compensação únicas, dinheiro em centavos, limites de cancelamento, decisão auditada e repasse simulado. |
+| AM27 | `marketplace-reputation`, `marketplace-curation`, Chromium `marketplace-quality` | Uma avaliação por contratação elegível, resposta, denúncia, moderação e agregado da versão pública. |
+| AM28–AM29 | `marketplace-materials`, `marketplace-material-reads`, `marketplace-material-concurrency`, `marketplace-material-retention`, `marketplace-order-retention`, `password-privacy`, Chromium `service-materials` | Autorização e revogação por recurso, faixas e exportação privadas, expurgo sem reaparecimento do conteúdo. |
+| AM30 | `organizations`, `mentoring`, Chromium `partner`, `complete-course` e `sandbox` | Parceiro, vínculo escolar e sessão própria preservados. O parceiro não lê os pedidos privados do Matraca. |
+| AM31 | `test:database`, `marketplace-notifications`, `marketplace-finance`, restauração AV17 e Chromium `sandbox` | Upgrade aditivo, reinício real após remover um recibo do marcador e recuperação de leases. Seis pedidos, seis capturas e quatro reservas preservados. Na restauração, 154 relações e três objetos coincidiram. Runtime restrito, dois logins e leitura privada conferidos. |
+| AM32 | Chromium `password-auth`, `recordings`, `marketplace-orders`, `human-review` e `sandbox` | Teclado e foco, largura móvel, permissão negada, recuperação de envio e confirmação com perda de resposta. Hardware e leitores seguem AM35. |
+| AM33 | `avulso-funnel`, Chromium `marketplace-quality` e `sandbox` | Intenção, prática e operações simuladas com origens controladas, proteção contra duplicação e filtros de teste. |
+| AM34 | Cadeia local da fase, revisão independente e checks remotos sobre a árvore registrada | Aceite técnico reconciliado ao final do ciclo no registro SPI. |
+
+| Regressões | Evidência reexecutada |
+| --- | --- |
+| J01 | Cadastro por código, senha, compra e matrícula em `registration`, com os dois novos cadastros em `password-auth`. |
+| J02–J04 | Estudo, revisão, vídeo de 300 s e evidência no player em `complete-course`. Relatório de áudio com critério visual sem nota e evidência visual vazia em `evaluations` e `evaluation-provider`. |
+| J05, J10, J11 e J19 | Diagnóstico e bloqueio em jornada estrita, sessões em dois hosts, isolamento e reinício/reset descartável em `sandbox`. |
+| J06, J07 e J09 | Criação de parceiro, recuperação e login do administrador, marca, cópia do curso, escola/turma e transferência em `partner`. O teste HTTP `organizations` cobre ativação por código do administrador criado pelo backoffice. |
+| J08 | Criação e autoria da mentoria/ação em `mentoring`. Revisão humana, resposta à ação e nova avaliação do aluno em `sandbox` após carregar mentoria e ação sintéticas. |
+| J12 | Compra, estados de pagamento e repetição com uma concessão em `commerce`. |
+| J13–J15 | Concessão autorizada e revogada, prévia de consumo, duas requisições para o último crédito e worker encerrado/retomado usando a mesma reserva em `recovery`. |
+| J16 | Campanha, fechamento repetido e concessão única em `gamification`. |
+| J17–J18 | Fechamento de competência e snapshots históricos de contrato, cobrança, curso, rubrica e avaliação em `billing` e `commerce`. |
+| J20 | Curso autoral completo e prática com cursos ligados e desligados em `complete-course`. |
+| S01 | Admissão, orçamento, recibo e modo OpenAI com transporte substituto em `evaluations`, `openai-provider` e `security-migrations`. |
+| S02 | Isolamento de escolas, marca, vínculo e versão do curso em `education`, `organizations`, `courses`, `security-migrations` e Chromium `partner`. |
+| S03 | Reserva, limite, limpeza de upload e FFmpeg fixado em `upload-capacity`, `openai-media`, `recordings`, `media-probe`, Chromium `recordings`, `media:build` e `media:verify`. |
+| S04 | Hosts, origem, credenciais e revogação em `password-identity-*`, `security-migrations`, Chromium `password-auth` e `test:web-security`. |
+| S05 | Papéis, rotação e restauração em `test:database`, na restauração AV17 e em Chromium `sandbox`. |
+| S06 | Consentimento, cancelamento, escopo da mídia, retenção e remoção em `privacy-upgrade`, `evaluations`, `openai-provider`, `operations` e Chromium `evaluations`. |
+| S07 | Cadeia de dependências, instalação limpa, Gitleaks, CSP e HMR em `security:check`, `npm ci` e `test:web-security`. |
+| S08 | A CI executa `npm test` e o Business E2E executa os 25 roteiros Chromium com transporte simulado. |
+
+**AM35 continua pendente.** O [roteiro de homologação manual](../HOMOLOGACAO_AVULSO.md) inclui participantes, dispositivos físicos, leitores de tela e utilidade pedagógica.
