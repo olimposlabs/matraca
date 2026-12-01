@@ -235,13 +235,18 @@ describe('AV15 casos de serviço e decisões', () => {
     expect(operator.narratives).toMatchObject([{ side: 'mentor', text: input.narrative }]);
   });
 
-  it('preserva integral numa suspensão anterior ao prazo e resolve o caso com autoria do cliente', async () => {
+  it('protege o integral de caso tardio aberto antes de reconciliar a suspensão', async () => {
     const s = await setup('private_lesson'), booking = s.order.booking!;
     expect((await f.decide(s.operator, s.mentor, 'suspend')).statusCode).toBe(200);
-    expect(await reconcileMarketplaceServiceCases(f.db)).toMatchObject({ observed: 1 });
-    const [item] = (await list(s.customer, s.order.id)).cases;
-    expect(item).toMatchObject({ reason: 'mentor_suspended', status: 'open' });
     fixed = Date.parse(booking.startsAt) - 24 * hour + 1;
+    const operational = await f.call(s.operator, '/api/backoffice/marketplace/orders/' + s.order.id + '/cancel', 'POST', {
+      expectedRevision: s.order.revision, expectedCancellationMode: 'operational', expectedBookingId: booking.id, clientKey: randomUUID(),
+    });
+    expect(operational.statusCode, operational.body).toBe(200);
+    const [item] = (await list(s.customer, s.order.id)).cases;
+    expect(item).toMatchObject({ reason: 'cancellation_requested', status: 'open' });
+    const persisted = () => f.db.query('SELECT full_refund_protected FROM marketplace_service_cases WHERE id=$1', [item.id]);
+    expect((await persisted()).rows).toEqual([{ full_refund_protected: false }]);
     const endpoint = backoffice + '/' + item.id;
     expect(await detail(s.operator, endpoint)).toMatchObject({
       requiresFullRefund: true, canReleasePayout: false, canWriteNarrative: true,
@@ -252,6 +257,8 @@ describe('AV15 casos de serviço e decisões', () => {
     const withReason = { ...command, reason: 'Examinar os fatos do pedido.' };
     expect((await decide(s.operator, item.id, { ...withReason, action: 'close_without_refund' })).statusCode).toBe(409);
     expect((await decide(s.operator, item.id, { ...withReason, action: 'refund', grossCents: 1000 })).statusCode).toBe(409);
+    expect((await persisted()).rows).toEqual([{ full_refund_protected: false }]);
+    expect((await f.call(s.customer, s.orderPath)).json().order).toMatchObject({ cancellationMode: 'full_refund', serviceCaseOpen: true });
     const input = { expectedRevision: s.order.revision, expectedCancellationMode: 'full_refund',
       expectedBookingId: booking.id, clientKey: randomUUID() };
     const cancel = () => f.call(s.customer, s.orderPath + '/cancel', 'POST', input);
@@ -261,20 +268,61 @@ describe('AV15 casos de serviço e decisões', () => {
     expect((await cancel()).json().replay).toBe(true);
     expect(await detail(s.operator, endpoint)).toMatchObject({ case: { status: 'resolved' }, narratives: [],
       decision: { actorSide: 'client', reasonCode: 'service_records', refund: { grossCents: 10000 } } });
+    expect((await persisted()).rows).toEqual([{ full_refund_protected: true }]);
     const authorship = await f.db.query(`SELECT d.actor_user_id, e.actor_user_id AS event_actor, e.action
       FROM marketplace_service_case_decisions d JOIN marketplace_payment_events e ON (e.org_id,e.order_id,e.event_id)=(d.org_id,d.order_id,d.id)
       WHERE d.case_id=$1`, [item.id]);
     expect(authorship.rows).toEqual([{ actor_user_id: s.customer.userId, event_actor: s.customer.userId, action: 'case_refund' }]);
   });
 
-  it('mantém o integral provado de mentoria quando o expurgo retira o primeiro encontro', async () => {
+  it('oferece integral após o prazo mesmo antes de abrir o caso de suspensão', async () => {
+    const s = await setup('private_lesson'), booking = s.order.booking!;
+    expect((await f.decide(s.operator, s.mentor, 'suspend')).statusCode).toBe(200);
+    fixed = Date.parse(booking.startsAt) - 24 * hour + 1;
+    expect(await list(s.customer, s.order.id)).toMatchObject({ cases: [], allowedReasons: [] });
+    expect((await f.call(s.customer, s.orderPath)).json().order).toMatchObject({ cancellationMode: 'full_refund', serviceCaseOpen: false });
+    const input = { expectedRevision: s.order.revision, expectedCancellationMode: 'full_refund',
+      expectedBookingId: booking.id, clientKey: randomUUID() };
+    const auto = await f.call(s.customer, s.orderPath + '/cancel', 'POST', input);
+    expect(auto.statusCode, auto.body).toBe(200);
+    expect(auto.json().order).toMatchObject({ paymentStatus: 'refunded', refundedGrossCents: 10000 });
+    expect((await list(s.customer, s.order.id)).cases).toMatchObject([{ status: 'resolved', reason: 'mentor_suspended' }]);
+    expect((await f.call(s.customer, s.orderPath + '/cancel', 'POST', input)).json().replay).toBe(true);
+  });
+
+  it('grava a prova da suspensão junto com a decisão integral antes do worker', async () => {
+    const s = await setup('private_lesson'), booking = s.order.booking!;
+    expect((await f.decide(s.operator, s.mentor, 'suspend')).statusCode).toBe(200);
+    fixed = Date.parse(booking.startsAt) - 24 * hour + 1;
+    const late = await f.call(s.operator, '/api/backoffice/marketplace/orders/' + s.order.id + '/cancel', 'POST', {
+      expectedRevision: s.order.revision, expectedCancellationMode: 'operational', expectedBookingId: booking.id, clientKey: randomUUID(),
+    });
+    expect(late.statusCode, late.body).toBe(200);
+    const [item] = (await list(s.customer, s.order.id)).cases;
+    const input = { expectedRevision: item.revision, action: 'refund', grossCents: 'remaining',
+      reasonCode: 'service_records', reason: 'Devolução integral conforme condição contratada no momento da suspensão.',
+      releasePayout: false, clientKey: randomUUID() } as const;
+    const result = await decide(s.operator, item.id, input);
+    expect(result.statusCode, result.body).toBe(200);
+    expect(result.json()).toMatchObject({ case: { status: 'resolved' },
+      decision: { actorSide: 'operator', refund: { grossCents: 10000 } },
+      facts: expect.arrayContaining([expect.objectContaining({ reason: 'mentor_suspended' })]) });
+    expect((await f.db.query('SELECT full_refund_protected FROM marketplace_service_cases WHERE id=$1', [item.id])).rows)
+      .toEqual([{ full_refund_protected: true }]);
+    expect((await decide(s.operator, item.id, input)).json().replay).toBe(true);
+  });
+
+  it('preserva a prova do integral de mentoria ao expurgar antes de reconciliar a suspensão', async () => {
     const s = await setup('development_mentoring');
     expect((await f.decide(s.operator, s.mentor, 'suspend')).statusCode).toBe(200);
-    expect((await reconcileMarketplaceServiceCases(f.db)).observed).toBeGreaterThan(0);
-    const [item] = (await list(s.customer, s.order.id)).cases;
+    fixed = Date.parse(s.order.booking!.startsAt) - 24 * hour + 1;
+    expect((await list(s.customer, s.order.id)).cases).toEqual([]);
     const scope = { orgId: s.mentor.orgId, userId: s.mentor.userId };
     const manifest = await privacyPlan(f.db, f.storage, scope);
     await applyPrivacy(f.db, f.storage, scope, manifest.fingerprint);
+    const [item] = (await list(s.customer, s.order.id)).cases;
+    expect(item).toMatchObject({ reason: 'mentor_suspended', status: 'open' });
+    expect((await f.db.query('SELECT 1 FROM marketplace_bookings WHERE order_id=$1', [s.order.id])).rowCount).toBe(0);
     const view = await detail(s.operator, backoffice + '/' + item.id);
     expect(view).toMatchObject({ requiresFullRefund: true, canWriteNarrative: false, canReleasePayout: false,
       remainingGrossCents: 10000, evidence: null, narratives: [] });

@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { Database } from './db.js';
 import { createMarketplaceCalendarClock, type MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
-import { mayRefundMarketplaceOrderAtSuspensionTx } from './marketplace-order-cancellation.js';
+import { recordMarketplaceSuspensionFactTx } from './marketplace-service-case-suspensions.js';
 import { lockMarketplaceOrderSource, type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { marketplaceMentorSuspensionFacts, marketplacePayoutAcceptanceJoin } from './marketplace-payouts.js';
 import type { MarketplaceServiceCaseReason } from './marketplace-service-case-contract.js';
@@ -98,10 +98,9 @@ export async function reconcileMarketplaceServiceCases(db: Database, options: Ca
       const facts = (await client.query<CaseFact>(`
         SELECT * FROM (${eligibleFacts}) pending ORDER BY observed_at,source_key`, [await clock(client), order.id])).rows;
       for (const fact of facts) {
-        const fullRefundProtected = fact.reason === 'mentor_suspended'
-          && await mayRefundMarketplaceOrderAtSuspensionTx(client, current, fact.observed_at);
-        await client.query('SELECT marketplace_observe_service_case($1,$2,$3,$4,$5,$6,NULL,NULL,$7)',
-          [fact.org_id, fact.order_id, fact.reason, fact.source_key, 'system', fact.observed_at, fullRefundProtected]);
+        if (fact.reason === 'mentor_suspended') await recordMarketplaceSuspensionFactTx(client, current, fact);
+        else await client.query('SELECT marketplace_observe_service_case($1,$2,$3,$4,$5,$6)',
+          [fact.org_id, fact.order_id, fact.reason, fact.source_key, 'system', fact.observed_at]);
       }
       return facts.length;
     });

@@ -14,6 +14,7 @@ import type {
   MarketplaceServiceCaseStatus, MarketplaceServiceCaseSummary, MarketplaceServiceCasesPage,
 } from './marketplace-service-case-contract.js';
 import { readServiceCaseDeliveryTx, readServiceCaseEvidenceTx, readServiceCaseMeetingsTx } from './marketplace-service-case-evidence.js';
+import { hasPendingMarketplaceSuspensionRefundRightTx, materializeMarketplaceSuspensionRefundRightsTx } from './marketplace-service-case-suspensions.js';
 
 export interface MarketplaceServiceCaseRuntime { clock: MarketplaceCalendarClock; bookingRequirements?: MarketplaceOrderBookingRequirements }
 type Action = 'open' | 'respond' | 'decide';
@@ -65,7 +66,9 @@ async function openOptions(
   const eligibleMeetings = order.status === 'awaiting_inputs' ? await readServiceCaseMeetingsTx(db, order, now) : [];
   const allowedReasons: MarketplaceManualCaseReason[] = [];
   const cancel = await readMarketplaceOrderCancellationPolicyTx(db, order, scope.actorSide, now, runtime.bookingRequirements);
-  if (cancel === 'operational' && !delivery?.acceptedAt) allowedReasons.push('cancellation_requested');
+  if (cancel === 'operational' && !delivery?.acceptedAt && !await hasPendingMarketplaceSuspensionRefundRightTx(db, order, now)) {
+    allowedReasons.push('cancellation_requested');
+  }
   if (delivery?.deliveredAt) allowedReasons.push('quality_disputed');
   if (eligibleMeetings.length) allowedReasons.push('absence_reported');
   return { canOpen: !!allowedReasons.length, allowedReasons, eligibleMeetings };
@@ -109,7 +112,8 @@ async function refundProtected(
   db: PoolClient, order: MarketplaceOrderRow, row: CaseRow, now: Date, runtime: MarketplaceServiceCaseRuntime,
 ) {
   return row.full_refund_protected
-    || await readMarketplaceOrderCancellationPolicyTx(db, order, 'client', now, runtime.bookingRequirements) === 'full_refund';
+    || await readMarketplaceOrderCancellationPolicyTx(db, order, 'client', now, runtime.bookingRequirements) === 'full_refund'
+    || await hasPendingMarketplaceSuspensionRefundRightTx(db, order, now);
 }
 
 export async function readMarketplaceServiceCaseTx(
@@ -237,6 +241,7 @@ async function settleCase(
     throw new MarketplaceInteractionError(409, 'As condições contratadas garantem o estorno do saldo integral.');
   }
   if (input.releasePayout && (balance.remainingMentorCents === 0 || refund === balance.remainingGrossCents)) throw conflict();
+  if (scope.actorSide === 'operator') await materializeMarketplaceSuspensionRefundRightsTx(db, order, now);
   const actor = { orgId: scope.actor.org.id, userId: scope.actor.user.id };
   const decisionId = (await db.query<{ id: string }>(`
     INSERT INTO marketplace_service_case_decisions(org_id,order_id,case_id,action,release_payout,policy_version,reason_code,actor_side,
@@ -284,17 +289,26 @@ export async function decideMarketplaceServiceCaseTx(
   return { ...await readMarketplaceServiceCaseTx(db, scope, order, caseId, runtime), replay: false };
 }
 
-/** Full contractual cancellation remains available to a client while an automatic service case is open. */
+/** Materialize any suspension that preserved a refund before settling the case and the order together. */
 export async function refundOpenMarketplaceCaseForCancellationTx(
   db: PoolClient, scope: MarketplaceParticipantsScope, order: MarketplaceOrderRow,
   intent: { clientKey: string; fingerprint: string }, runtime: MarketplaceServiceCaseRuntime,
 ) {
-  const row = (await db.query<CaseRow>(`SELECT ${header} FROM marketplace_service_cases
-    WHERE org_id=$1 AND order_id=$2 AND status='open'`, [order.org_id, order.id])).rows[0];
-  if (!row) return false;
   const now = await runtime.clock(db);
   if (scope.actorSide !== 'client' || !scope.clientActive || !contentAvailable(scope, order, now)
-    || order.status !== 'awaiting_inputs' || !await refundProtected(db, order, row, now, runtime)) throw conflict();
+    || order.status !== 'awaiting_inputs') return false;
+  let row = (await db.query<CaseRow>(`SELECT ${header} FROM marketplace_service_cases
+    WHERE org_id=$1 AND order_id=$2 AND status='open'`, [order.org_id, order.id])).rows[0];
+  if (row) {
+    if (!await refundProtected(db, order, row, now, runtime)) throw conflict();
+    await materializeMarketplaceSuspensionRefundRightsTx(db, order, now);
+  } else {
+    if (!await hasPendingMarketplaceSuspensionRefundRightTx(db, order, now)) return false;
+    await materializeMarketplaceSuspensionRefundRightsTx(db, order, now);
+    row = (await db.query<CaseRow>(`SELECT ${header} FROM marketplace_service_cases
+      WHERE org_id=$1 AND order_id=$2 AND status='open'`, [order.org_id, order.id])).rows[0];
+    if (!row) throw conflict();
+  }
   await settleCase(db, scope, order, row,
     { action: 'refund', grossCents: 'remaining', releasePayout: false, reasonCode: 'service_records' }, now, runtime, intent);
   return true;

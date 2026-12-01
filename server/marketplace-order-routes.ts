@@ -198,11 +198,11 @@ async function cancel(
       || (input.expectedBookingId && view.booking?.id !== input.expectedBookingId)
       || (input.expectedCancellationMode && view.cancellationMode !== input.expectedCancellationMode)) throw orderConflict();
     const actor = participant(scope), intent = { clientKey: input.clientKey, fingerprint };
-    if (view.serviceCaseOpen) {
-      if (!await refundOpenMarketplaceCaseForCancellationTx(client, scope, row, intent,
-        { clock: runtime.clock, bookingRequirements: runtime })) throw orderConflict();
+    if (view.cancellationMode === 'full_refund' && scope.actorSide === 'client'
+      && await refundOpenMarketplaceCaseForCancellationTx(client, scope, row, intent, { clock: runtime.clock, bookingRequirements: runtime })) {
       return { order: await readMarketplaceOrderTx(client, scope, orderId, runtime), replay: false, applied: true, simulated: true as const };
     }
+    if (view.serviceCaseOpen) throw orderConflict();
     if (view.cancellationMode === 'operational') {
       const details = { actor: scope.actorSide, now: new Date(view.serverNow),
         intent: { ...intent, actorOrgId: actor.orgId, actorUserId: actor.userId } };

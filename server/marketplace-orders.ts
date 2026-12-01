@@ -19,6 +19,7 @@ import { marketplaceMoneySnapshot } from './marketplace-payment-policy.js';
 import { readMarketplaceOrderCancellationPolicyTx, requiresMarketplaceOrderBooking, type MarketplaceOrderBookingRequirements } from './marketplace-order-cancellation.js';
 import { hasMarketplaceReviewRecording, missingMarketplaceReviewRecording } from './marketplace-review-checkout.js';
 import { cancelMarketplaceOrderTx } from './marketplace-order-transitions.js';
+import { hasPendingMarketplaceSuspensionRefundRightTx } from './marketplace-service-case-suspensions.js';
 import { withMarketplaceCheckout,withMarketplaceOrder,readMarketplaceCheckoutSource,marketplaceOrderAdmission,orderMoney,orderMissing,orderConflict,
   type MarketplaceCheckoutSource,type MarketplaceOrderRow } from './marketplace-order-scope.js';
 import { MarketplaceOrderError,type CheckoutConfirm,type CheckoutPreview,type CheckoutPreviewInput,type CheckoutSlotSearch,type MarketplaceOrder,
@@ -131,10 +132,12 @@ export async function readMarketplaceOrderTx(client:PoolClient,scope:Marketplace
  const program=row.service_type==='development_mentoring'?await readMarketplaceProgramFinanceStateTx(client,row):null;
  const programCase=program?.case??null;
  const policy=orderAccess?await readMarketplaceOrderCancellationPolicyTx(client,row,scope.actorSide,now,runtime,{booking:storedBooking,program}):null;
- const canRefundCase=orderAccess&&scope.actorSide==='client'&&row.service_case_open&&row.status==='awaiting_inputs'
+ const canReceiveRefund=orderAccess&&scope.actorSide==='client'&&row.status==='awaiting_inputs'
    &&row.payment_status==='approved'&&row.refunded_gross_cents<row.gross_cents&&scope.partiesAvailable
-   &&!row.source_removed_at&&row.content_expires_at>now&&(row.service_case_refund_protected||policy==='full_refund');
- const cancel:MarketplaceCancellationMode|null=canRefundCase?'full_refund':
+   &&!row.source_removed_at&&row.content_expires_at>now;
+ const protectedRefund=canReceiveRefund&&((row.service_case_open&&(row.service_case_refund_protected||policy==='full_refund'))
+   ||(policy!=='full_refund'&&await hasPendingMarketplaceSuspensionRefundRightTx(client,row,now)));
+ const cancel:MarketplaceCancellationMode|null=protectedRefund?'full_refund':
    row.service_case_open||row.human_review_cancellation_pending_at||lessonCase||programCase?null:policy;
  return {id:row.id,viewer:scope.actorSide,serviceType:row.service_type,status:row.status,paymentStatus:row.payment_status,revision:row.revision,
    source,document,documentState:document?'available':'removed',finance:orderMoney(row),cancellationReason:row.cancellation_reason,

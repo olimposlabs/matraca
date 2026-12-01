@@ -13,6 +13,7 @@ import { openMarketplaceProgramCaseTx, readMarketplaceProgramFinanceStateTx } fr
 import {
   eraseMarketplaceServiceCaseContentTx, hasOpenMarketplaceServiceCaseTx, readMarketplaceServiceCaseRetentionTx,
 } from './marketplace-service-cases.js';
+import { materializeMarketplaceSuspensionRefundRightsTx } from './marketplace-service-case-suspensions.js';
 
 type ParticipantScope = [orgId: string | null, userId: string | null];
 type RevisionRow = { id: string; revision: number };
@@ -140,7 +141,11 @@ async function mayRefundBeforeFirstMeeting(client: PoolClient, order: Marketplac
 }
 
 async function eraseOrderDocuments(client: PoolClient, rows: MarketplaceOrderRow[]) {
+  if (!rows.length) return;
+  // Keep the database timestamp's precision after waiting for a concurrent suspension.
+  const { now } = (await client.query<{ now: string }>('SELECT clock_timestamp()::text AS now')).rows[0];
   for (const row of rows) {
+    await materializeMarketplaceSuspensionRefundRightsTx(client, row, now);
     if (await hasOpenMarketplaceServiceCaseTx(client, row.org_id, row.id)) {
       await client.query(`SELECT marketplace_observe_service_case($1,$2,'privacy_removed','privacy_removal','system',clock_timestamp())`,
         [row.org_id, row.id]);
@@ -206,6 +211,12 @@ export async function eraseMarketplaceRetention(
   const proposalIds = manifest.proposals.map(row => row.id);
   const reportIds = manifest.reports.map(row => row.id);
   const orderIds = manifest.orders.map(row => row.id);
+  if (orderIds.length) {
+    // A suspension updates the application before its offer rows. Match that order on the routine sweep too.
+    await client.query(`SELECT a.user_id FROM mentor_applications a WHERE EXISTS(
+      SELECT 1 FROM marketplace_orders o WHERE o.id=ANY($1::uuid[]) AND (o.org_id,o.mentor_id)=(a.org_id,a.user_id)
+    ) ORDER BY a.org_id,a.user_id FOR SHARE OF a`, [orderIds]);
+  }
   const orderRequestIds = manifest.orders.flatMap(order => order.request_id ? [order.request_id] : []);
   const lockRequestIds = [...new Set([...requestIds, ...orderRequestIds])];
   if (lockRequestIds.length) {
