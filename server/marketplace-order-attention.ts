@@ -47,6 +47,8 @@ export async function readMarketplaceOrderQueueTx(
         AND CASE WHEN $3='client' THEN 'student'=ANY(customer.roles) AND customer.privacy_erasure_started_at IS NULL
           ELSE 'mentor'=ANY(mentor.roles) AND mentor.privacy_erasure_started_at IS NULL END AS own_role,
         o.source_removed_at IS NULL AND o.content_expires_at>$4 AND doc.document IS NOT NULL
+        AND customer.privacy_erasure_started_at IS NULL AND mentor.privacy_erasure_started_at IS NULL AS retained,
+        o.source_removed_at IS NULL AND o.content_expires_at>$4 AND doc.document IS NOT NULL
         AND customer.status='active' AND 'student'=ANY(customer.roles) AND customer.archived_at IS NULL
         AND customer.privacy_erasure_started_at IS NULL
         AND mentor.status='active' AND 'mentor'=ANY(mentor.roles) AND mentor.archived_at IS NULL
@@ -55,6 +57,15 @@ export async function readMarketplaceOrderQueueTx(
           AND ((blocked.blocker_id,blocked.blocked_id)=(o.client_id,o.mentor_id)
             OR (blocked.blocker_id,blocked.blocked_id)=(o.mentor_id,o.client_id))) AS content_scope
     ) access
+    CROSS JOIN LATERAL (
+      SELECT profile.published->'serviceCapabilities' ? o.service_type
+        AND profile.published->'formats' ? (doc.document->>'format')
+        AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(profile.published->'languages')='array'
+            THEN profile.published->'languages' ELSE '[]'::jsonb END) AS language(value)
+          WHERE lower(normalize(btrim(language.value)))=lower(normalize(btrim(doc.document->>'language')))
+        ) AS compatible
+    ) publication
     LEFT JOIN LATERAL (
       SELECT CASE WHEN o.source_kind='selection' THEN
           COALESCE(selection.expires_at<=$4 OR request.expires_at<=$4 OR proposal_version.valid_until<=$4,false)
@@ -67,13 +78,7 @@ export async function readMarketplaceOrderQueueTx(
             OR (blocked.blocker_id,blocked.blocked_id)=(o.mentor_id,o.client_id)))
         AND NOT EXISTS(SELECT 1 FROM mentor_profile_events event WHERE (event.org_id,event.user_id)=(o.org_id,o.mentor_id)
           AND event.action='suspend' AND event.created_at>=o.created_at)
-        AND profile.published->'serviceCapabilities' ? o.service_type
-        AND profile.published->'formats' ? (doc.document->>'format')
-        AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(profile.published->'languages')='array'
-            THEN profile.published->'languages' ELSE '[]'::jsonb END) AS language(value)
-          WHERE lower(normalize(btrim(language.value)))=lower(normalize(btrim(doc.document->>'language')))
-        )
+        AND publication.compatible
         AND (NOT (o.service_type=ANY($10::text[])) OR EXISTS (
           SELECT 1 FROM marketplace_bookings hold WHERE (hold.org_id,hold.order_id)=(o.org_id,o.id) AND hold.status='held'
             AND hold.replaces_booking_id IS NULL AND hold.hold_expires_at>$4 AND hold.starts_at>$4
@@ -81,17 +86,27 @@ export async function readMarketplaceOrderQueueTx(
       WHERE o.status='awaiting_payment'
     ) checkout ON true
     CROSS JOIN LATERAL (
-      SELECT o.status='awaiting_inputs' AND payment.status='approved' AND access.content_scope
-        AND o.human_review_cancellation_pending_at IS NULL AND lesson_case.order_id IS NULL AND program_case.order_id IS NULL AS live,
+      SELECT o.status='awaiting_inputs' AND payment.status='approved' AND access.content_scope AS active,
         o.human_review_cancellation_pending_at IS NOT NULL OR lesson_case.order_id IS NOT NULL OR program_case.order_id IS NOT NULL AS has_case
     ) workflow
+    CROSS JOIN LATERAL (
+      SELECT workflow.active AND NOT workflow.has_case AS live,
+        o.service_type=ANY($9::text[]) AND publication.compatible AS review_allowed
+    ) commands
     LEFT JOIN LATERAL (
       SELECT least(grant_row.expires_at,recording.created_at+interval '720 hours') AS expires_at
       FROM marketplace_material_grants grant_row JOIN recordings recording
         ON (recording.org_id,recording.id)=(grant_row.org_id,grant_row.recording_id)
       WHERE (grant_row.org_id,grant_row.order_id)=(o.org_id,o.id)
         AND grant_row.resource_type='recording' AND grant_row.revoked_at IS NULL
-        AND recording.media_removed_at IS NULL
+        AND (review.recording_grant_id IS NULL OR grant_row.id=review.recording_grant_id)
+        AND recording.media_removed_at IS NULL AND recording.media_retired_at IS NULL
+        AND NOT EXISTS(SELECT 1 FROM marketplace_blocks blocked WHERE blocked.org_id=o.org_id
+          AND (blocked.active OR blocked.updated_at>=grant_row.granted_at)
+          AND ((blocked.blocker_id,blocked.blocked_id)=(o.client_id,o.mentor_id)
+            OR (blocked.blocker_id,blocked.blocked_id)=(o.mentor_id,o.client_id)))
+        AND NOT EXISTS(SELECT 1 FROM mentor_profile_events event WHERE (event.org_id,event.user_id)=(o.org_id,o.mentor_id)
+          AND event.action='suspend' AND event.created_at>=grant_row.granted_at)
       LIMIT 1
     ) media ON o.service_type='human_review'
     LEFT JOIN LATERAL (
@@ -105,7 +120,10 @@ export async function readMarketplaceOrderQueueTx(
       WHERE (b.org_id,b.order_id)=(o.org_id,o.id) AND b.status='confirmed'
         AND ((o.service_type='private_lesson' AND b.id=lesson.booking_id)
           OR (o.service_type='development_mentoring' AND meeting.booking_id IS NOT NULL
-            AND program.accepted_at IS NULL AND program.final_version IS NULL AND program.closes_at>$4))
+            AND program.accepted_at IS NULL AND program.final_version IS NULL AND program.closes_at>$4
+            AND (program_case.order_id IS NULL OR (program_case.reason='absence_reported'
+              AND program_case.meeting_number=b.meeting_number
+              AND (CASE WHEN $3='client' THEN meeting.mentor_claim ELSE meeting.client_claim END)='other_absent'))))
         AND (b.ends_at>$4 OR CASE WHEN $3='client' THEN
           CASE WHEN o.service_type='private_lesson' THEN lesson.client_claim ELSE meeting.client_claim END
           ELSE CASE WHEN o.service_type='private_lesson' THEN lesson.mentor_claim ELSE meeting.mentor_claim END END IS NULL)
@@ -147,31 +165,43 @@ export async function readMarketplaceOrderQueueTx(
         (10,'checkout_expired','other',o.checkout_expires_at,checkout.expired),
         (10,'payment','client',o.checkout_expires_at,payment.status='pending' AND checkout.eligible AND NOT checkout.expired),
         (10,'unavailable','other',NULL::timestamptz,checkout.eligible IS FALSE AND NOT checkout.expired),
-        (20,'share_recording','client',NULL,workflow.live AND o.service_type='human_review' AND review.order_id IS NULL
+        (20,'share_recording','client',NULL,commands.live AND commands.review_allowed AND o.service_type='human_review'
+          AND o.human_review_work_started_at IS NULL AND review.order_id IS NULL
           AND (media.expires_at IS NULL OR media.expires_at<$4+make_interval(hours=>$12))),
-        (21,'start_review','mentor',NULL,workflow.live AND o.service_type='human_review' AND review.order_id IS NULL
+        (21,'start_review','mentor',NULL,commands.live AND commands.review_allowed AND o.service_type='human_review'
+          AND o.human_review_work_started_at IS NULL AND review.order_id IS NULL
           AND media.expires_at>=$4+make_interval(hours=>$12)),
-        (20,'deliver_review','mentor',review.delivery_due_at,workflow.live AND review.status='in_progress'),
-        (20,'reply_to_clarification','mentor',review.clarification_due_at,workflow.live AND review.status='in_revision'),
-        (20,'open_review','client',NULL,access.content_scope AND o.status='awaiting_inputs' AND review.status='delivered'),
-        (20,'respond_to_reschedule','both',reschedule.expires_at,workflow.live AND reschedule.expires_at IS NOT NULL),
-        (20,'report_attendance','both',appointment.ends_at,workflow.live AND appointment.ends_at<=$4
+        (20,'deliver_review','mentor',review.delivery_due_at,commands.live AND commands.review_allowed
+          AND review.status='in_progress' AND media.expires_at>=$4+make_interval(hours=>$12)),
+        (20,'reply_to_clarification','mentor',review.clarification_due_at,commands.live AND commands.review_allowed
+          AND review.status='in_revision' AND media.expires_at>$4),
+        (18,'unavailable','other',COALESCE(review.clarification_due_at,review.delivery_due_at),commands.live
+          AND (review.status='in_progress' AND (media.expires_at IS NULL OR media.expires_at<$4+make_interval(hours=>$12))
+            OR review.status='in_revision' AND (media.expires_at IS NULL OR media.expires_at<=$4)
+            OR review.status IN ('in_progress','in_revision') AND NOT commands.review_allowed)),
+        (20,'open_review','client',NULL,access.retained AND ($3='client' OR access.content_scope)
+          AND o.status='awaiting_inputs' AND review.status='delivered'),
+        (20,'respond_to_reschedule','both',reschedule.expires_at,commands.live AND reschedule.expires_at IS NOT NULL),
+        (CASE WHEN workflow.has_case THEN -1 ELSE 20 END,'report_attendance','both',appointment.ends_at,workflow.active
+          AND (NOT workflow.has_case OR lesson_case.reason='absence_reported' OR program_case.reason='absence_reported')
+          AND (o.service_type='private_lesson' OR o.service_type=ANY($9::text[])) AND appointment.ends_at<=$4
           AND (CASE WHEN $3='client' THEN appointment.client_claim ELSE appointment.mentor_claim END) IS NULL),
-        (26,'add_meeting_location','mentor',appointment.starts_at,workflow.live AND appointment.starts_at>$4 AND appointment.venue IS NULL),
+        (26,'add_meeting_location','mentor',CASE WHEN appointment.starts_at>$4 THEN appointment.starts_at ELSE appointment.ends_at END,
+          commands.live AND appointment.ends_at>$4 AND appointment.venue IS NULL),
         (31,'upcoming_meeting','both',CASE WHEN appointment.starts_at>$4 THEN appointment.starts_at ELSE appointment.ends_at END,
-          workflow.live AND appointment.ends_at>$4),
-        (22,'publish_lesson_summary','mentor',NULL,workflow.live AND lesson.client_claim='held' AND lesson.mentor_claim='held' AND lesson.delivered_at IS NULL),
-        (22,'accept_lesson_summary','client',NULL,workflow.live AND lesson.delivered_at IS NOT NULL AND lesson.accepted_at IS NULL),
-        (19,'reply_to_check_in','mentor',reply.due_at,workflow.live AND reply.due_at IS NOT NULL AND program.closes_at>$4),
-        (23,'accept_program_final','client',NULL,workflow.live AND program.final_version IS NOT NULL AND program.accepted_at IS NULL),
-        (24,'publish_program_final','mentor',program.closes_at,workflow.live AND program.final_version IS NULL
+          commands.live AND appointment.ends_at>$4),
+        (22,'publish_lesson_summary','mentor',NULL,commands.live AND lesson.client_claim='held' AND lesson.mentor_claim='held' AND lesson.delivered_at IS NULL),
+        (22,'accept_lesson_summary','client',NULL,commands.live AND lesson.delivered_at IS NOT NULL AND lesson.accepted_at IS NULL),
+        (19,'reply_to_check_in','mentor',reply.due_at,commands.live AND reply.due_at IS NOT NULL AND program.closes_at>$4),
+        (23,'accept_program_final','client',NULL,commands.live AND program.final_version IS NOT NULL AND program.accepted_at IS NULL),
+        (24,'publish_program_final','mentor',program.closes_at,commands.live AND program.final_version IS NULL
           AND program.activity_ends_at<=$4 AND program.closes_at>$4 AND plan.version IS NOT NULL
           AND practice.unfinished=0 AND meetings.held=program.meeting_count AND reply.due_at IS NULL),
-        (30,'publish_program_plan','mentor',program.activity_ends_at,workflow.live AND program.plan_version IS NULL AND program.activity_ends_at>$4),
-        (30,'update_program_progress','client',practice.due_at,workflow.live AND plan.version IS NOT NULL
+        (30,'publish_program_plan','mentor',program.activity_ends_at,commands.live AND program.plan_version IS NULL AND program.activity_ends_at>$4),
+        (30,'update_program_progress','client',practice.due_at,commands.live AND plan.version IS NOT NULL
           AND practice.open_items>0 AND program.activity_ends_at>$4),
-        (33,'schedule_program_meeting','client',program.activity_ends_at,workflow.live AND meetings.unscheduled>0 AND program.activity_ends_at>$4),
-        (35,'program_ended','other',program.closes_at,workflow.live AND program.final_version IS NULL AND program.closes_at<=$4)
+        (33,'schedule_program_meeting','client',program.activity_ends_at,commands.live AND meetings.unscheduled>0 AND program.activity_ends_at>$4),
+        (35,'program_ended','other',program.closes_at,commands.live AND program.final_version IS NULL AND program.closes_at<=$4)
       ) choices(priority,action,owner,due_at,admissible)
       WHERE access.own_role AND choices.admissible
       ORDER BY (choices.owner NOT IN ($3,'both','operation')),choices.priority,choices.due_at NULLS LAST,choices.action LIMIT 1

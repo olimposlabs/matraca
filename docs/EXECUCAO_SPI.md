@@ -320,6 +320,8 @@ A leitura de pedidos calcula a próxima ação no lado consultado e aplica os fi
 
 As migrações 035 e 036 acrescentam a central e o worker local, as mensagens, os cursores de leitura e a referência de moderação. O expurgo limpa mensagens, avisos e mailbox, inclusive artefatos da contraparte, com preservação do comprovante. `MATRACA_MARKETPLACE_REMINDERS=0` suspende lembretes opcionais. O [Guia](GUIA_DO_PILOTO.md#acompanhamento-e-notificações) cobre os dois perfis. [Operações](OPERATIONS.md#caixa-local-de-notificações) · [Contrato técnico](technical/MARKETPLACE.md#av14--acompanhamento-conversa-e-notificações)
 
+A revisão independente confirmou a separação de participantes, versões e escopos de moderação. Três correções alinham a fila à resposta de presença ainda autorizada, à vigência da concessão antes de iniciar trabalho e à consulta da devolutiva do cliente. Se o processo cair na última tentativa de notificação, a fila remove os artefatos da tentativa interrompida sob a trava da entrega e preserva o aviso da central. [PR #81](https://github.com/olimposlabs/matraca/pull/81)
+
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
 O fundador solicitou priorizar a jornada direta, criar marketplace de ofertas e pedidos de mentoria e oferecer aula particular, avaliação humana de vídeo/áudio e mentoria com plano de desenvolvimento. Solicitou cadastros de cliente e mentor, login com senha e link somente para recuperação. O [plano proposto AV01–AV17](PLANO_AVULSO_MARKETPLACE.md) e a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md) detalham a implementação a partir da main `a15fc0161be047afdf9e1f947b6d78bfb76f9100`.

@@ -79,6 +79,32 @@ describe('AV14: fila de serviços e Hoje', () => {
       attention: { action: 'unavailable', state: 'waiting' } }]);
   });
 
+  it('pede nova autorização quando um bloqueio anterior invalidou a concessão', async () => {
+    const { customer, mentor } = await f.setup();
+    const offer = await f.offer(mentor);
+    const order = await pay(customer, (await f.create(customer, { kind: 'offer', offerId: offer.id, offerVersion: 1 })).order);
+    const recording = await f.recording(customer);
+    const path = `${orders}/${order.id}`;
+    const input = { expectedMaterialsRevision: 0, resource: { kind: 'recording', recordingId: recording.id } };
+    const preview = await f.call(customer, path + '/materials/preview', 'POST', input);
+    expect(preview.statusCode, preview.body).toBe(200);
+    const { previewFingerprint, noticeVersion } = preview.json();
+    const granted = await f.call(customer, path + '/materials/grants', 'POST', {
+      ...input, previewFingerprint, noticeVersion, clientKey: randomUUID(), consentConfirmed: true,
+    });
+    expect(granted.statusCode, granted.body).toBe(201);
+    expect((await list(mentor, '?side=mentor&focus=action')).orders).toMatchObject([
+      { id: order.id, attention: { action: 'start_review' } },
+    ]);
+    for (const [revision, active] of [true, false].entries()) {
+      const blocked = await f.call(mentor, path + '/conversation/block', 'PUT', { expectedBlockRevision: revision, active });
+      expect(blocked.statusCode, blocked.body).toBe(200);
+    }
+    expect((await f.call(mentor, path + '/human-review')).json()).toMatchObject({ canStart: false });
+    expect((await list(mentor, '?side=mentor&focus=action')).orders).toEqual([]);
+    expect(await today(customer)).toMatchObject({ orderId: order.id, attention: { action: 'share_recording' } });
+  });
+
   it('acompanha o encontro confirmado da aula e da mentoria sem dados privados em Hoje', async () => {
     const { customer, mentor, person } = await f.setup();
     const otherClient = await person(['student']);
@@ -113,5 +139,27 @@ describe('AV14: fila de serviços e Hoje', () => {
     expect(await today(customer)).toMatchObject({ orderId: lesson.id,
       attention: { action: 'report_attendance', state: 'action', overdue: true } });
     expect((await list(mentor, '?side=mentor&focus=action&deadline=overdue')).orders.map(order => order.id)).toEqual([lesson.id]);
+
+    const lessonPath = `${orders}/${lesson.id}/lesson`;
+    const initialLesson = (await f.call(mentor, lessonPath)).json();
+    const lessonAbsence = await f.call(mentor, lessonPath + '/attendance', 'POST', {
+      clientKey: randomUUID(), expectedRevision: initialLesson.revision, expectedBookingId: lesson.booking!.id, claim: 'other_absent',
+    });
+    expect(lessonAbsence.statusCode, lessonAbsence.body).toBe(200);
+    expect((await f.call(customer, lessonPath)).json()).toMatchObject({ canReportAttendance: true });
+    expect(await today(customer)).toMatchObject({ orderId: lesson.id, attention: { action: 'report_attendance' } });
+    expect((await list(mentor, '?side=mentor&focus=operation')).orders).toMatchObject([
+      { id: lesson.id, attention: { action: 'operation' } },
+    ]);
+
+    now = Date.parse(program.booking!.endsAt) + 1;
+    const meetingPath = `${orders}/${program.id}/program/meetings/1`;
+    const initialMeeting = (await f.call(mentor, meetingPath + '/booking')).json();
+    const programAbsence = await f.call(mentor, meetingPath + '/attendance', 'POST', {
+      clientKey: randomUUID(), expectedRevision: initialMeeting.revision, expectedBookingId: program.booking!.id, claim: 'other_absent',
+    });
+    expect(programAbsence.statusCode, programAbsence.body).toBe(200);
+    expect((await f.call(otherClient, meetingPath + '/booking')).json()).toMatchObject({ canReportAttendance: true });
+    expect(await today(otherClient)).toMatchObject({ orderId: program.id, attention: { action: 'report_attendance' } });
   });
 });

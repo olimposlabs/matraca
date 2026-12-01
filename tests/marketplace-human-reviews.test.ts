@@ -84,6 +84,17 @@ describe('human review versions and workflow',()=>{
    expect((await f.call(s.customer,s.path)).json()).toMatchObject({latest:sent.review.latest,canClarify:false,canAccept:true});
    expect(await f.materialPreview(s.customer,s.base,{kind:'recording',recordingId:alternate.id},2)).toMatchObject({available:false});
  });
+ it('keeps the delivered review on the customer agenda after the mentor is blocked',async()=>{
+   const s=await setup(),sent=await deliver(s);
+   const block=await f.call(s.customer,`/api/marketplace/orders/${s.order.id}/conversation/block`,'PUT',{
+     active:true,expectedBlockRevision:0,
+   });
+   expect(block.statusCode,block.body).toBe(200);
+   expect((await f.call(s.customer,s.path)).json()).toMatchObject({latest:sent.review.latest,canAccept:true});
+   expect((await f.call(s.customer,'/api/marketplace/me/orders/attention')).json()).toMatchObject({
+     service:{orderId:s.order.id,attention:{action:'open_review',state:'action'}},
+   });
+ });
  it('accepts once and leaves a usable new-practice link to the original recording',async()=>{
    const s=await setup(),sent=await deliver(s),input={expectedRevision:sent.review.revision,clientKey:randomUUID()};
    const response=await f.call(s.customer,`${s.path}/accept`,'POST',input);expect(response.statusCode,response.body).toBe(200);

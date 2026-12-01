@@ -61,7 +61,7 @@ Autorizada em 24/11/2026: `npm run dev:openai`, ou `EVALUATION_PROVIDER=openai` 
 
 O worker acompanha a API em `server/start.ts`. Um evento de marketplace gera, na mesma transação, uma entrada da central e uma entrega na fila. O worker confere o destinatário e o estado atual do pedido, da proposta ou da reserva antes da gravação. A captura de pagamento, as entregas e as mensagens seguem disponíveis nos seus próprios históricos.
 
-O mailbox usa `<mailboxRoot>/<organização>/<evento>.json` e um temporário com sufixo `.pending`. A publicação atômica preserva um arquivo por evento após reiniciar. A fila tenta no máximo quatro vezes. A central informa o evento a partir do prazo de disponibilidade, mesmo se a gravação local atrasar.
+O mailbox usa `<mailboxRoot>/<organização>/<evento>.json` e um temporário com sufixo `.pending`. A publicação atômica preserva um arquivo por evento após reiniciar. A fila tenta publicar no máximo quatro vezes. Uma última tentativa interrompida é recuperada para limpar os arquivos sob a trava da entrega. A central informa o evento a partir do prazo de disponibilidade, mesmo se a gravação local falhar.
 
 Para suspender lembretes opcionais, inicie a API com `MATRACA_MARKETPLACE_REMINDERS=0`. A central e o worker compartilham a chave. A preferência individual também silencia esses lembretes. Remarcação, cancelamento e perda de acesso retiram o aviso correspondente. Para investigar falhas, consulte estado, tentativas e próxima execução de `marketplace_notification_deliveries` pelo ID interno do evento.
 
