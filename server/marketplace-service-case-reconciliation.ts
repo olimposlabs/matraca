@@ -1,7 +1,9 @@
 import type { PoolClient } from 'pg';
 import type { Database } from './db.js';
 import { createMarketplaceCalendarClock, type MarketplaceCalendarClock } from './marketplace-calendar-clock.js';
+import { mayRefundMarketplaceOrderAtSuspensionTx } from './marketplace-order-cancellation.js';
 import { lockMarketplaceOrderSource, type MarketplaceOrderRow } from './marketplace-order-scope.js';
+import { marketplaceMentorSuspensionFacts, marketplacePayoutAcceptanceJoin } from './marketplace-payouts.js';
 import type { MarketplaceServiceCaseReason } from './marketplace-service-case-contract.js';
 
 type CaseFact = {
@@ -17,14 +19,10 @@ const eligibleFacts = `
   JOIN users customer ON (customer.org_id,customer.id)=(o.org_id,o.client_id)
   JOIN users mentor ON (mentor.org_id,mentor.id)=(o.org_id,o.mentor_id)
   LEFT JOIN marketplace_human_reviews review ON (review.org_id,review.order_id)=(o.org_id,o.id)
-  LEFT JOIN marketplace_private_lessons lesson ON (lesson.org_id,lesson.order_id)=(o.org_id,o.id)
   LEFT JOIN marketplace_development_programs program ON (program.org_id,program.order_id)=(o.org_id,o.id)
+  ${marketplacePayoutAcceptanceJoin}
   CROSS JOIN LATERAL (
-    SELECT 'mentor_suspended'::text,'suspended:'||event.id,event.created_at
-    FROM mentor_profile_events event
-    WHERE (event.org_id,event.user_id)=(o.org_id,o.mentor_id) AND event.action='suspend'
-      AND event.created_at>=o.contracted_at AND event.created_at<=$1
-      AND event.created_at<=COALESCE(review.completed_at,lesson.accepted_at,program.accepted_at,'infinity'::timestamptz)
+    ${marketplaceMentorSuspensionFacts('$1')}
     UNION ALL
     SELECT 'late_delivery','review_due:'||review.status,
       CASE WHEN review.status='in_revision' THEN review.clarification_due_at ELSE review.delivery_due_at END
@@ -57,8 +55,11 @@ const eligibleFacts = `
     WHERE program.final_version IS NULL AND program.closes_at<=$1
   ) fact(reason,source_key,observed_at)
   WHERE ($2::uuid IS NULL OR o.id=$2) AND o.status='awaiting_inputs' AND o.contracted_at IS NOT NULL AND payment.status='approved'
-    AND o.source_removed_at IS NULL AND o.content_expires_at>$1 AND tenant.kind='matraca' AND tenant.status='active'
-    AND tenant.privacy_erasure_started_at IS NULL AND customer.privacy_erasure_started_at IS NULL AND mentor.privacy_erasure_started_at IS NULL
+    AND tenant.kind='matraca' AND tenant.status='active'
+    AND tenant.privacy_erasure_started_at IS NULL AND mentor.privacy_erasure_started_at IS NULL
+    AND (fact.reason='mentor_suspended' OR (
+      o.source_removed_at IS NULL AND o.content_expires_at>$1 AND customer.privacy_erasure_started_at IS NULL
+    ))
     AND NOT EXISTS(SELECT 1 FROM marketplace_service_case_facts prior
       WHERE (prior.org_id,prior.order_id,prior.source_key)=(o.org_id,o.id,fact.source_key))
 `;
@@ -73,7 +74,8 @@ async function lockCaseReconciliationOrderTx(db: PoolClient, order: MarketplaceO
   const pair = [order.client_id, order.mentor_id].sort().join(':');
   await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,41))', [`${order.org_id}:${pair}`]);
   await lockMarketplaceOrderSource(db, order.org_id, order, true);
-  await db.query('SELECT id FROM marketplace_orders WHERE org_id=$1 AND id=$2 FOR UPDATE', [order.org_id, order.id]);
+  return (await db.query<MarketplaceOrderRow>('SELECT * FROM marketplace_orders WHERE org_id=$1 AND id=$2 FOR UPDATE',
+    [order.org_id, order.id])).rows[0];
 }
 
 interface CaseReconciliationOptions {
@@ -91,12 +93,15 @@ export async function reconcileMarketplaceServiceCases(db: Database, options: Ca
   let observed = 0;
   for (const order of orders) {
     observed += await db.transaction(async client => {
-      await lockCaseReconciliationOrderTx(client, order);
+      const current = await lockCaseReconciliationOrderTx(client, order);
+      if (!current) return 0;
       const facts = (await client.query<CaseFact>(`
         SELECT * FROM (${eligibleFacts}) pending ORDER BY observed_at,source_key`, [await clock(client), order.id])).rows;
       for (const fact of facts) {
-        await client.query('SELECT marketplace_observe_service_case($1,$2,$3,$4,$5,$6)',
-          [fact.org_id, fact.order_id, fact.reason, fact.source_key, 'system', fact.observed_at]);
+        const fullRefundProtected = fact.reason === 'mentor_suspended'
+          && await mayRefundMarketplaceOrderAtSuspensionTx(client, current, fact.observed_at);
+        await client.query('SELECT marketplace_observe_service_case($1,$2,$3,$4,$5,$6,NULL,NULL,$7)',
+          [fact.org_id, fact.order_id, fact.reason, fact.source_key, 'system', fact.observed_at, fullRefundProtected]);
       }
       return facts.length;
     });

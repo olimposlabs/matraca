@@ -80,13 +80,33 @@ CREATE TABLE marketplace_payout_jobs (
   org_id UUID NOT NULL,order_id UUID NOT NULL,
   state TEXT NOT NULL DEFAULT 'queued' CHECK(state IN ('queued','leased','held','settled','closed','failed')),
   attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 4),
+  generation INTEGER NOT NULL DEFAULT 1 CHECK(generation>0),
   available_at TIMESTAMPTZ NOT NULL,lease_token UUID,lease_until TIMESTAMPTZ,
+  failed_at TIMESTAMPTZ,
   PRIMARY KEY(org_id,order_id),
   FOREIGN KEY(order_id,org_id) REFERENCES marketplace_orders(id,org_id),
-  CHECK(num_nonnulls(lease_token,lease_until)=CASE WHEN state='leased' THEN 2 ELSE 0 END)
+  CHECK(num_nonnulls(lease_token,lease_until)=CASE WHEN state='leased' THEN 2 ELSE 0 END),
+  CHECK((state='failed')=(failed_at IS NOT NULL)),
+  CHECK(state<>'failed' OR attempts=4)
 );
 CREATE INDEX marketplace_payout_job_dispatch ON marketplace_payout_jobs(available_at,order_id)
   WHERE state IN ('queued','leased','held');
+CREATE INDEX marketplace_payout_job_failures ON marketplace_payout_jobs(failed_at DESC,order_id)
+  WHERE state='failed';
+
+CREATE TABLE marketplace_payout_retries (
+  org_id UUID NOT NULL,order_id UUID NOT NULL,
+  actor_org_id UUID NOT NULL,actor_user_id UUID NOT NULL,client_key UUID NOT NULL,
+  previous_generation INTEGER NOT NULL CHECK(previous_generation>0),generation INTEGER NOT NULL,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY(actor_org_id,actor_user_id,client_key),
+  UNIQUE(org_id,order_id,generation),
+  FOREIGN KEY(org_id,order_id) REFERENCES marketplace_payout_jobs(org_id,order_id),
+  FOREIGN KEY(actor_user_id,actor_org_id) REFERENCES users(id,org_id),
+  CHECK(generation=previous_generation+1)
+);
+CREATE TRIGGER marketplace_payout_retry_guard BEFORE UPDATE OR DELETE ON marketplace_payout_retries
+  FOR EACH ROW EXECUTE FUNCTION preserve_marketplace_financial_fact();
 
 CREATE TABLE marketplace_payout_entries (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

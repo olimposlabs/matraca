@@ -25,7 +25,8 @@ async function claimPayout(db: Database, clock: MarketplaceCalendarClock) {
     SET state=CASE WHEN next.attempts>=$4 THEN 'failed' ELSE 'leased' END,
       attempts=LEAST(next.attempts+1,$4::integer),available_at=$2::timestamptz,
       lease_until=CASE WHEN next.attempts>=$4 THEN NULL ELSE $2::timestamptz END,
-      lease_token=CASE WHEN next.attempts>=$4 THEN NULL ELSE $3::uuid END
+      lease_token=CASE WHEN next.attempts>=$4 THEN NULL ELSE $3::uuid END,
+      failed_at=CASE WHEN next.attempts>=$4 THEN $1::timestamptz END
     FROM next WHERE (j.org_id,j.order_id)=(next.org_id,next.order_id)
     RETURNING j.org_id,j.order_id,j.attempts,j.lease_token`,
     [now, new Date(now.getTime() + leaseMs), randomUUID(), attemptLimit]);
@@ -101,9 +102,10 @@ export async function runMarketplacePayoutJob(
     await db.transaction(async client => {
       const now = await clock(client);
       const retryAt = new Date(now.getTime() + (2 ** (claim.attempts - 1)) * 1000);
-      await client.query(`UPDATE marketplace_payout_jobs SET state=$4,available_at=$5,lease_token=NULL,lease_until=NULL
+      await client.query(`UPDATE marketplace_payout_jobs SET state=$4,available_at=$5,lease_token=NULL,lease_until=NULL,
+        failed_at=CASE WHEN $4='failed' THEN $6::timestamptz END
         WHERE (org_id,order_id)=($1,$2) AND state='leased' AND lease_token=$3`,
-      [claim.org_id, claim.order_id, claim.lease_token, claim.attempts >= attemptLimit ? 'failed' : 'queued', retryAt]);
+      [claim.org_id, claim.order_id, claim.lease_token, claim.attempts >= attemptLimit ? 'failed' : 'queued', retryAt, now]);
     });
   }
   return true;

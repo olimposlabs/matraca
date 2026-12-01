@@ -1,26 +1,32 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { MarketplaceMentorFinancePage } from '../server/marketplace-finance-contract.js';
+import type { MarketplaceFailedPayoutPage, MarketplaceMentorFinancePage, MarketplacePayoutRetryResult } from '../server/marketplace-finance-contract.js';
 import { newHumanReviewDraft, type HumanReviewView } from '../server/marketplace-human-review-contract.js';
 import type { MaterialPreview } from '../server/marketplace-material-contract.js';
 import type { MarketplaceOrder } from '../server/marketplace-order-contract.js';
 import { orderMoney, type MarketplaceOrderRow } from '../server/marketplace-order-scope.js';
 import { readMarketplaceRefundBalanceTx, settleMarketplaceCaseRefundTx, settleMarketplacePayment } from '../server/marketplace-payments.js';
 import { runMarketplacePayoutJob } from '../server/marketplace-payout-worker.js';
-import { authorizeMarketplacePayoutByDecisionTx } from '../server/marketplace-payouts.js';
+import { authorizeMarketplacePayoutByDecisionTx, retryMarketplacePayoutTx } from '../server/marketplace-payouts.js';
 import { reconcileMarketplaceServiceCases } from '../server/marketplace-service-case-reconciliation.js';
+import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 import type { OfferPreview, OwnOffer } from '../server/mentor-offers.js';
 import type { JourneyActor } from './client-journey-fixture.js';
 import { createMarketplaceOrderFixture, orders } from './marketplace-order-fixture.js';
 import { completeOffer } from './mentor-offer-fixture.js';
 
 const financePath = '/api/marketplace/me/finance';
+const payoutOperatorPath = '/api/backoffice/marketplace/payouts';
 type OrderKey = Pick<MarketplaceOrderRow, 'id' | 'org_id'>;
 
 describe('AV15 simulated marketplace finance', () => {
   let f: Awaited<ReturnType<typeof createMarketplaceOrderFixture>>;
-  beforeEach(async () => { f = await createMarketplaceOrderFixture(); });
+  let offsetMs = 0;
+  beforeEach(async () => {
+    offsetMs = 0;
+    f = await createMarketplaceOrderFixture(undefined, { offsetMs: () => offsetMs });
+  });
   afterEach(async () => { await f?.close(); });
 
   async function setup(priceCents = 10000) {
@@ -93,7 +99,7 @@ describe('AV15 simulated marketplace finance', () => {
       'SELECT state,attempts,lease_token FROM marketplace_payout_jobs WHERE (org_id,order_id)=($1,$2)', [order.org_id, order.id])).rows[0];
   }
 
-  async function finishHumanReview(order: OrderKey, customer: JourneyActor, mentor: JourneyActor) {
+  async function finishHumanReview(order: OrderKey, customer: JourneyActor, mentor: JourneyActor, beforeAccept?: () => Promise<void>) {
     const media = await f.recording(customer);
     const materials = orders + '/' + order.id + '/materials';
     const share = { resource: { kind: 'recording', recordingId: media.id }, expectedMaterialsRevision: 0 };
@@ -125,6 +131,7 @@ describe('AV15 simulated marketplace finance', () => {
       expectedRevision: draft.json().review.revision, clientKey: randomUUID(),
     });
     expect(delivered.statusCode, delivered.body).toBe(201);
+    await beforeAccept?.();
     const accepted = await f.call(customer, path + '/accept', 'POST', {
       expectedRevision: delivered.json().review.revision, clientKey: randomUUID(),
     });
@@ -226,8 +233,7 @@ describe('AV15 simulated marketplace finance', () => {
   it.each(['reconciled suspension', 'later explicit decision'] as const)(
     'holds a pre-acceptance suspension across reapproval until a %s', async mode => {
       const { order, operator, mentor, customer } = await setup();
-      await suspendAndApprove(operator, mentor);
-      await finishHumanReview(order, customer, mentor);
+      await finishHumanReview(order, customer, mentor, () => suspendAndApprove(operator, mentor));
       expect((await f.db.query('SELECT 1 FROM marketplace_service_cases WHERE order_id=$1', [order.id])).rowCount).toBe(0);
       expect((await finance(mentor)).totals).toMatchObject({ retainedPayoutCents: 9000, awaitingPayoutCents: 0 });
       expect(await runMarketplacePayoutJob(f.db)).toBe(true);
@@ -245,7 +251,7 @@ describe('AV15 simulated marketplace finance', () => {
         'SELECT revision FROM marketplace_service_cases WHERE id=$1', [caseId]);
       const decision = await f.call(operator, '/api/backoffice/marketplace/cases/' + caseId + '/decision', 'POST', {
         expectedRevision: current.revision, clientKey: randomUUID(), action: 'close_without_refund', releasePayout: true,
-        reason: 'Decisão sintética autoriza repasse após conferir o atendimento.',
+        reasonCode: 'service_records', reason: 'Decisão sintética autoriza repasse após conferir o atendimento.',
       });
       expect(decision.statusCode, decision.body).toBe(200);
       expect(await runMarketplacePayoutJob(f.db)).toBe(true);
@@ -264,8 +270,50 @@ describe('AV15 simulated marketplace finance', () => {
     expect(await payoutJob(order)).toMatchObject({ state: 'settled' });
   });
 
-  it('bounds payout worker retries after an atomic transaction failure', async () => {
-    const { order, operator } = await setup();
+  it.each(['erased customer', 'expired content'] as const)(
+    'keeps the pre-acceptance suspension after %s and opens only a minimal case', async unavailable => {
+      const { order, operator, mentor, customer } = await setup();
+      await finishHumanReview(order, customer, mentor, () => suspendAndApprove(operator, mentor));
+      if (unavailable === 'erased customer') {
+        const scope = { orgId: customer.orgId, userId: customer.userId };
+        const preview = await privacyPlan(f.db, f.storage, scope);
+        await applyPrivacy(f.db, f.storage, scope, preview.fingerprint);
+        expect((await f.db.query('SELECT 1 FROM marketplace_human_reviews WHERE order_id=$1', [order.id])).rowCount).toBe(0);
+      } else {
+        const { rows: [terms] } = await f.db.query<{ content_expires_at: Date }>(
+          'SELECT content_expires_at FROM marketplace_orders WHERE id=$1', [order.id]);
+        offsetMs = terms.content_expires_at.getTime() - Date.now() + 1000;
+      }
+      expect((await f.db.query('SELECT 1 FROM marketplace_service_cases WHERE order_id=$1', [order.id])).rowCount).toBe(0);
+      expect((await finance(mentor)).totals).toMatchObject({ retainedPayoutCents: 9000, settledPayoutCents: 0 });
+      const clock = f.app.marketplaceCalendarClock;
+      expect(await runMarketplacePayoutJob(f.db, { clock })).toBe(true);
+      expect(await payoutJob(order)).toMatchObject({ state: 'held' });
+      expect(await reconcileMarketplaceServiceCases(f.db, { clock })).toMatchObject({ observed: 1 });
+      expect(await reconcileMarketplaceServiceCases(f.db, { clock })).toMatchObject({ observed: 0 });
+      const { rows: [serviceCase] } = await f.db.query<{ id: string }>(
+        "SELECT id FROM marketplace_service_cases WHERE order_id=$1 AND reason='mentor_suspended' AND status='open'", [order.id]);
+      expect((await f.db.query(`SELECT reason,source_key,meeting_number,booking_id
+        FROM marketplace_service_case_facts WHERE case_id=$1`, [serviceCase.id])).rows).toEqual([{
+        reason: 'mentor_suspended', source_key: expect.stringMatching(/^suspended:/u), meeting_number: null, booking_id: null,
+      }]);
+      const path = '/api/backoffice/marketplace/cases/' + serviceCase.id;
+      const detail = await f.call(operator, path);
+      expect(detail.statusCode, detail.body).toBe(200);
+      expect(detail.json()).toMatchObject({ evidence: null, narratives: [], facts: [], canWriteNarrative: false });
+      const decided = await f.call(operator, path + '/decision', 'POST', {
+        action: 'close_without_refund', releasePayout: true, reasonCode: 'retained_receipt',
+        clientKey: randomUUID(), expectedRevision: detail.json().case.revision,
+      });
+      expect(decided.statusCode, decided.body).toBe(200);
+      expect(decided.json()).toMatchObject({ decision: { reasonCode: 'retained_receipt' }, evidence: null, narratives: [] });
+      expect(await runMarketplacePayoutJob(f.db, { clock })).toBe(true);
+      expect((await finance(mentor)).totals).toMatchObject({ retainedPayoutCents: 0, settledPayoutCents: 9000 });
+    },
+  );
+
+  it('bounds failures per payout cycle, then authorizes one auditable requeue and one settlement', async () => {
+    const { order, operator, mentor, customer } = await setup();
     await decide(order, await openCase(order), operator, true);
     await f.db.query(`CREATE FUNCTION fail_simulated_payout() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN RAISE EXCEPTION 'synthetic transaction failure'; END;
@@ -279,5 +327,37 @@ describe('AV15 simulated marketplace finance', () => {
     expect(await payoutJob(order)).toEqual({ state: 'failed', attempts: 4, lease_token: null });
     expect(await runMarketplacePayoutJob(f.db, { clock: async () => new Date(start + 90_000) })).toBe(false);
     expect((await f.db.query('SELECT 1 FROM marketplace_payout_entries WHERE order_id=$1', [order.id])).rowCount).toBe(0);
+    expect((await finance(mentor)).totals).toMatchObject({ failedPayoutCents: 9000, awaitingPayoutCents: 0, retainedPayoutCents: 0 });
+
+    const failedPath = payoutOperatorPath + '/failed?page=1&pageSize=1';
+    expect((await f.call(customer, failedPath)).statusCode).toBe(403);
+    const failed = await f.call(operator, failedPath);
+    expect(failed.statusCode, failed.body).toBe(200);
+    expect(failed.json<MarketplaceFailedPayoutPage>()).toEqual({ page: 1, pageSize: 1, hasMore: false, jobs: [{
+      orderId: order.id, serviceType: 'human_review', attempts: 4, generation: 1, failedAt: new Date(start + 7700).toISOString(),
+    }] });
+
+    const retryPath = payoutOperatorPath + '/' + order.id + '/retry';
+    const input = { expectedGeneration: 1, clientKey: randomUUID() };
+    expect((await f.call(customer, retryPath, 'POST', input)).statusCode).toBe(403);
+    await expect(locked(order, db => retryMarketplacePayoutTx(db, order, {
+      ...input, actorOrgId: operator.orgId, actorId: operator.userId,
+    }, false))).rejects.toMatchObject({ statusCode: 409 });
+    const replayed = await Promise.all([f.call(operator, retryPath, 'POST', input), f.call(operator, retryPath, 'POST', input)]);
+    expect(replayed.map(response => response.statusCode)).toEqual([200, 200]);
+    expect(replayed.map(response => response.json<MarketplacePayoutRetryResult>().replay).sort()).toEqual([false, true]);
+    expect((await f.call(operator, retryPath, 'POST', { ...input, expectedGeneration: 2 })).statusCode).toBe(409);
+    expect((await f.call(operator, retryPath, 'POST', { ...input, clientKey: randomUUID() })).statusCode).toBe(409);
+    expect((await f.db.query(`SELECT actor_user_id,previous_generation,generation FROM marketplace_payout_retries WHERE order_id=$1`,
+      [order.id])).rows).toEqual([{ actor_user_id: operator.userId, previous_generation: 1, generation: 2 }]);
+    expect((await finance(mentor)).totals).toMatchObject({ failedPayoutCents: 0, awaitingPayoutCents: 9000 });
+
+    await f.db.query('DROP TRIGGER fail_simulated_payout ON marketplace_payout_entries');
+    await Promise.all([runMarketplacePayoutJob(f.db), runMarketplacePayoutJob(f.db)]);
+    expect(await payoutJob(order)).toEqual({ state: 'settled', attempts: 1, lease_token: null });
+    expect((await f.call(operator, retryPath, 'POST', input)).json<MarketplacePayoutRetryResult>())
+      .toEqual({ orderId: order.id, generation: 2, replay: true });
+    expect((await f.db.query('SELECT kind,payout_delta_cents FROM marketplace_payout_entries WHERE order_id=$1', [order.id])).rows)
+      .toEqual([{ kind: 'settlement', payout_delta_cents: 9000 }]);
   });
 });

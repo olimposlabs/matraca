@@ -1,3 +1,5 @@
+import type { MarketplaceService } from './marketplace-access.js';
+
 export interface MarketplaceFinanceTotals {
   currency: 'BRL';
   capturedGrossCents: number;
@@ -6,6 +8,7 @@ export interface MarketplaceFinanceTotals {
   mentorNetCents: number;
   awaitingPayoutCents: number;
   retainedPayoutCents: number;
+  failedPayoutCents: number;
   settledPayoutCents: number;
   compensationCents: number;
 }
@@ -31,4 +34,25 @@ export interface MarketplaceMentorFinancePage {
   pageSize: number;
   hasMore: boolean;
   simulated: true;
+}
+
+export interface MarketplaceFailedPayoutJob {
+  orderId: string;
+  serviceType: MarketplaceService;
+  attempts: number;
+  generation: number;
+  failedAt: string;
+}
+
+export interface MarketplaceFailedPayoutPage {
+  jobs: MarketplaceFailedPayoutJob[];
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+export interface MarketplacePayoutRetryResult {
+  orderId: string;
+  generation: number;
+  replay: boolean;
 }
