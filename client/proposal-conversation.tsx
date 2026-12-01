@@ -237,25 +237,35 @@ export function ProposalConversation({
         </>
       )}
       {report && (
-        <ReportForm
+        <ConversationReportForm
           key={`${report.messageId}:${report.version}`}
-          proposalId={proposalId}
-          target={report}
+          endpoint={path + '/reports'}
+          messageId={report.messageId}
+          proposalVersion={report.version}
+          label={report.messageId ? 'Denunciar esta mensagem' : 'Denunciar esta proposta'}
           close={() => setReport(null)}
         />
       )}
-      {reports && <OwnReports proposalId={proposalId} />}
+      {reports && <ConversationReportHistory endpoint={path + '/reports'} />}
     </section>
   );
 }
-function ReportForm({
-  proposalId,
-  target,
+export function ConversationReportForm({
+  endpoint,
+  messageId,
+  proposalVersion,
+  label,
   close,
+  sentReport,
+  disabled = false,
 }: {
-  proposalId: string;
-  target: { messageId: string | null; version: number };
+  endpoint: string;
+  messageId: string | null;
+  proposalVersion?: number;
+  label: string;
   close: () => void;
+  sentReport?: () => void;
+  disabled?: boolean;
 }) {
   const [category, setCategory] = useState<ReportCategory>('spam'),
     [description, setDescription] = useState('');
@@ -265,23 +275,24 @@ function ReportForm({
   const key = useCommandKey();
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || disabled || !description.trim()) return;
     const payload = {
-      expectedProposalVersion: target.version,
-      messageId: target.messageId,
+      ...(proposalVersion === undefined ? {} : { expectedProposalVersion: proposalVersion }),
+      messageId,
       category,
       description: description.trim(),
     };
     setPending(true);
     setError(null);
     try {
-      await apiJson(`/api/marketplace/proposals/${proposalId}/reports`, {
+      await apiJson(endpoint, {
         method: 'POST',
         body: { ...payload, clientKey: key.forPayload(payload) },
       });
       key.acknowledged();
       setSent(true);
       setDescription('');
+      sentReport?.();
     } catch (cause) {
       setError(mentorError(cause));
     } finally {
@@ -290,11 +301,11 @@ function ReportForm({
   }
   return (
     <div className="request-notice">
-      <h3>{target.messageId ? 'Denunciar esta mensagem' : 'Denunciar esta proposta'}</h3>
+      <h3>{label}</h3>
       {sent ? (
         <>
           <p role="status">Denúncia enviada para análise. Ela não é mostrada à outra pessoa.</p>
-          <button className="button button-secondary" onClick={close}>
+          <button className="button button-secondary" type="button" onClick={close}>
             Fechar denúncia
           </button>
         </>
@@ -305,6 +316,7 @@ function ReportForm({
             <select
               aria-label="Categoria da denúncia"
               value={category}
+              disabled={pending || disabled}
               onChange={(event) => setCategory(event.target.value as ReportCategory)}
             >
               {Object.entries(reportCategories).map(([value, label]) => (
@@ -317,15 +329,17 @@ function ReportForm({
           <label className="request-input">
             Motivo da denúncia
             <textarea
+              aria-label="Motivo da denúncia"
               required
               maxLength={MARKETPLACE_INTERACTION_LIMITS.reportLength}
               value={description}
+              disabled={pending || disabled}
               onChange={(event) => setDescription(event.target.value)}
             />
           </label>
           <MentorError error={error} />
           <div className="avulso-actions">
-            <button className="button button-primary" disabled={pending || !description.trim()}>
+            <button className="button button-primary" disabled={pending || disabled || !description.trim()}>
               Enviar denúncia
             </button>
             <button className="button button-secondary" type="button" disabled={pending} onClick={close}>
@@ -337,10 +351,14 @@ function ReportForm({
     </div>
   );
 }
-function OwnReports({ proposalId }: { proposalId: string }) {
+type ConversationHistoryPage = Omit<ReportsPage, 'reports'> & {
+  reports: Array<ReportsPage['reports'][number] & { origin?: 'proposal' | 'order' }>;
+};
+
+export function ConversationReportHistory({ endpoint }: { endpoint: string }) {
   const [page, setPage] = useState(1),
-    request = useJourneyRead<ReportsPage>(
-      `/api/marketplace/proposals/${proposalId}/reports?page=${page}&pageSize=20`,
+    request = useJourneyRead<ConversationHistoryPage>(
+      `${endpoint}?page=${page}&pageSize=20`,
     );
   return !request.data || request.error ? (
     <RequestState error={request.error} retry={request.retry} label="suas denúncias" />
@@ -350,6 +368,7 @@ function OwnReports({ proposalId }: { proposalId: string }) {
       {request.data.reports.map((report) => (
         <p key={report.id}>
           {reportCategories[report.category]} · {reportStates[report.status]} · {mentorDate(report.createdAt)}
+          {report.origin && <> · {report.origin === 'proposal' ? 'Proposta contratada' : 'Pedido'}</>}
         </p>
       ))}
       {!request.data.reports.length && <p>Nenhuma denúncia enviada por você nesta conversa.</p>}
