@@ -27,7 +27,7 @@ A PR #36 foi integrada na main em `eef5478c6e9eb777ac0ca3303c2eb3fd9dbb25c0`, ap
 | AV13 | Concluída tecnicamente | PR #79, merge `07134bd`; fechamento PR #80, merge `5b2bc12`; CI e revisões verdes, 148 regressões e nove verificações Chromium no merge |
 | AV14 | Concluída tecnicamente | PR #81, merge `c6b2a3f`; fechamento PR #82, merge `8a18452`; CI e revisões verdes, 118 regressões e 12 verificações Chromium no merge |
 | AV15 | Concluída tecnicamente | PR #83, merge `20a3803`; CI e revisões verdes, 121 regressões e 33 verificações Chromium no merge |
-| AV16 | Em implementação | Base `1c67ff4`, reputação, curadoria, funil e continuidade da prática |
+| AV16 | Integrada e validada | PR #85, merge `4c79007`; CI e revisões verdes, 169 regressões e 39 verificações Chromium no merge |
 | AV17 | Aguardando a AV16 | Aceite técnico integrado e entrega para homologação posterior |
 
 #### AV01 — baseline e fronteiras
@@ -363,6 +363,12 @@ O funil mede eventos do Matraca por período, separa a origem dos dados e o prov
 As migrações 039–041 acrescentam reputação, curadoria e eventos do funil. O pedido exibe avaliação após aceite e um próximo passo de prática conforme a preferência do cliente. O backoffice permite revisar o conteúdo denunciado e a versão pública sujeita à curadoria. O painel de métricas distingue origem dos dados, provedor e operações financeiras simuladas. Os metadados usam conteúdo geral e o piloto local declara `noindex`. [Guia](GUIA_DO_PILOTO.md#avaliações-públicas-e-continuidade-da-prática) · [Operações](OPERATIONS.md#curadoria-reputação-e-métricas-avulsas) · [Contrato de métricas](technical/OPERATIONS_CONSOLE.md#funil-da-jornada-avulsa)
 
 A revisão independente identificou que o histórico da curadoria precisava exigir o papel proprietário na manutenção. A guarda no banco preserva a ocultação e a invalidação dos checkouts perante o papel restrito. As telas reconsultam curadoria e reputação ao voltar à aba. Após uma decisão concorrente, o formulário preserva a justificativa e exige a escolha explícita da nova ação. [PR #85](https://github.com/olimposlabs/matraca/pull/85)
+
+No head `deb5f1bc7ae2de6c425b2c4f4fa14483fcbcbfa2`, passaram 1010 testes em 92 arquivos, lint, tipos, build, CSP, HMR e oito critérios Chromium. A atualização sintética de 038 para 041 preservou o pedido, o aceite e a preparação. A versão nova aceitou a avaliação daquele pedido e a coleta iniciou com o funil vazio. O ensaio verificou restauração e a proteção da curadoria com a conexão restrita. Os 25 roteiros Linux passaram na PR. [CI da PR](https://github.com/olimposlabs/matraca/actions/runs/46564493747) · [Business E2E da PR](https://github.com/olimposlabs/matraca/actions/runs/46564493721)
+
+A segunda revisão independente confirmou os ajustes no head exato, com 12 testes dirigidos de PostgreSQL e a validação do roteiro de interface. O Codex encerrou sem achados antes do limite de cinco minutos. [Solicitação](https://github.com/olimposlabs/matraca/pull/85#issuecomment-7299104864) · [Veredito Codex](https://github.com/olimposlabs/matraca/pull/85#issuecomment-7299142398)
+
+A integração em `4c7900776f865b94ec03bc25dc26d18248599dd9` preservou a árvore `c3c006b37da869958e865a840dd39822b7e22735`. Passaram 169 testes em 15 arquivos e 39 verificações em três roteiros Chromium de avaliação humana, financeiro e qualidade. Build, migrações, restauração e papéis restritos passaram. A integração acionou CI e Business E2E na main. Deploy não aplicável. A homologação manual permanece posterior. [CI da main](https://github.com/olimposlabs/matraca/actions/runs/46566071858) · [Business E2E da main](https://github.com/olimposlabs/matraca/actions/runs/46566071872)
 
 ### Planejamento da jornada avulsa e marketplace · 30/11/2026
 
