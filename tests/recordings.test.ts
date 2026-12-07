@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../server/app.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { emptyCourse, type CourseDocument } from '../server/course-model.js';
@@ -146,6 +146,28 @@ describe('gravações privadas e upload real', () => {
       await expect(stat(resumable.storage.path(`${key}-parts`))).rejects.toMatchObject({ code: 'ENOENT' });
     }
     expect((await db.query('SELECT id FROM recordings WHERE student_id=$1', [student.userId])).rowCount).toBe(0);
+  });
+
+  it('remove a cópia incompleta antes de remontar a mídia', async () => {
+    const student = await actor();
+    const { manifest, parts } = uploadManifest(video);
+    const { id } = (await uploadJson(student, uploadRoot, manifest)).json() as { id: string };
+    expect((await uploadPart(student, id, 1, parts[0])).statusCode).toBe(200);
+    const key = `recordings/${student.orgId}/${student.userId}/${id}`;
+    await writeFile(resumable.storage.path(key), video);
+    const put = resumable.storage.put.bind(resumable.storage);
+    const write = vi.spyOn(resumable.storage, 'put').mockImplementationOnce(async (...args) => {
+      await expect(stat(resumable.storage.path(key))).rejects.toMatchObject({ code: 'ENOENT' });
+      return put(...args);
+    });
+    try {
+      const response = await uploadJson(student, `${uploadRoot}/${id}/complete`, manifest);
+      expect(response.statusCode, response.payload).toBe(200);
+      expect(response.json().recording.id).toBe(id);
+      expect(write).toHaveBeenCalledOnce();
+    } finally {
+      write.mockRestore();
+    }
   });
 
   it('recusa duração acima do diagnóstico na finalização e libera a reserva', async () => {

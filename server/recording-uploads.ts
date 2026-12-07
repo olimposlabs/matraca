@@ -232,6 +232,8 @@ export async function registerRecordingUploads(app: FastifyInstance) {
           for (let part = 1; part <= manifest.partHashes.length; part++) yield* app.storage.read(partKey(upload, part));
         }
         await app.storage.removeUploadTemporary(key);
+        // An interrupted validation may have assembled bytes without committing the recording.
+        await app.storage.removeUploadObject(key);
         const { size } = await app.storage.put(key, Readable.from(fragments()), { bytes: manifest.bytes, signal: deadline.signal });
         if (size !== manifest.bytes) throw new RecordingError(422, 'O arquivo final ficou incompleto.');
         const media = await probeMedia(app.storage.path(key), {
