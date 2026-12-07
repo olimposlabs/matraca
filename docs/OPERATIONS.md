@@ -1,6 +1,6 @@
 # Operações
 
-O remoto é olimposlabs/matraca no GitHub. Integração usa main e trabalho usa branches codex/. O fundador autorizou PR, revisão Codex e merge. Não existe deploy nesta execução. AWS e o pipeline de deploy serão configurados posteriormente.
+O remoto é olimposlabs/matraca no GitHub. Integração usa main e trabalho usa branches codex/. O fundador autorizou PR, revisão Codex e merge. A infraestrutura da aplicação na AWS e o pipeline de deploy pertencem à etapa seguinte.
 
 ## Ambiente local
 
@@ -22,6 +22,21 @@ Em uma instalação com acesso a repositórios selecionados, inclua `olimposlabs
 - Deploy manual, mutação de produção, acesso a segredos e operações destrutivas exigem a autorização e o preflight aplicáveis. Commit, PR, revisão e merge não ampliam essa autorização.
 - Confirme os nomes das branches antes de usá-las. Só configure deploy automático quando houver uma decisão aprovada que estabeleça esse fluxo.
 - Execute somente comandos de deploy confirmados no projeto. Registre aqui os procedimentos e os filtros efetivos de CI/CD assim que existirem. Para promoção no SPI, siga o [protocolo SPI](SMART_PHASES_IMPLEMENTATION.md).
+
+### Contas AWS do Matraca IA
+
+Em 07/12/2026, a sessão existente do IAM Identity Center confirmou pelo STS a identidade da gerenciadora. O preflight conferiu a cota, a ausência de duplicatas e a OU pai `Workloads`. As consultas de landing zones e portfólios retornaram vazias. O provisionamento usou AWS Organizations direto após a confirmação do recebimento nos dois endereços.
+
+O preflight conferiu tipos de política habilitados na raiz com `ListRoots` e anexos diretos na raiz e em `Workloads` com `ListPoliciesForTarget`. A consulta de anexos foi repetida na OU de destino. [Tipos habilitados na raiz](https://docs.aws.amazon.com/organizations/latest/APIReference/API_ListRoots.html) · [Políticas anexadas](https://docs.aws.amazon.com/organizations/latest/APIReference/API_ListPoliciesForTarget.html)
+
+| Ambiente | Região prevista | Solicitação de criação | Conta e estado | Resultado SSO |
+| --- | --- | --- | --- | --- |
+| Matraca IA DEV | `us-east-1` | `car-8e90cae2276742d68ad20f168cc9d200` · `SUCCEEDED` | `767479119152` · `ACTIVE` | `ce6be5c7-57d6-48ac-b2b9-71b1b4e5f886` · `SUCCEEDED`. Acesso validado por STS. |
+| Matraca IA PROD | `sa-east-1` | `car-6933e2f26dc348edbc788384d84e0c5e` · `SUCCEEDED` | `802075843934` · `ACTIVE` | `a96aa4c3-a32b-43c3-9a31-bfa92c510356` · `SUCCEEDED`. Acesso validado por STS. |
+
+As duas contas estão na OU `Workloads / Matraca IA` (`ou-njd0-aq1wvx95`). As tags verificadas são `Project=Matraca IA`, `Owner=OlimposLabs` e `Environment=dev` ou `prod`. O acesso inicial foi atribuído ao grupo `AWS-Admins` com o permission set `AdministratorAccess`. O STS retornou a identidade SSO na própria DEV antes da solicitação da PROD e confirmou o acesso na PROD após a atribuição.
+
+Os contatos alternativos aguardam os dados do fundador. A infraestrutura da aplicação e o deploy têm escopo próprio.
 
 ## Interface compilada
 

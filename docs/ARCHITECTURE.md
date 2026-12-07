@@ -17,7 +17,7 @@ O fundador aprovou o plano em 10 de novembro de 2026 e definiu AWS como destino 
 | E-mail e pagamento | Caixa de e-mail local e eventos idempotentes de pagamento simulado |
 | Testes | Vitest, Playwright e verificações de tipos, lint e build |
 
-A mudança evita acoplar o piloto a uma nuvem diferente da escolhida pelo fundador. Os adaptadores AWS, políticas de acesso, filas, armazenamento e banco produtivo exigirão projeto e validação próprios. Não há conta ou recurso AWS criado nesta execução.
+A mudança evita acoplar o piloto a uma nuvem diferente da escolhida pelo fundador. As contas AWS DEV e PROD foram provisionadas e tiveram o acesso validado separadamente. Os adaptadores AWS, acessos da aplicação, filas, armazenamento e banco produtivo exigirão projeto e validação próprios. [Contas AWS do Matraca IA](OPERATIONS.md#contas-aws-do-matraca-ia)
 
 ## Fronteiras
 
