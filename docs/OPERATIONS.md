@@ -23,6 +23,19 @@ Em uma instalação com acesso a repositórios selecionados, inclua `olimposlabs
 - Confirme os nomes das branches antes de usá-las. Só configure deploy automático quando houver uma decisão aprovada que estabeleça esse fluxo.
 - Execute somente comandos de deploy confirmados no projeto. Registre aqui os procedimentos e os filtros efetivos de CI/CD assim que existirem. Para promoção no SPI, siga o [protocolo SPI](SMART_PHASES_IMPLEMENTATION.md).
 
+### Preflight de contas AWS do Matraca IA em 07/12/2026
+
+A consulta pela sessão existente do IAM Identity Center confirmou a identidade no STS, a organização, a gerenciadora e a OU pai `Workloads`. A cota observada comporta as duas contas. A busca por contas, solicitações rastreadas e convites não encontrou duplicatas do Matraca IA. As consultas de landing zones do Control Tower e portfólios do Account Factory retornaram vazias. O fluxo previsto usa AWS Organizations direto.
+
+O preflight conferiu tipos de política habilitados na raiz com `ListRoots` e anexos diretos na raiz e em `Workloads` com `ListPoliciesForTarget`. O campo legado `AvailablePolicyTypes` e o catálogo de políticas são evidências separadas. O grupo e o conjunto de permissões SSO aprovados estão disponíveis. [Tipos habilitados na raiz](https://docs.aws.amazon.com/organizations/latest/APIReference/API_ListRoots.html) · [Políticas anexadas](https://docs.aws.amazon.com/organizations/latest/APIReference/API_ListPoliciesForTarget.html)
+
+| Ambiente | Região prevista | Solicitação e conta | OU e tags | Atribuição SSO e acesso |
+| --- | --- | --- | --- | --- |
+| Matraca IA DEV | `us-east-1` | Pendente da confirmação dos dois endereços de e-mail. Nenhum ID emitido. | `Workloads / Matraca IA` e tags aprovadas pendentes de aplicação. | Atribuição e validação por STS pendentes. |
+| Matraca IA PROD | `sa-east-1` | Pendente da validação da DEV. Nenhum ID emitido. | Mesmo destino da DEV e tags de PROD pendentes de aplicação. | Atribuição e validação por STS pendentes. |
+
+Foram feitas somente leituras na AWS. A OU de destino ainda precisa ser criada sob `Workloads`. O registro da execução deverá vincular cada ID de solicitação e conta a seu estado, OU, tags e resultado observado da validação SSO. Os contatos alternativos aguardam os dados do fundador.
+
 ## Interface compilada
 
 Depois de `npm run build`, `APP_PUBLIC_PORT=3001 npm start` serve API e interface na porta3001. O servidor local deve estar livre nessa porta; encerre a execução dev correspondente antes de usar esse modo. A porta pública orienta os links da mailbox. A rota de frontend não converte caminhos /api inexistentes em HTML.
