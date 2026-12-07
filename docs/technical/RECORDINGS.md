@@ -73,3 +73,26 @@ Os testes de integração da fase usam schema PostgreSQL e diretório temporári
 A migração 017 contabiliza bytes privados e reservas de gravações, logos, anexos e cópias. Cada solicitação reserva antes de ler multipart. Tentativas admitidas contam por 24 horas, inclusive quando o arquivo falha na validação. Concluir grava o objeto e encerra sua reserva na mesma transação de metadados. Recepção tem limite de dois minutos e reservas vencem em cinco. A API reconcilia expiradas em lotes a cada minuto, verificando referências antes de remover restos.
 
 Limites iniciais por pessoa na organização, organização e instância são 2, 8 e 24 GiB e 120, 600 e 2000 objetos admitidos por 24 horas. A reserva conserva também um piso de 256 MiB livres. Configure `UPLOAD_ACTOR_BYTES`, `UPLOAD_ORG_BYTES`, `UPLOAD_INSTANCE_BYTES`, `UPLOAD_ACTOR_COUNT_24H`, `UPLOAD_ORG_COUNT_24H`, `UPLOAD_INSTANCE_COUNT_24H` e `UPLOAD_FREE_BYTES_FLOOR` antes de iniciar a API. Use uma única base de orçamento para as instâncias que compartilham o mesmo diretório. Mantenha o limite individual por tipo de arquivo.
+
+### Envio retomável local para DEV
+
+Inicie o ambiente local com `MATRACA_RESUMABLE_UPLOADS=1 npm run dev` após aplicar a migração 042. O estúdio passa a usar partes de 8 MiB, com máximo de 100 MiB por arquivo, 30 segundos no diagnóstico e cinco minutos no fluxo livre ou de curso. A configuração pode reduzir os limites da atividade. A opção desligada restaura o envio multipart habitual.
+
+| Rota autenticada do aluno | Contrato |
+| --- | --- |
+| `POST /api/recordings/uploads` | Recebe `clientKey`, metadados, nome, bytes e SHA-256 de cada parte. A repetição da mesma intenção retorna o identificador e as partes já recebidas. |
+| `GET /api/recordings/uploads/:id` | Retorna estado, partes confirmadas e vencimento. |
+| `PUT /api/recordings/uploads/:id/parts/:part` | Recebe bytes com `Content-Type: application/octet-stream`. Verifica tamanho e checksum. A numeração começa em 1. |
+| `POST /api/recordings/uploads/:id/complete` | Recebe o manifesto original, conclui a validação e retorna a gravação. A repetição devolve o mesmo registro durante a janela do recibo. |
+| `DELETE /api/recordings/uploads/:id` | Cancela um envio incompleto e libera o espaço reservado. |
+
+A intenção permanece aberta por 30 minutos. Para retomar após recarregar, selecione o mesmo arquivo na mesma aba e use o mesmo objetivo e atividade. O navegador guarda apenas o identificador da tentativa associado à impressão digital do manifesto. Partes e originais provisórios ficam no filesystem privado. Abortos e expiração são reconciliados pela reserva local. Ao concluir, o recibo tem validade de 24 horas e os fragmentos são removidos. A quota reserva até duas vezes o tamanho do arquivo durante a montagem. A mídia incompleta fica fora das rotas de leitura e de avaliação. O expurgo explícito inclui intenções, recibos e partes da conta selecionada.
+
+O transporte S3, a versão imutável dos objetos e as rotas autorizadas em AWS pertencem às próximas fases. A superfície de DEV precisa começar fechada e admitir somente os fluxos que tiverem armazenamento e autorização validados.
+
+| Consumidor local | Dependências a portar ou manter desabilitadas em AWS |
+| --- | --- |
+| Gravações e relatórios de IA | Upload, validação, reprodução por faixas, derivação de mídia, execução FFmpeg e expurgo. |
+| Logos, materiais de curso e fotos de mentor | Transformação, assinatura de tipo, cópia de versões, leitura e retenção dos arquivos. |
+| Materiais e avaliações humanas | Cópia e leitura em `marketplace-material-leases`, `marketplace-human-review-access`, `marketplace-human-reviews` e `marketplace-review-checkout`. Preservar a revogação durante leitura ativa antes de liberar acesso. |
+| Operação e retenção | Inventário, expurgo, reservas de espaço local e caixa de e-mail simulada. |

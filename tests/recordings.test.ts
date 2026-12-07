@@ -1,18 +1,20 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import ffmpeg from '@ffmpeg-installer/ffmpeg';
 import type { FastifyInstance } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../server/app.js';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { emptyCourse, type CourseDocument } from '../server/course-model.js';
 import { createDatabase } from '../server/db.js';
+import { recordingUploadLimits } from '../server/recording-uploads.js';
+import { applyPrivacy, privacyPlan } from '../server/privacy-retention.js';
 
 interface Actor { orgId: string; userId: string; host: string; cookie: string }
 interface UploadMetadata { purpose: 'free' | 'diagnostic' | 'course'; source: 'upload' | 'capture'; objective?: string; scenario?: string; enrollmentId?: string; unitId?: string }
@@ -22,7 +24,7 @@ const headers = (actor: Actor) => ({ host: actor.host, cookie: actor.cookie, ori
 
 describe('gravações privadas e upload real', () => {
   const schema = `recordings_test_${randomUUID().replaceAll('-', '')}`;
-  let app: FastifyInstance, db: ReturnType<typeof createDatabase>, control: ReturnType<typeof createDatabase>;
+  let app: FastifyInstance, resumable: FastifyInstance, db: ReturnType<typeof createDatabase>, control: ReturnType<typeof createDatabase>;
   let root: string, databaseUrl: string, address: string | undefined;
   let video: Buffer, audio: Buffer, capture: Buffer, longAudio: Buffer, fiveMinutes: Buffer, tooLong: Buffer;
 
@@ -36,6 +38,7 @@ describe('gravações privadas e upload real', () => {
     for (const name of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) await db.query(await readFile(new URL(name, migrations), 'utf8'));
     root = await mkdtemp(join(tmpdir(), 'matraca-recordings-'));
     app = await createApp({ databaseUrl, storageRoot: join(root, 'objects') });
+    resumable = await createApp({ databaseUrl, storageRoot: join(root, 'objects'), resumableRecordings: true });
     const generate = async (name: string, args: string[]) => {
       const path = join(root, name);
       await run(ffmpeg.path, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', ...args, path]);
@@ -49,7 +52,7 @@ describe('gravações privadas e upload real', () => {
     capture = await readFile(new URL('./fixtures/media/media-recorder.webm', import.meta.url));
   }, 20_000);
   afterAll(async () => {
-    await app?.close(); await db?.close();
+    await app?.close(); await resumable?.close(); await db?.close();
     if (control) { try { await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } finally { await control.close(); } }
     if (root) await rm(root, { recursive: true, force: true });
   });
@@ -65,6 +68,136 @@ describe('gravações privadas e upload real', () => {
   }
   const get = (who: Actor, path: string, extra = {}) => app.inject({ method: 'GET', url: path, headers: { ...headers(who), ...extra } });
   const json = (who: Actor, path: string, payload: object) => app.inject({ method: 'POST', url: path, headers: headers(who), payload });
+  const uploadRoot = '/api/recordings/uploads';
+  const uploadJson = (who: Actor, path: string, payload: object) =>
+    resumable.inject({ method: 'POST', url: path, headers: headers(who), payload });
+  const uploadPart = (who: Actor, id: string, part: number, payload: Buffer) =>
+    resumable.inject({ method: 'PUT', url: `${uploadRoot}/${id}/parts/${part}`, payload,
+      headers: { ...headers(who), 'content-type': 'application/octet-stream' } });
+  function uploadManifest(file: Buffer, metadata: UploadMetadata = free) {
+    const parts: Buffer[] = [];
+    for (let offset = 0; offset < file.length; offset += recordingUploadLimits.partBytes) {
+      parts.push(file.subarray(offset, offset + recordingUploadLimits.partBytes));
+    }
+    return {
+      parts,
+      manifest: { clientKey: randomUUID(), filename: 'synthetic.mp4', metadata, bytes: file.length,
+        partHashes: parts.map(part => createHash('sha256').update(part).digest('hex')) },
+    };
+  }
+
+  it('retoma até 100 MiB, valida as partes e grava uma única mídia privada', async () => {
+    const student = await actor(), other = await actor();
+    const { maximumBytes } = recordingUploadLimits;
+    const synthetic = Buffer.alloc(maximumBytes);
+    video.copy(synthetic);
+    synthetic.writeUInt32BE(synthetic.length - video.length, video.length);
+    synthetic.write('free', video.length + 4, 'ascii');
+    const { manifest, parts } = uploadManifest(synthetic);
+    const options = await resumable.inject({ method: 'GET', url: '/api/recordings/options?purpose=free', headers: headers(student) });
+    expect(options.json()).toMatchObject({ constraints: { maximumBytes }, upload: { partBytes: recordingUploadLimits.partBytes } });
+    const begins = await Promise.all([uploadJson(student, uploadRoot, manifest), uploadJson(student, uploadRoot, manifest)]);
+    expect(begins.map(reply => reply.statusCode).sort()).toEqual([200, 201]);
+    const id = begins[0].json().id as string;
+    expect(begins[1].json().id).toBe(id);
+    expect((await uploadJson(student, uploadRoot, { ...manifest, bytes: maximumBytes + 1 })).statusCode).toBe(400);
+    expect((await uploadPart(student, id, 1, parts[0])).json().receivedParts).toEqual([1]);
+    expect((await uploadPart(student, id, 1, parts[0])).json().receivedParts).toEqual([1]);
+    expect((await uploadPart(student, id, 2, Buffer.alloc(parts[1].length, 1))).statusCode).toBe(422);
+    expect((await resumable.inject({ method: 'GET', url: `${uploadRoot}/${id}`, headers: headers(other) })).statusCode).toBe(404);
+    expect((await get(student, `/api/recordings/${id}/media`)).statusCode).toBe(404);
+    expect((await uploadJson(student, `${uploadRoot}/${id}/complete`, manifest)).statusCode).toBe(409);
+    expect((await uploadJson(student, uploadRoot, manifest)).json().receivedParts).toEqual([1]);
+    for (const [index, part] of parts.entries()) {
+      if (index === 0) continue;
+      expect((await uploadPart(student, id, index + 1, part)).statusCode).toBe(200);
+    }
+    const results = await Promise.all(parts.slice(0, 2).map(() => uploadJson(student, `${uploadRoot}/${id}/complete`, manifest)));
+    for (const result of results) {
+      expect(result.statusCode, result.payload).toBe(200);
+      expect(result.json().recording).toMatchObject({ id, byteLength: maximumBytes, hasVideo: true });
+    }
+    expect((await db.query('SELECT id FROM recordings WHERE student_id=$1', [student.userId])).rowCount).toBe(1);
+    expect((await db.query('SELECT 1 FROM upload_reservations WHERE actor_id=$1', [student.userId])).rowCount).toBe(0);
+    const key = `recordings/${student.orgId}/${student.userId}/${id}`;
+    await expect(stat(resumable.storage.path(`${key}-parts`))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await get(student, `/api/recordings/${id}/media`, { range: 'bytes=0-15' })).statusCode).toBe(206);
+    expect((await get(other, `/api/recordings/${id}/media`, { range: 'bytes=0-15' })).statusCode).toBe(404);
+  }, 30_000);
+
+  it('limpa partes em cancelamento e expiração e impede a conclusão posterior', async () => {
+    const student = await actor();
+    for (const end of ['cancelled', 'expired']) {
+      const { manifest, parts } = uploadManifest(video);
+      const begin = await uploadJson(student, uploadRoot, manifest);
+      const id = begin.json().id as string;
+      const path = `${uploadRoot}/${id}`;
+      const key = `recordings/${student.orgId}/${student.userId}/${id}`;
+      expect((await uploadPart(student, id, 1, parts[0])).statusCode).toBe(200);
+      if (end === 'cancelled') {
+        expect((await resumable.inject({ method: 'DELETE', url: path, headers: headers(student) })).statusCode).toBe(204);
+      } else {
+        await db.query('UPDATE recording_uploads SET expires_at=now() WHERE id=$1', [id]);
+        await db.query('UPDATE upload_reservations SET expires_at=now() WHERE object_key=$1', [key]);
+        await resumable.uploads.reconcile();
+      }
+      expect((await resumable.inject({ method: 'GET', url: path, headers: headers(student) })).json().status).toBe(end);
+      expect((await uploadJson(student, `${path}/complete`, manifest)).statusCode).toBe(409);
+      await expect(stat(resumable.storage.path(`${key}-parts`))).rejects.toMatchObject({ code: 'ENOENT' });
+    }
+    expect((await db.query('SELECT id FROM recordings WHERE student_id=$1', [student.userId])).rowCount).toBe(0);
+  });
+
+  it('remove a cópia incompleta antes de remontar a mídia', async () => {
+    const student = await actor();
+    const { manifest, parts } = uploadManifest(video);
+    const { id } = (await uploadJson(student, uploadRoot, manifest)).json() as { id: string };
+    expect((await uploadPart(student, id, 1, parts[0])).statusCode).toBe(200);
+    const key = `recordings/${student.orgId}/${student.userId}/${id}`;
+    await writeFile(resumable.storage.path(key), video);
+    const put = resumable.storage.put.bind(resumable.storage);
+    const write = vi.spyOn(resumable.storage, 'put').mockImplementationOnce(async (...args) => {
+      await expect(stat(resumable.storage.path(key))).rejects.toMatchObject({ code: 'ENOENT' });
+      return put(...args);
+    });
+    try {
+      const response = await uploadJson(student, `${uploadRoot}/${id}/complete`, manifest);
+      expect(response.statusCode, response.payload).toBe(200);
+      expect(response.json().recording.id).toBe(id);
+      expect(write).toHaveBeenCalledOnce();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('recusa duração acima do diagnóstico na finalização e libera a reserva', async () => {
+    const student = await actor();
+    const { manifest, parts } = uploadManifest(longAudio, { purpose: 'diagnostic', source: 'upload' });
+    const { id } = (await uploadJson(student, uploadRoot, manifest)).json() as { id: string };
+    expect((await uploadPart(student, id, 1, parts[0])).statusCode).toBe(200);
+    expect((await uploadJson(student, `${uploadRoot}/${id}/complete`, manifest)).statusCode).toBe(422);
+    const path = `${uploadRoot}/${id}`;
+    expect((await resumable.inject({ method: 'GET', url: path, headers: headers(student) })).json().status).toBe('failed');
+    expect((await db.query('SELECT 1 FROM upload_reservations WHERE actor_id=$1', [student.userId])).rowCount).toBe(0);
+  });
+
+  it('expurga as partes pendentes do aluno selecionado e preserva o outro aluno', async () => {
+    const student = await actor(), other = await actor('student', student.orgId);
+    const { manifest, parts } = uploadManifest(video);
+    async function start(who: Actor) {
+      const { id } = (await uploadJson(who, uploadRoot, manifest)).json() as { id: string };
+      expect((await uploadPart(who, id, 1, parts[0])).statusCode).toBe(200);
+      return `recordings/${who.orgId}/${who.userId}/${id}`;
+    }
+    const selected = await start(student), preserved = await start(other);
+    const scope = { orgId: student.orgId, studentId: student.userId };
+    const plan = await privacyPlan(db, resumable.storage, scope);
+    expect(plan.recordingUploads).toBe(1);
+    await applyPrivacy(db, resumable.storage, scope, plan.fingerprint);
+    await expect(stat(resumable.storage.path(`${selected}-parts`))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect((await stat(resumable.storage.path(`${preserved}-parts/1`))).size).toBe(parts[0].byteLength);
+    expect((await db.query('SELECT id FROM recording_uploads WHERE student_id=$1', [student.userId])).rowCount).toBe(0);
+  });
   async function goal(who: Actor, objective: string) {
     const id = randomUUID();
     await db.query(`INSERT INTO practice_goals(id,org_id,user_id,client_key,fingerprint,objective)

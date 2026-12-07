@@ -14,6 +14,7 @@ import {
 } from './marketplace-material-retention.js';
 import { subjectOfSensitiveEvent } from './sensitive-access.js';
 import type { LocalStorage } from './storage.js';
+import { eraseRecordingUploads } from './recording-uploads.js';
 
 export type PrivacyScope = { orgId?: string; studentId?: string; userId?: string };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
@@ -190,7 +191,10 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
     WHERE ${scopeSql} AND ${reportAge}
       AND (response<>'' OR snapshot->>'title' IS DISTINCT FROM 'Conteúdo removido' OR snapshot->>'description' IS DISTINCT FROM '')
     ORDER BY id`);
-  const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history,
+  const recordingUploads = scope.orgId
+    ? await ids(`SELECT id FROM recording_uploads WHERE ${scopeSql} ORDER BY id`)
+    : [];
+  const selection = { media, reports, files, pending, contexts, metadata, tokens, sessions, access, mentoring, reviews, plans, history, recordingUploads,
     passwordCredentials, identityChallenges, mentorApplications, mentorAssets, mentorProfileEvents, mentorAssetAccess, mentorOffers, offerVersions,
     practiceGoals, clientOnboarding, goalRecordings,
     practiceRoutines,practiceTasks,practiceTaskEvents,practiceRecordings, marketplace, marketplaceMaterials };
@@ -206,6 +210,7 @@ async function snapshot(client: PoolClient, storage: LocalStorage, scope: Privac
         materialAccessEvents: marketplaceMaterials.access.length, materialReadLeases: marketplaceMaterials.leases.length,
       }, recordings: media.length, reports: reports.length, mailboxFiles: files.length,
       pendingRequests: pending.length, contexts: contexts.length, recordingMetadata: metadata.length,
+      ...(recordingUploads.length ? { recordingUploads: recordingUploads.length } : {}),
       authTokens: tokens.length, sessions: sessions.length, accessEvents: access.length,
       passwordCredentials: passwordCredentials.length, identityChallenges: identityChallenges.length,
       mentorApplications: mentorApplications.length, mentorProfiles: mentorProfiles.length, mentorAssets: mentorAssets.length,
@@ -288,6 +293,7 @@ async function applyManifest(db: Database, storage: LocalStorage, scope: Privacy
   });
   if (scope.orgId) {
     await waitForMarketplaceMaterialReaders(db, [], manifest.marketplaceMaterials.materials.map(row => row.id));
+    await eraseRecordingUploads(db, storage, manifest.recordingUploads);
   }
   for (const item of manifest.pending) await db.transaction(client => cancelEvaluationInTransaction(client,
     { requestId: item.id, orgId: item.org_id, studentId: item.student_id }, 'Retenção da gravação'));

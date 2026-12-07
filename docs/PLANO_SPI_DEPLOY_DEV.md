@@ -1,6 +1,6 @@
 # Primeiro deploy em DEV · plano SPI do Matraca IA
 
-**Estado em 07/12/2026** · Aprovado pelo fundador para execução na DEV com mídia sintética. A fase DEV01 está em andamento. A primeira criação de infraestrutura da aplicação está prevista em DEV04, após a validação local, o preflight da conta e a revisão do plano de mudanças.
+**Estado em 07/12/2026** · Aprovado pelo fundador para execução na DEV com mídia sintética. DEV01 foi integrada. Consulte o [registro do SPI](EXECUCAO_SPI.md) para o estado das fases seguintes. A primeira criação de infraestrutura da aplicação está prevista em DEV04.
 
 ## Ficha de aprovação
 

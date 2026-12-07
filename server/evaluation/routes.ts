@@ -268,7 +268,7 @@ export async function registerEvaluations(app: FastifyInstance, provider: 'mock'
     const response = await app.db.transaction(async client => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const result = await client.query<{ studentId: string; errorCode: string | null; report: unknown; status: string }>(
-        `SELECT ${summary},r.context->'criteria' AS criteria,r.context->'activity' AS activity,
+        `SELECT ${summary},r.updated_at AS "updatedAt",r.context->'criteria' AS criteria,r.context->'activity' AS activity,
            r.context->>'audienceScenario' AS "audienceScenario",er.report
          ${joined} WHERE r.id=$1 AND r.org_id=$2`,
         [params.data.id, actor.org.id],

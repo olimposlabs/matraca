@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { ArrowLeft, ArrowRight, AudioLines, Camera, Check, ChevronRight, Clock3, Download, FileAudio, Headphones, Mic, MonitorPlay, RefreshCw, ShieldCheck, Square, Trash2, Upload, Video, X } from 'lucide-react';
 import { apiJson, ApiError } from './api';
 import { useAuth } from './auth';
+import { startRecordingUpload, startResumableRecordingUpload } from './recording-upload';
 import './recordings.css';
 
 type Scenario = 'one_on_one' | 'executive' | 'audience';
@@ -20,6 +21,7 @@ interface Options {
   goal?: { id: string; revision: number; objective: string };
   practice?: { previousRecordingId: string | null; task: { id: string; title: string; revision: number } | null };
   suggestedObjective?: string;
+  upload?: { partBytes: number };
 }
 interface RecordingList { items: RecordingView[]; total: number; page: number; pageSize: number }
 interface StudioProps { purpose: Purpose; enrollmentId: string; unitId: string; contextSearch: string; renderActions?: (recording: RecordingView) => ReactNode }
@@ -126,7 +128,7 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
   const [source, setSource] = useState<'upload' | 'capture'>('upload');
   const [previewUrl, setPreviewUrl] = useState('');
   const [previewSeconds, setPreviewSeconds] = useState<number | null>(null);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadProgress, setUploadProgress] = useState<{ percent: number; bytes?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<RecordingView | null>(null);
@@ -139,7 +141,7 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
   const fileRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const requestRef = useRef<XMLHttpRequest | null>(null);
+  const requestRef = useRef<ReturnType<typeof startRecordingUpload> | null>(null);
   const alive = useRef(true);
   const attempt = useRef(0);
   const startedAt = useRef(0);
@@ -308,44 +310,44 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
   }
   async function upload() {
     if (!file || !options || busy || requestRef.current || tooLong || fileTooLarge || purpose === 'free' && !objective.trim()) return;
-    setPhase('uploading'); setError(null); setNotice(null); setUploadProgress(0);
-    const body = new FormData();
-    body.append('metadata', JSON.stringify({
+    setPhase('uploading'); setError(null); setNotice(null); setUploadProgress(null);
+    const metadata = {
       purpose, source, scenario: selectedScenario,
       ...(objective.trim() ? { objective: objective.trim() } : {}),
       ...(purpose === 'course' ? { enrollmentId, unitId } : {}),
       ...(options.goal ? { goalId: options.goal.id, goalRevision: options.goal.revision } : {}),
       ...(options.practice?.previousRecordingId ? { previousRecordingId: options.practice.previousRecordingId } : {}),
       ...(options.practice?.task ? { practiceTaskId: options.practice.task.id, practiceTaskRevision: options.practice.task.revision } : {}),
-    }));
-    body.append('file', file, file.name);
-    const xhr = new XMLHttpRequest(); requestRef.current = xhr;
+    };
+    const onProgress = (percent: number, bytes?: number) => { if (alive.current) setUploadProgress({ percent, bytes }); };
+    const request = options.upload && org && user
+      ? startResumableRecordingUpload(file, metadata, options.upload.partBytes, `${org.id}:${user.id}`, onProgress)
+      : startRecordingUpload(file, metadata, onProgress);
+    requestRef.current = request;
     try {
-      const saved = await new Promise<RecordingView>((resolve, reject) => {
-        xhr.open('POST', '/api/recordings'); xhr.setRequestHeader('x-matraca-request', '1'); xhr.timeout = 600_000;
-        xhr.upload.onprogress = event => { if (alive.current && event.lengthComputable) setUploadProgress(Math.round(event.loaded / event.total * 100)); };
-        xhr.onload = () => { let data: { error?: string; recording?: RecordingView }; try { data = JSON.parse(xhr.responseText); } catch { reject(new Error('Não foi possível confirmar o envio. Atualize o histórico antes de tentar novamente.')); return; }
-          if (xhr.status === 201 && data.recording?.id) resolve(data.recording); else reject(new ApiError(xhr.status, typeof data.error === 'string' && data.error.length <= 500 ? data.error : 'Não foi possível salvar a gravação. Tente novamente.')); };
-        xhr.onerror = () => reject(new Error('A conexão foi interrompida. Confira seu histórico antes de tentar enviar novamente.'));
-        xhr.ontimeout = () => reject(new Error('O envio demorou além do esperado. Confira seu histórico antes de tentar novamente.'));
-        xhr.onabort = () => reject(new DOMException('Envio cancelado', 'AbortError'));
-        xhr.send(body);
-      });
+      const saved = await request.result;
       if (alive.current) { reset(); setSelected(saved); setNotice('Gravação salva. Você já pode ouvir ou assistir à sua prática.'); setPage(1); setListRevision(value => value + 1); }
     } catch (problem) {
       if (alive.current) {
         setPhase('preview');
         if (problem instanceof DOMException && problem.name === 'AbortError') {
-          setNotice('Envio cancelado. Sua prévia continua neste dispositivo.');
+          setNotice(options.upload ? 'Envio interrompido. Sua prévia continua neste dispositivo.' : 'Envio cancelado. Sua prévia continua neste dispositivo.');
         } else {
           setError(message(problem));
           setListRevision(value => value + 1);
           if (contextSearch && problem instanceof ApiError && problem.status === 409) setReload(value => value + 1);
         }
       }
-    } finally { if (requestRef.current === xhr) requestRef.current = null; }
+    } finally { if (requestRef.current === request) requestRef.current = null; }
+  }
+  function cancelUpload() {
+    void requestRef.current?.cancel().catch(() => {
+      if (alive.current) setError('O servidor ainda não confirmou o cancelamento. Confira o histórico ou retome o envio.');
+    });
   }
   function updateDuration(value: number) { if (Number.isFinite(value) && value > 0) setPreviewSeconds(value); }
+  const uploadLabel = uploadProgress === null ? 'Preparando o envio…' : uploadProgress.percent < 100
+    ? `Enviando sua gravação · ${uploadProgress.percent}%` : 'Conferindo o arquivo e a duração…';
 
   return <section className="recordings-page container">
     <div className="member-breadcrumb"><Link to="/app">Meu espaço</Link><ChevronRight size={14} aria-hidden="true" /><span>Estúdio de prática</span></div>
@@ -381,7 +383,11 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
         {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="studio-notice" role="status"><Check size={16} aria-hidden="true" />{notice}</p>}
         {tooLong && <p className="form-error" role="alert">A prévia indica uma duração acima do limite de {durationLabel(options.constraints.maximumSeconds)}. Escolha um trecho menor ou grave novamente.</p>}
         {fileTooLarge && <p className="form-error" role="alert">A gravação ficou acima do limite de {sizeLabel(options.constraints.maximumBytes)}. Escolha um arquivo menor ou grave novamente.</p>}
-        {phase === 'uploading' ? <div className="studio-upload-progress" role="status"><div><strong>{uploadProgress < 100 ? `Enviando sua gravação · ${uploadProgress}%` : 'Conferindo o arquivo e a duração…'}</strong><button type="button" className="button button-text" disabled={uploadProgress >= 100} onClick={() => requestRef.current?.abort()}><X size={15} aria-hidden="true" />Cancelar envio</button></div><progress max={100} value={uploadProgress} /></div>
+        {phase === 'uploading' ? <div className="studio-upload-progress" role="status"><div>
+          <strong>{uploadLabel}</strong>
+          <button type="button" className="button button-text" disabled={uploadProgress?.percent === 100} onClick={cancelUpload}><X size={15} aria-hidden="true" />Cancelar envio</button>
+        </div>{uploadProgress && <progress max={100} value={uploadProgress.percent} aria-label="Progresso do envio" />}
+        {file && uploadProgress?.bytes !== undefined && <small>{sizeLabel(uploadProgress.bytes)} de {sizeLabel(file.size)} enviados</small>}</div>
           : file ? <><div className="studio-file-summary"><span><Check size={16} aria-hidden="true" />Prévia pronta</span><strong>{file.name}</strong><small>{previewSeconds === null ? 'Duração confirmada após o envio' : `${durationLabel(previewSeconds)} · estimativa de ${Math.ceil(previewSeconds / 60)} ${Math.ceil(previewSeconds / 60) === 1 ? singular : plural}`}</small></div><div className="studio-actions"><button type="button" className="button button-secondary" onClick={reset}><Trash2 size={16} aria-hidden="true" />Descartar e regravar</button><button type="button" className="button button-primary" disabled={tooLong || fileTooLarge || purpose === 'free' && !objective.trim()} onClick={() => void upload()}><Upload size={16} aria-hidden="true" />Salvar gravação</button></div><p className="studio-footnote">Salvar a gravação não usa {plural}. O consumo ocorre no pedido de avaliação.</p></>
           : <><div className="studio-actions">{phase === 'recording' ? <button type="button" className="button studio-stop" onClick={stop}><Square size={15} fill="currentColor" aria-hidden="true" />Encerrar gravação</button> : phase === 'stopping' ? <span role="status">Preparando sua prévia…</span> : phase === 'requesting' ? <button type="button" className="button button-secondary" onClick={reset}>Cancelar ativação</button> : phase === 'ready' ? <><button type="button" className="button button-secondary" onClick={reset}>Desligar dispositivos</button><button type="button" className="button button-primary" onClick={start}><span className="studio-record-dot" />Começar gravação</button></> : <button type="button" className="button button-primary" disabled={!captureSupported} onClick={() => void activateDevices()}>{mode === 'video' ? <Camera size={17} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}Ativar {mode === 'video' ? 'câmera e microfone' : 'microfone'}</button>}{!busy && <button type="button" className="button button-secondary" onClick={() => fileRef.current?.click()}><Upload size={16} aria-hidden="true" />Selecionar arquivo</button>}</div>{!captureSupported && <p className="form-notice">Este navegador não oferece captura. Você pode enviar um arquivo já gravado.</p>}<p className="studio-footnote">Você poderá assistir ou ouvir antes de enviar. Use um local iluminado e confira o som.</p></>}
         <input ref={fileRef} type="file" className="studio-file-input" accept=".mp4,.m4a,.webm,.wav,.mp3,audio/mp4,audio/webm,audio/wav,audio/mpeg,video/mp4,video/webm" aria-label="Selecionar gravação" onChange={event => pickFile(event.target.files?.[0])} disabled={busy} />

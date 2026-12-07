@@ -1,5 +1,5 @@
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, rename, stat, unlink } from 'node:fs/promises';
+import { mkdir, rename, rm, stat, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -37,6 +37,7 @@ export class LocalStorage {
   private uploadTemporary(key: string) { return `${this.path(key)}.uploading`; }
   removeUploadTemporary(key: string) { return this.removeIfPresent(this.uploadTemporary(key)); }
   removeUploadObject(key: string) { return this.removeIfPresent(this.path(key)); }
+  removeUploadParts(key: string) { return rm(`${this.path(key)}-parts`, { recursive: true, force: true }); }
   private async removeIfPresent(path: string) {
     try { await unlink(path); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }

@@ -29,7 +29,7 @@ const contextQuery = z.object({
   templateKey: z.string().regex(/^[a-z][a-z0-9_-]{0,79}$/u).optional(),
   templateVersion: z.coerce.number().int().min(1).max(1000).optional(),
 }).strict();
-const metadataSchema = z.object({
+export const metadataSchema = z.object({
   ...contextFields,
   objective: z.string().trim().min(1).max(2000).optional(),
   goalRevision: revisionNumber.optional(),
@@ -162,7 +162,7 @@ function captureTemplate(actor: AuthIdentity, { templateKey, templateVersion, pu
   return template;
 }
 
-async function revalidateUploader(client: PoolClient, request: FastifyRequest, actor: AuthIdentity): Promise<AuthIdentity> {
+export async function revalidateUploader(client: PoolClient, request: FastifyRequest, actor: AuthIdentity): Promise<AuthIdentity> {
   const row = (await client.query<{ roles: IdentityRole[] }>(
     `SELECT u.roles FROM sessions s JOIN users u ON u.id=s.user_id AND u.org_id=s.org_id
      JOIN orgs o ON o.id=s.org_id JOIN domains d ON d.hostname=s.hostname AND d.org_id=s.org_id
@@ -183,18 +183,88 @@ function validateProbe(media: MediaProbeResult, context: CaptureContext): void {
   const modality = media.hasVideo ? 'video' : 'audio';
   if (!context.constraints.acceptedMedia.includes(modality)) throw new RecordingError(415, 'Esta atividade não aceita o tipo de mídia enviado.');
 }
-function cleanFilename(value: string): string {
+export function cleanFilename(value: string): string {
   return [...value].map(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127 || '/\\'.includes(character) ? '_' : character).slice(0, 180).join('') || 'gravacao';
 }
 
-export async function registerRecordings(app: FastifyInstance): Promise<void> {
+interface RecordingLimits { maximumBytes: number; maximumSeconds: number }
+
+export async function prepareRecordingUpload(
+  client: EducationQuery, actor: AuthIdentity, metadata: UploadMetadata, limits?: RecordingLimits,
+) {
+  const initial = await captureContext(client, actor, metadata);
+  if (initial.goal && metadata.goalRevision === undefined) {
+    throw new RecordingError(400, 'Atualize a meta da sua gravação.');
+  }
+  if (initial.practice.task && metadata.practiceTaskRevision === undefined) {
+    throw new RecordingError(400, 'Atualize a tarefa da sua gravação.');
+  }
+  if (metadata.purpose === 'free' && !metadata.objective && !initial.defaultObjective) throw new RecordingError(400, 'Descreva o objetivo da sua gravação livre.');
+  return { ...initial, constraints: boundConstraints(initial.constraints, limits) };
+}
+
+function boundConstraints(constraints: CaptureContext['constraints'], limits?: RecordingLimits) {
+  return {
+    ...constraints,
+    maximumBytes: Math.min(constraints.maximumBytes, limits?.maximumBytes ?? Infinity),
+    maximumSeconds: Math.min(constraints.maximumSeconds, limits?.maximumSeconds ?? Infinity),
+  };
+}
+
+export async function persistRecordingUpload(
+  client: PoolClient, request: FastifyRequest, actor: AuthIdentity, input: UploadMetadata, before: CaptureContext,
+  { id, key, filename, media, signal }: { id: string; key: string; filename: string; media: MediaProbeResult; signal: AbortSignal },
+) {
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))', [actor.org.id]);
+  const currentActor = await revalidateUploader(client, request, actor);
+  const context = await captureContext(client, currentActor, input, true);
+  if (context.goal?.id !== before.goal?.id || context.goal?.revision !== before.goal?.revision) {
+    throw new RecordingError(409, 'A meta desta prática mudou durante o envio. Confira o objetivo e tente novamente.');
+  }
+  const objective = input.objective ?? context.defaultObjective;
+  if (input.purpose === 'free' && !objective) {
+    throw new RecordingError(409, 'A prática anterior mudou durante o envio. Informe o objetivo da nova tentativa.');
+  }
+  const constraints = boundConstraints(context.constraints, before.constraints);
+  if (media.byteLength > constraints.maximumBytes) throw new RecordingError(413, 'O arquivo excede o limite de tamanho desta organização.');
+  validateProbe(media, { ...context, constraints });
+  if (signal.aborted) throw new RecordingError(400, 'O envio foi interrompido.');
+  const result = await client.query<StoredRecording>(
+    `INSERT INTO recordings(id,org_id,student_id,object_key,filename,mime_type,byte_length,duration_us,
+     has_audio,has_video,container,probe,objective,purpose,enrollment_id,version_id,unit_id,scenario,maximum_seconds,source,
+     goal_id,goal_revision,previous_recording_id,practice_task_id,practice_task_revision)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING *`,
+    [id, actor.org.id, actor.user.id, key, filename, media.mimeType, media.byteLength, media.durationMicroseconds,
+      media.hasAudio, media.hasVideo, media.container, media, objective, input.purpose,
+      context.enrollmentId, context.versionId, context.unit?.id ?? null, input.purpose === 'course' ? context.scenario : input.scenario ?? context.scenario,
+      constraints.maximumSeconds, input.source, context.goal?.id ?? null, context.goal?.revision ?? null,
+      context.practice.previousRecordingId, context.practice.task?.id ?? null, context.practice.task?.revision ?? null],
+  );
+  await client.query('INSERT INTO audit_events(org_id,actor_user_id,event_type,metadata) VALUES($1,$2,$3,$4)',
+    [actor.org.id, actor.user.id, 'recording_uploaded', { recordingId: id, purpose: input.purpose }]);
+  await request.server.uploads.commit(client, [key]);
+  return result.rows[0];
+}
+
+export function recordingUploadError(error: unknown): unknown {
+  if (error instanceof MediaProbeError) {
+    if (error.code === 'UNSUPPORTED_MEDIA') return new RecordingError(415, 'Envie uma gravação MP4, WebM, WAV ou MP3 válida.');
+    if (error.code === 'LIMIT_EXCEEDED') return new RecordingError(422, 'A gravação ultrapassa os limites de duração ou complexidade da atividade.');
+    return new RecordingError(400, error.code === 'ABORTED' ? 'O envio foi interrompido ou excedeu o tempo de validação.' : 'A gravação está incompleta ou não pode ser lida.');
+  }
+  return error;
+}
+
+export async function registerRecordings(app: FastifyInstance, limits?: RecordingLimits & { partBytes: number }): Promise<void> {
   app.get('/api/recordings/options', async request => {
     const actor = await requireIdentity(request, ['student']);
     const context = await captureContext(app.db, actor, parse(contextQuery, request.query));
     const { previousRecordingId, task } = context.practice;
     const linked = Boolean(previousRecordingId || task);
     return {
-      constraints: context.constraints, scenario: context.scenario, unit: context.unit,
+      constraints: boundConstraints(context.constraints, limits),
+      scenario: context.scenario, unit: context.unit,
+      ...(limits ? { upload: { partBytes: limits.partBytes } } : {}),
       ...(context.goal ? { goal: context.goal } : {}),
       ...(linked ? { practice: { previousRecordingId, task } } : {}),
       ...(linked || context.templateKey ? { suggestedObjective: context.defaultObjective } : {}),
@@ -204,7 +274,7 @@ export async function registerRecordings(app: FastifyInstance): Promise<void> {
   app.post('/api/recordings', async (request, reply) => {
     const actor = await requireIdentity(request, ['student']);
     const { config } = await readOperationPolicy(app.db, actor.org.id);
-    const maximumBytes = config.maxRecordingBytes;
+    const maximumBytes = Math.min(config.maxRecordingBytes, limits?.maximumBytes ?? Infinity);
     const id = randomUUID(), key = `recordings/${actor.org.id}/${actor.user.id}/${id}`;
     await app.uploads.reserve({ orgId: actor.org.id, actorId: actor.user.id }, [{ key, bytes: maximumBytes }]);
     const upload = uploadDeadline(request, reply);
@@ -219,14 +289,7 @@ export async function registerRecordings(app: FastifyInstance): Promise<void> {
           let value: unknown;
           try { value = JSON.parse(part.value); } catch { throw new RecordingError(400, 'Dados da gravação inválidos.'); }
           metadata = parse(metadataSchema, value);
-          initial = await captureContext(app.db, actor, metadata);
-          if (initial.goal && metadata.goalRevision === undefined) {
-            throw new RecordingError(400, 'Atualize a meta da sua gravação.');
-          }
-          if (initial.practice.task && metadata.practiceTaskRevision === undefined) {
-            throw new RecordingError(400, 'Atualize a tarefa da sua gravação.');
-          }
-          if (metadata.purpose === 'free' && !metadata.objective && !initial.defaultObjective) throw new RecordingError(400, 'Descreva o objetivo da sua gravação livre.');
+          initial = await prepareRecordingUpload(app.db, actor, metadata, limits);
           continue;
         }
         if (part.fieldname !== 'file' || !metadata || !initial || uploaded) throw new RecordingError(400, 'Envie metadata e depois um único arquivo file.');
@@ -244,45 +307,12 @@ export async function registerRecordings(app: FastifyInstance): Promise<void> {
       });
       validateProbe(media, initial);
       const input = metadata, before = initial;
-      const recording = await app.db.transaction(async client => {
-        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))', [actor.org.id]);
-        const currentActor = await revalidateUploader(client, request, actor);
-        const context = await captureContext(client, currentActor, input, true);
-        if (context.goal?.id !== before.goal?.id || context.goal?.revision !== before.goal?.revision) {
-          throw new RecordingError(409, 'A meta desta prática mudou durante o envio. Confira o objetivo e tente novamente.');
-        }
-        const objective = input.objective ?? context.defaultObjective;
-        if (input.purpose === 'free' && !objective) {
-          throw new RecordingError(409, 'A prática anterior mudou durante o envio. Informe o objetivo da nova tentativa.');
-        }
-        if (media.byteLength > context.constraints.maximumBytes) throw new RecordingError(413, 'O arquivo excede o limite de tamanho desta organização.');
-        validateProbe(media, context);
-        if (upload.signal.aborted) throw new RecordingError(400, 'O envio foi interrompido.');
-        const result = await client.query<StoredRecording>(
-          `INSERT INTO recordings(id,org_id,student_id,object_key,filename,mime_type,byte_length,duration_us,
-           has_audio,has_video,container,probe,objective,purpose,enrollment_id,version_id,unit_id,scenario,maximum_seconds,source,
-           goal_id,goal_revision,previous_recording_id,practice_task_id,practice_task_revision)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING *`,
-          [id, actor.org.id, actor.user.id, key, filename, media.mimeType, media.byteLength, media.durationMicroseconds,
-            media.hasAudio, media.hasVideo, media.container, media, objective, input.purpose,
-            context.enrollmentId, context.versionId, context.unit?.id ?? null, input.purpose === 'course' ? context.scenario : input.scenario ?? context.scenario,
-            context.constraints.maximumSeconds, input.source, context.goal?.id ?? null, context.goal?.revision ?? null,
-            context.practice.previousRecordingId, context.practice.task?.id ?? null, context.practice.task?.revision ?? null],
-        );
-        await client.query('INSERT INTO audit_events(org_id,actor_user_id,event_type,metadata) VALUES($1,$2,$3,$4)',
-          [actor.org.id, actor.user.id, 'recording_uploaded', { recordingId: id, purpose: input.purpose }]);
-        await app.uploads.commit(client, [key]);
-        return result.rows[0];
-      });
+      const recording = await app.db.transaction(client =>
+        persistRecordingUpload(client, request, actor, input, before, { id, key, filename, media, signal: upload.signal }));
       return reply.code(201).send({ recording: publicRecording(recording) });
     } catch (error) {
       if (upload.signal.aborted) throw new RecordingError(400, 'O envio foi interrompido ou excedeu o tempo de validação.');
-      if (error instanceof MediaProbeError) {
-        if (error.code === 'UNSUPPORTED_MEDIA') throw new RecordingError(415, 'Envie uma gravação MP4, WebM, WAV ou MP3 válida.');
-        if (error.code === 'LIMIT_EXCEEDED') throw new RecordingError(422, 'A gravação ultrapassa os limites de duração ou complexidade da atividade.');
-        throw new RecordingError(400, error.code === 'ABORTED' ? 'O envio foi interrompido ou excedeu o tempo de validação.' : 'A gravação está incompleta ou não pode ser lida.');
-      }
-      throw error;
+      throw recordingUploadError(error);
     } finally {
       upload.close();
       await app.uploads.reconcile([key]).catch(() => {});

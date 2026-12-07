@@ -7,6 +7,7 @@ export class ApiError extends Error {
 
 type ApiOptions = Omit<RequestInit, 'body' | 'credentials' | 'mode'> & {
   body?: unknown;
+  timeoutMs?: number;
 };
 
 const responseMessages: Record<number, string> = {
@@ -24,6 +25,7 @@ const responseMessages: Record<number, string> = {
 export async function apiJson<T>(path: string, options: ApiOptions = {}): Promise<T> {
   if (!path.startsWith('/api/')) throw new ApiError(0, 'O endereço desta solicitação é inválido.');
 
+  const { body, timeoutMs = 15000, ...fetchOptions } = options;
   const controller = new AbortController();
   const externalSignal = options.signal;
   const cancel = () => controller.abort();
@@ -31,7 +33,7 @@ export async function apiJson<T>(path: string, options: ApiOptions = {}): Promis
   const timeout = window.setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, 15000);
+  }, timeoutMs);
 
   if (externalSignal?.aborted) controller.abort();
   externalSignal?.addEventListener('abort', cancel, { once: true });
@@ -39,13 +41,13 @@ export async function apiJson<T>(path: string, options: ApiOptions = {}): Promis
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
   headers.set('x-matraca-request', '1');
-  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
 
   try {
     const response = await fetch(path, {
-      ...options,
+      ...fetchOptions,
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
       mode: 'same-origin',
       cache: 'no-store',

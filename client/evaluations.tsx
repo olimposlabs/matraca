@@ -34,6 +34,7 @@ interface EvaluationSummary {
   overallLevel: number | null;
 }
 interface EvaluationDetail extends EvaluationSummary {
+  updatedAt: string;
   criteria: EvaluationCriterion[] | null;
   activity: { title: string; instructionMarkdown: string } | null;
   audienceScenario: 'one_on_one' | 'executive' | 'audience' | null;
@@ -259,6 +260,7 @@ function EvaluationDetailPage({ id }: { id: string }) {
   const { org, user } = useAuth();
   const [detail, setDetail] = useState<EvaluationDetail | null>(null);
   const [error, setError] = useState('');
+  const [reconnecting, setReconnecting] = useState(false);
   const [cancelError, setCancelError] = useState('');
   const [cancelBusy, setCancelBusy] = useState(false);
   const [reload, setReload] = useState(0);
@@ -268,15 +270,31 @@ function EvaluationDetailPage({ id }: { id: string }) {
   useEffect(() => {
     const controller = new AbortController();
     let next: ReturnType<typeof setTimeout> | undefined;
+    let retryDelay = 2000;
+    const opened = Date.now();
+    setReconnecting(false);
     async function refresh() {
       try {
-        const { evaluation } = await apiJson<{ evaluation: EvaluationDetail }>(`/api/evaluations/${id}`, { signal: controller.signal });
+        const { evaluation } = await apiJson<{ evaluation: EvaluationDetail }>(`/api/evaluations/${id}`, {
+          signal: controller.signal, timeoutMs: 35_000,
+        });
         if (controller.signal.aborted) return;
         setDetail(evaluation);
         setError('');
-        if (isActive(evaluation.status)) next = setTimeout(refresh, 900);
+        setReconnecting(false);
+        retryDelay = 2000;
+        if (isActive(evaluation.status)) next = setTimeout(refresh, Date.now() - opened < 15_000 ? 1500 : 5000);
       } catch (cause) {
-        if (!controller.signal.aborted) setError(errorText(cause));
+        if (controller.signal.aborted) return;
+        if (cause instanceof ApiError && (cause.status === 0 || cause.status === 429 || cause.status >= 500)) {
+          setReconnecting(true);
+          next = setTimeout(refresh, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 15_000);
+          return;
+        }
+        setReconnecting(false);
+        setDetail(null);
+        setError(errorText(cause));
       }
     }
     void refresh();
@@ -317,7 +335,8 @@ function EvaluationDetailPage({ id }: { id: string }) {
   return <section className="container evaluation-page">
     <Link className="evaluation-back" to="/app/evaluations"><ArrowLeft size={16} aria-hidden="true" /> Minhas avaliações</Link>
     {error && <div role="alert" className="evaluation-panel"><p>{error}</p><button className="button button-secondary" onClick={() => setReload(value => value + 1)}>Atualizar</button></div>}
-    {!detail && !error && <p role="status">Carregando avaliação…</p>}
+    {reconnecting && <p role="status">Reconectando para atualizar o andamento…</p>}
+    {!detail && !error && !reconnecting && <p role="status">Carregando avaliação…</p>}
     {detail && <>
       <header className="evaluation-heading">
         <div>
@@ -332,6 +351,7 @@ function EvaluationDetailPage({ id }: { id: string }) {
         <Clock3 size={22} aria-hidden="true" />
         <div><h2>{detail.status === 'queued' ? 'Aguardando processamento' : 'Gerando relatório'}</h2>
           <p>{detail.credits} {detail.credits === 1 ? 'crédito reservado' : 'créditos reservados'}.{detail.attempts > 0 ? ` Tentativa ${detail.attempts} de 3.` : ''}</p>
+          <p>Você pode sair e voltar por Minhas avaliações. Última atualização {dateLabel(detail.updatedAt)}.</p>
           {cancelError && <p role="alert" className="evaluation-error">{cancelError}</p>}
         </div>
         <button className="button button-secondary" onClick={() => void cancel()} disabled={cancelBusy}>{cancelBusy ? 'Cancelando…' : 'Cancelar avaliação'}</button>
