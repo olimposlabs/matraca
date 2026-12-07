@@ -26,11 +26,17 @@ A validação local cobriu upload privado de 100 MiB, concorrência, retomada ap
 
 Para a DEV04, o domínio permaneceu inativo na reconferência de 07/12/2026 às 16h06 em Brasília. As APIs do GitHub retornaram ausência de proteção clássica da `main`, regras aplicáveis e ambientes de deploy no repositório. Configurar o ambiente DEV restrito à `main` e a proteção prevista no plano antes de habilitar a confiança OIDC. Pausa efetiva do Aurora e limites do projeto OpenAI ainda precisam de evidência. [Registro.br](https://rdap.registro.br/domain/matraca.ia.br) · [Plano SPI de DEV](PLANO_SPI_DEPLOY_DEV.md)
 
-#### DEV03 · runtime AWS e infraestrutura em validação local
+#### DEV03 · runtime AWS validado e integrado
 
 Baseline `44f02660f932881e1d1906f3c9a8c543f007c2a8`. A entrada DEV usa uma instância Fastify por invocação e conexão TLS curta com token IAM. O S3 guarda as versões da mídia e dispara comandos de processamento via EventBridge. O Step Functions chama os jobs mock diretamente e usa funções separadas para o decoder e o provedor real. O portal, as APIs e a leitura durante mentoria têm rotas e políticas próprias. [Contratos e operação](technical/AWS_DEV.md)
 
 Os contratos locais cobrem escopo de domínio, conclusão assíncrona, recuperação de erros, relatório mock, liquidação idempotente, revogação durante streaming e expurgo sintético por escopo. A criação de recursos e as provas na conta DEV continuam nas fases seguintes.
+
+A [PR #94](https://github.com/olimposlabs/matraca/pull/94) entrou na `main` no merge `65ec23ce5b88e2112faaca0265fdd553fd087094`. O primeiro ciclo de revisão identificou um P2 de cota presa após o vencimento de upload. O head `a20e31cc28b500e6c3e2052643daa53c1d629bec` reconcilia as reservas e a mídia pendente sob lock na admissão seguinte. O Codex revisou o head corrigido sem achados. Passaram 1.022 testes Vitest, as verificações de cadeia de suprimentos e segurança web e os 25 roteiros do E2E de negócio. [Achado e correção](https://github.com/olimposlabs/matraca/pull/94#discussion_r4831477902) · [Revisão final](https://github.com/olimposlabs/matraca/pull/94#issuecomment-7494849178) · [CI](https://github.com/olimposlabs/matraca/actions/runs/47911672425) · [E2E](https://github.com/olimposlabs/matraca/actions/runs/47911672605)
+
+No commit integrado, 83 regressões passaram em seis suites. A imagem ARM64 da aplicação carregou os handlers e a imagem do decoder verificou o FFmpeg 8.1.4 em modo somente leitura e sem rede. A consulta `GetTemplateSummary` aceitou os quatro templates em `us-east-1`. A validação de definição do Step Functions retornou `OK` sem diagnósticos. O merge acionou CI e E2E. A publicação de artefatos exige um disparo manual. [CI do merge](https://github.com/olimposlabs/matraca/actions/runs/47914801074) · [E2E do merge](https://github.com/olimposlabs/matraca/actions/runs/47914801354)
+
+O STS reconfirmou a identidade SSO na DEV. As zonas `us-east-1a` e `us-east-1b` constam no catálogo da conta para o Aurora PostgreSQL 17.11 em `db.serverless`. A criação da base, a pausa de ambas as instâncias e o aceite com S3 e EventBridge reais pertencem à DEV04. A consulta externa ainda retornou domínio inativo. O certificado, o acesso pelos três hosts e os limites da OpenAI permanecem pendentes. [Consulta RDAP](https://rdap.registro.br/domain/matraca.ia.br)
 
 ### Execução avulsa e marketplace aprovada · 30/11/2026
 
