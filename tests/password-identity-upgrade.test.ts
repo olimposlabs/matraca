@@ -75,7 +75,8 @@ it('upgrade 020→021→022 conserva dados e credenciais, revoga acesso antigo u
       wallets:(await db.query('SELECT * FROM wallets ORDER BY user_id')).rows,
       entries:(await db.query('SELECT * FROM wallet_entries ORDER BY id')).rows,
       recordings:(await db.query(`SELECT to_jsonb(recordings)
-        -'{goal_id,goal_revision,previous_recording_id,practice_task_id,practice_task_revision}'::text[] AS data
+        -ARRAY['goal_id','goal_revision','previous_recording_id','practice_task_id','practice_task_revision',
+          'object_version_id','object_checksum'] AS data
         FROM recordings ORDER BY id`)).rows,
       orders:(await db.query('SELECT * FROM commerce_orders ORDER BY id')).rows,
     });
@@ -96,6 +97,8 @@ it('upgrade 020→021→022 conserva dados e credenciais, revoga acesso antigo u
       FROM recordings WHERE id=$1`, [mediaId])).rows).toEqual([
       { goal_id: null, goal_revision: null, previous_recording_id: null, practice_task_id: null, practice_task_revision: null },
     ]);
+    expect((await db.query(`SELECT object_version_id,object_checksum FROM recordings WHERE id=$1`, [mediaId])).rows)
+      .toEqual([{ object_version_id: null, object_checksum: null }]);
     const afterCutover=randomBytes(32).toString('base64url');
     await db.query(`INSERT INTO sessions(org_id,user_id,hostname,token_hash,expires_at)
       VALUES($1,$2,$3,$4,clock_timestamp()+interval '1 hour')`, [orgId,credentialUser,host,createHash('sha256').update(afterCutover).digest('hex')]);

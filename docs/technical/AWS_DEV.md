@@ -1,0 +1,28 @@
+# Runtime AWS do Matraca DEV
+
+A conta autorizada é `767479119152` em `us-east-1`. Este runtime serve o primeiro aceite com identidades e mídias sintéticas. O [plano SPI](../PLANO_SPI_DEPLOY_DEV.md) define o custo, o aceite e a aprovação. O [registro](../EXECUCAO_SPI.md) informa o estado observado.
+
+## Fluxo
+
+1. O CloudFront valida o host canônico e acrescenta um token de origem. O HTTP API encaminha ao Fastify, que autentica no Aurora por IAM e TLS, conserva cookies seguros por host e encerra as conexões ao terminar. Cadastro público, e-mail e pagamento estão fora das rotas habilitadas.
+2. O aluno recebe uma autorização curta para cada parte de 8 MiB. A assinatura prende os bytes e o SHA-256 à parte específica. A finalização confere tamanhos e checksums junto ao S3 e registra a versão. A interface consulta o estado. A gravação fica disponível após o decoder validar formato, modalidade e duração e o worker confirmar a autorização da sessão.
+3. A API grava o comando de processamento no bucket privado antes de confirmar a transação. EventBridge e Step Functions Standard processam o identificador. O nome da execução é idempotente e a primeira consulta tolera a chegada do evento antes do commit. O mock roda no job do banco. Em análise real, uma função separada chama o decoder e a OpenAI. O banco autoriza cada chamada e liquida o crédito e o relatório na mesma transação. Os dados da gravação e o relatório ficam fora dos inputs e outputs do workflow.
+4. O aluno recebe reprodução curta para a versão autorizada. A mentoria usa API REST com resposta em streaming. O worker renova a concessão existente em intervalos de um segundo e encerra a leitura se ela perder validade. O armazenamento retém originais por sete dias e temporários pelo ciclo de vida de um dia. O expurgo do aceite apaga versões e derivados no escopo sintético escolhido.
+
+## Ordem de implantação
+
+| Etapa | Condições e evidência |
+| --- | --- |
+| Base | Confirmar STS, cota, regras do GitHub, duas zonas e orçamento. Revisar o change set de `infra/aws/base.yaml`. Conferir Aurora 17.11 com writer e reader privados, 0–4 ACU por instância, buckets privados e alertas de orçamento. |
+| Artefatos | Restringir o ambiente GitHub `dev` a `main`. Aplicar o papel OIDC de `infra/aws/artifact-role.yaml` na DEV. Disparar `Matraca DEV artifacts` para a `main` validada e registrar os dois digests e o SHA do portal. O papel publica artefatos, e a sessão SSO autorizada aplica os change sets. |
+| Bootstrap | Após o Aurora ficar disponível, aplicar `infra/aws/bootstrap.yaml` com o digest da aplicação. A invocação temporária usa o segredo administrado do banco e uma senha de fixture entregue por canal seguro. O recibo contém apenas contagens. Remover a função temporária ao concluir. |
+| Serviços | Aplicar um change set de `infra/aws/services.yaml` com aliases, digests e `PortalCommit` verificados. O provedor começa em `mock`. O certificado validado em ACM habilita o portal. A ausência de certificado mantém a etapa de entrada pública pendente e permite smoke interno pela sessão autorizada. |
+| Aceite | Verificar mídia sintética, escopo de domínio, concessão de mentor, relatório e carteira. Só depois abrir a janela real de dois pedidos, seis minutos e 24 chamadas. Registrar latência e custo, fechar a janela, testar failover e executar o expurgo e a restauração isolada conforme o SPI. |
+
+O rollback usa os parâmetros da versão anterior para recompor aliases, digest e artefato estático, com invalidação de `/index.html` se necessário. Suspender a admissão de uploads e o provedor real antes de trocar versões. Privilegiar migrações aditivas. Fazer a restauração pontual em cluster isolado e manter o cluster ativo até conferir o smoke de acesso e carteira. Logs de aplicação ficam por 14 dias. [Plano de rollback](../PLANO_SPI_DEPLOY_DEV.md#rollback)
+
+## Validação local
+
+Execute `npm run db:start` e rode `npm test -- tests/dev-serverless.test.ts tests/marketplace-material-reads.test.ts`. O primeiro roteiro usa gateway HTTP simulado, Postgres local e S3 simulado para o ciclo da gravação e avaliação. O segundo mantém a resposta de mentoria aberta enquanto a concessão é revogada no banco. A prova regional, o upload direto em S3 e o recebimento dos eventos reais pertencem ao primeiro smoke em DEV.
+
+Valide os templates com `cfn-lint -r us-east-1 -t infra/aws/base.yaml infra/aws/services.yaml infra/aws/bootstrap.yaml infra/aws/artifact-role.yaml`. Use `docker build --platform linux/arm64 --target application -f infra/aws/Dockerfile .` e repita para `decoder`. O runtime usa digest ARM64 e o decoder confere o checksum do FFmpeg. [Pausa do Aurora](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2-auto-pause.html) · [Integridade de multipart](https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity-upload.html) · [Streaming REST](https://docs.aws.amazon.com/apigateway/latest/developerguide/response-transfer-mode.html)

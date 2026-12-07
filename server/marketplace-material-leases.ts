@@ -1,25 +1,47 @@
-import { open, type FileHandle } from 'node:fs/promises';
-import type { ReadStream } from 'node:fs';
+import { open } from 'node:fs/promises';
+import type { Readable } from 'node:stream';
 import type { FastifyRequest } from 'fastify';
 import type { Database } from './db.js';
 import { MarketplaceMaterialError } from './marketplace-material-contract.js';
 import type { MarketplaceServiceAvailability } from './marketplace-access.js';
-import { withMarketplaceMaterialAccess, type MarketplaceMaterialAccess } from './marketplace-material-access.js';
+import { withMarketplaceMaterialAccess, type MarketplaceMaterialAccess, type MaterialRecordingRow } from './marketplace-material-access.js';
 
 export const MATERIAL_READER_LIMITS = Object.freeze({ leaseMs: 5000, renewMs: 1000, maximumMs: 600000, global: 16, actor: 4 });
 interface LeaseRow { id: string; lease_until: Date; hard_expires_at: Date; server_now: Date }
 export interface MarketplaceMaterialReader {
   id: string; access: MarketplaceMaterialAccess; size: number; closed: boolean;
-  stream(range: { start: number; end: number }): ReadStream;
+  stream(range: { start: number; end: number }): Readable;
   close(): Promise<void>;
 }
+export interface MaterialSource {
+  size: number;
+  stream(range: { start: number; end: number }): Readable;
+  close(): Promise<void>;
+}
+export type OpenMaterialSource = (recording: MaterialRecordingRow) => Promise<MaterialSource>;
 const readers = new Map<string, MarketplaceMaterialReader>();
 const noAccess = () => new MarketplaceMaterialError(403, 'O acesso a este material foi encerrado.');
 
+async function openLocalMaterial(request: FastifyRequest, recording: MaterialRecordingRow): Promise<MaterialSource> {
+  const fd = await open(request.server.storage.path(recording.object_key), 'r').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') throw new MarketplaceMaterialError(404, 'A mídia não está disponível.');
+    throw error;
+  });
+  try {
+    const info = await fd.stat();
+    if (!info.isFile()) throw new MarketplaceMaterialError(404, 'A mídia não está disponível.');
+    return { size: info.size, stream: range => fd.createReadStream({ ...range, autoClose: false }), close: () => fd.close() };
+  } catch (error) {
+    await fd.close().catch(() => {});
+    throw error;
+  }
+}
+
 /** No HTTP identity or file path is exposed through a lease. The callback opens only under the existing grant/recording locks. */
 export async function openMarketplaceMaterialReader(request: FastifyRequest, target: { orderId: string; grantId: string },
-  services: MarketplaceServiceAvailability): Promise<MarketplaceMaterialReader> {
-  let fd: FileHandle | undefined, reader: MarketplaceMaterialReader | undefined;
+  services: MarketplaceServiceAvailability, openSource: OpenMaterialSource = recording => openLocalMaterial(request, recording),
+): Promise<MarketplaceMaterialReader> {
+  let source: MaterialSource | undefined, reader: MarketplaceMaterialReader | undefined;
   try {
     reader = await withMarketplaceMaterialAccess(request, { ...target, action: 'media' }, async (client, access) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended(current_database()||':'||current_schema()||':material-readers',54))");
@@ -37,24 +59,18 @@ export async function openMarketplaceMaterialReader(request: FastifyRequest, tar
       [access.scope.orgId, access.order.id, access.grant.id, access.resource.recordingId,
         access.scope.actor.org.id, access.scope.actor.user.id, access.expiresAt])).rows[0];
       if (!lease) throw noAccess();
-      // Opening the FD here closes the authorization/stat/open gap of a lazy createReadStream(path).
-      fd = await open(request.server.storage.path(access.resource.recording.object_key), 'r').catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') throw new MarketplaceMaterialError(404, 'A mídia não está disponível.');
-        throw error;
-      });
-      const info = await fd.stat();
-      if (!info.isFile() || info.size !== Number(access.resource.recording.byte_length)) throw new MarketplaceMaterialError(404, 'A mídia não está disponível.');
+      const handle = source = await openSource(access.resource.recording);
+      if (handle.size !== Number(access.resource.recording.byte_length)) throw new MarketplaceMaterialError(404, 'A mídia não está disponível.');
       const now = (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0].now;
       if (lease.lease_until <= now || lease.hard_expires_at <= now) throw noAccess();
       lease.server_now = now;
-      const handle = fd;
-      let stream: ReadStream | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
+      let stream: Readable | undefined, deadline: ReturnType<typeof setTimeout> | undefined;
       let renewing = false, finished: Promise<void> | undefined;
       const result: MarketplaceMaterialReader = {
-        id: lease.id, access, size: info.size, closed: false,
+        id: lease.id, access, size: handle.size, closed: false,
         stream(range) {
           if (result.closed || stream) throw noAccess();
-          stream = handle.createReadStream({ ...range, autoClose: false });
+          stream = handle.stream(range);
           stream.on('error', () => {});
           stream.once('close', () => { void result.close(); });
           stream.once('end', () => { void result.close(); });
@@ -100,7 +116,7 @@ export async function openMarketplaceMaterialReader(request: FastifyRequest, tar
     return reader;
   } catch (error) {
     if (reader) await reader.close();
-    else if (fd) await fd.close().catch(() => {});
+    else if (source) await source.close().catch(() => {});
     throw error;
   }
 }

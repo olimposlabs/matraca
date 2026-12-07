@@ -42,7 +42,17 @@ export function mailboxRoot(storageRoot: string): string {
   return join(dirname(storageRoot), 'mailbox');
 }
 
-export async function registerIdentity(app: FastifyInstance): Promise<void> {
+export function identityHostname(request: FastifyRequest): string | null {
+  return (request.server.identityHostname ?? localHostname)(request.headers.host);
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    identityHostname?: (host: string | undefined) => string | null;
+  }
+}
+
+export async function registerIdentity(app: FastifyInstance, cleanup = true): Promise<void> {
   app.decorateRequest('identityContext', null);
   app.addHook('onRequest', async (request) => {
     if (request.url.split('?')[0] === '/api/health') return;
@@ -51,11 +61,13 @@ export async function registerIdentity(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/context', async (request) => ({ org: context(request).org }));
-  const cleanRates = setInterval(() => {
-    void app.db.query("DELETE FROM auth_rate_limits WHERE window_started_at<=clock_timestamp()-interval '15 minutes'").catch(() => {});
-  }, 60_000);
-  cleanRates.unref();
-  app.addHook('onClose', async () => { clearInterval(cleanRates); });
+  if (cleanup) {
+    const cleanRates = setInterval(() => {
+      void app.db.query("DELETE FROM auth_rate_limits WHERE window_started_at<=clock_timestamp()-interval '15 minutes'").catch(() => {});
+    }, 60_000);
+    cleanRates.unref();
+    app.addHook('onClose', async () => { clearInterval(cleanRates); });
+  }
 
   // Retired URLs only show recovery guidance; their secrets are discarded.
   app.get('/api/auth/consume', async (_request, reply) => {
@@ -92,7 +104,7 @@ export async function registerIdentity(app: FastifyInstance): Promise<void> {
 /** Rechecks the live domain mapping, organization, user status and roles. No cache. */
 export async function getIdentity(request: FastifyRequest, client?: PoolClient): Promise<AuthIdentity | null> {
   const token = request.cookies[COOKIE];
-  const hostname = localHostname(request.headers.host);
+  const hostname = identityHostname(request);
   if (!token || !TOKEN_PATTERN.test(token) || !hostname) return null;
   const query = <Row extends QueryResultRow>(sql: string, parameters: unknown[]) =>
     client ? client.query<Row>(sql, parameters) : request.server.db.query<Row>(sql, parameters);
@@ -134,7 +146,7 @@ export async function requireIdentity(
 }
 
 async function resolveContext(request: FastifyRequest): Promise<IdentityContext | null> {
-  const hostname = localHostname(request.headers.host);
+  const hostname = identityHostname(request);
   if (!hostname) return null;
   const found = await request.server.db.query<OrgRow>(
     `SELECT o.id,o.slug,o.name,o.kind,o.status,o.settings,o.branding,d.hostname

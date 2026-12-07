@@ -59,17 +59,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let retries = 0;
+    const cloudDev = /^(?:parceiro\.|backoffice\.)?dev\.matraca\.ia\.br$/u.test(window.location.hostname);
     setState({ status: 'loading', org: null, user: null, error: null });
 
     async function load() {
       try {
-        const [context, session] = await Promise.all([
-          apiJson<{ org: Organization }>('/api/context', { signal: controller.signal }),
-          apiJson<{ user: SessionUser; org: Organization }>('/api/auth/session', { signal: controller.signal }).catch(error => {
+        const options = { signal: controller.signal, ...(cloudDev ? { timeoutMs: 32_000 } : {}) };
+        const contextPromise = apiJson<{ org: Organization }>('/api/context', options);
+        const readSession = () => apiJson<{ user: SessionUser; org: Organization }>('/api/auth/session', options).catch(error => {
             if (error instanceof ApiError && error.status === 401) return null;
             throw error;
-          }),
-        ]);
+        });
+        const [context, session] = cloudDev
+          ? [await contextPromise, await readSession()]
+          : await Promise.all([contextPromise, readSession()]);
 
         if (!context.org?.id || !context.org.name || !['matraca', 'partner', 'backoffice'].includes(context.org.kind)) {
           throw new ApiError(0, 'Não foi possível identificar a organização deste endereço.');
@@ -80,12 +85,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!controller.signal.aborted) setState({ status: 'ready', org: context.org, user: session?.user ?? null, error: null });
       } catch (error) {
-        if (!controller.signal.aborted) setState({ status: 'error', org: null, user: null, error: messageFrom(error) });
+        if (controller.signal.aborted) return;
+        if (cloudDev && retries < 3 && error instanceof ApiError && [0, 429, 502, 503, 504].includes(error.status)) {
+          retry = setTimeout(load, 2000 * 2 ** retries++);
+          return;
+        }
+        setState({ status: 'error', org: null, user: null, error: messageFrom(error) });
       }
     }
 
     void load();
-    return () => controller.abort();
+    return () => { controller.abort(); clearTimeout(retry); };
   }, [attempt]);
 
   const logout = useCallback(async () => {

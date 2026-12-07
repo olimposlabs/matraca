@@ -22,7 +22,7 @@ const { maximumBytes, partBytes } = recordingUploadLimits;
 const maximumParts = Math.ceil(maximumBytes / partBytes);
 const leaseSeconds = 1800;
 const prefix = '/api/recordings/uploads';
-const manifestSchema = z.object({
+export const recordingUploadManifest = z.object({
   clientKey: z.uuid(),
   metadata: metadataSchema,
   filename: z.string().min(1).max(1024).transform(cleanFilename),
@@ -31,7 +31,7 @@ const manifestSchema = z.object({
 }).strict().refine(manifest => manifest.partHashes.length === Math.ceil(manifest.bytes / partBytes));
 const idSchema = z.object({ id: z.uuid() }).strict();
 const partSchema = idSchema.extend({ part: z.coerce.number().int().min(1).max(maximumParts) });
-type Manifest = z.infer<typeof manifestSchema>;
+type Manifest = z.infer<typeof recordingUploadManifest>;
 type Upload = {
   id: string;
   client_key: string;
@@ -45,7 +45,7 @@ type Upload = {
   active: boolean;
 };
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
-const fingerprint = (manifest: Manifest) => digest(JSON.stringify(manifest));
+export const recordingUploadFingerprint = (manifest: Manifest) => digest(JSON.stringify(manifest));
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -78,7 +78,7 @@ function requireOpen(upload: Upload) {
 }
 
 function assertManifest(upload: Upload, manifest: Manifest) {
-  if (upload.fingerprint !== fingerprint(manifest)) throw new RecordingError(409, 'Os dados do arquivo mudaram. Inicie um novo envio.');
+  if (upload.fingerprint !== recordingUploadFingerprint(manifest)) throw new RecordingError(409, 'Os dados do arquivo mudaram. Inicie um novo envio.');
 }
 
 function partKey(upload: Upload, part: number) {
@@ -142,7 +142,7 @@ export async function registerRecordingUploads(app: FastifyInstance) {
 
   app.post(prefix, async (request, reply) => {
     const actor = actorFor(request);
-    const manifest = parse(manifestSchema, request.body);
+    const manifest = parse(recordingUploadManifest, request.body);
     const { upload, created } = await app.db.transaction(async client => {
       const { id: orgId } = actor.org;
       const { id: studentId } = actor.user;
@@ -165,7 +165,7 @@ export async function registerRecordingUploads(app: FastifyInstance) {
         (id,org_id,student_id,client_key,object_key,fingerprint,byte_length,part_hashes,expires_at)
         SELECT $1,$2,$3,$4,object_key,$6,$7,$8,expires_at FROM upload_reservations WHERE object_key=$5
         RETURNING *,true AS active`,
-      [id, orgId, studentId, manifest.clientKey, key, fingerprint(manifest), manifest.bytes, manifest.partHashes])).rows[0];
+      [id, orgId, studentId, manifest.clientKey, key, recordingUploadFingerprint(manifest), manifest.bytes, manifest.partHashes])).rows[0];
       return { upload, created: true };
     });
     return reply.code(created ? 201 : 200).send(status(upload));
@@ -207,7 +207,7 @@ export async function registerRecordingUploads(app: FastifyInstance) {
   app.post(`${prefix}/:id/complete`, async (request, reply) => {
     const actor = actorFor(request);
     const { id } = parse(idSchema, request.params);
-    const manifest = parse(manifestSchema, request.body);
+    const manifest = parse(recordingUploadManifest, request.body);
     const upload = await app.db.transaction(async client => {
       const upload = await findUpload(client, actor, id, true);
       assertManifest(upload, manifest);

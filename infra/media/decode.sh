@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd /work
+cd "${MATRACA_DECODE_WORKDIR:-/work}"
 duration=$2
 case "$1" in
   wav) demuxer=wav ;;

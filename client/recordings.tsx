@@ -21,7 +21,7 @@ interface Options {
   goal?: { id: string; revision: number; objective: string };
   practice?: { previousRecordingId: string | null; task: { id: string; title: string; revision: number } | null };
   suggestedObjective?: string;
-  upload?: { partBytes: number };
+  upload?: { partBytes: number; transport?: 's3' };
 }
 interface RecordingList { items: RecordingView[]; total: number; page: number; pageSize: number }
 interface StudioProps { purpose: Purpose; enrollmentId: string; unitId: string; contextSearch: string; renderActions?: (recording: RecordingView) => ReactNode }
@@ -321,7 +321,7 @@ function RecordingStudio({ purpose, enrollmentId, unitId, contextSearch, renderA
     };
     const onProgress = (percent: number, bytes?: number) => { if (alive.current) setUploadProgress({ percent, bytes }); };
     const request = options.upload && org && user
-      ? startResumableRecordingUpload(file, metadata, options.upload.partBytes, `${org.id}:${user.id}`, onProgress)
+      ? startResumableRecordingUpload(file, metadata, options.upload.partBytes, `${org.id}:${user.id}`, onProgress, options.upload.transport)
       : startRecordingUpload(file, metadata, onProgress);
     requestRef.current = request;
     try {

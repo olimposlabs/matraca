@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": false,
+    "noEmit": false,
+    "noEmitOnError": true,
+    "rootDir": "server",
+    "outDir": "dist/aws-dev",
+    "types": ["node"]
+  },
+  "include": ["server/dev/**/*.ts", "server/fastify.d.ts"]
+}

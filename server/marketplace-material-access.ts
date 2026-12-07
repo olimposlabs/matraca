@@ -17,7 +17,7 @@ export interface MaterialGrantRow {
 export interface MaterialRecordingRow {
   id: string; created_at: Date; media_retired_at: Date | null; media_removed_at: Date | null;
   duration_us: string; has_audio: boolean; has_video: boolean; mime_type: string; byte_length: string;
-  object_key: string; purpose: string;
+  object_key: string; object_version_id: string | null; purpose: string;
 }
 export interface LoadedMaterialResource {
   kind: MaterialKind; recordingId: string; evaluationId: string | null; resourceExpiresAt: Date;
@@ -88,7 +88,7 @@ export async function loadMarketplaceMaterialResource(client: PoolClient, scope:
     recordingId = lookup.recording_id;
   }
   const recording = (await client.query<MaterialRecordingRow>(`SELECT id,created_at,media_retired_at,media_removed_at,duration_us,has_audio,has_video,
-    mime_type,byte_length,object_key,purpose FROM recordings WHERE id=$1 AND org_id=$2 AND student_id=$3 ${lock}`,
+    mime_type,byte_length,object_key,object_version_id,purpose FROM recordings WHERE id=$1 AND org_id=$2 AND student_id=$3 ${lock}`,
   [recordingId, scope.orgId, scope.clientId])).rows[0];
   if (!recording) throw unavailable(404);
   let reportMetadata: LoadedMaterialResource['reportMetadata'] = null;

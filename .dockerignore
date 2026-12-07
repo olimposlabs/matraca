@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.aws-dev.json
+!server/
+!server/**
+!infra/
+!infra/aws/
+!infra/aws/Dockerfile
+!infra/media/
+!infra/media/decode.sh
+!infra/media/verify.sh

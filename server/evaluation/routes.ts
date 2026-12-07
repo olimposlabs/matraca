@@ -154,7 +154,10 @@ async function studentMutation<T>(request: FastifyRequest, task: (client: PoolCl
   });
 }
 
-export async function registerEvaluations(app: FastifyInstance, provider: 'mock' | 'openai' = 'mock', instance: LiveLimits = noLiveLimits) {
+export async function registerEvaluations(
+  app: FastifyInstance, provider: 'mock' | 'openai' = 'mock', instance: LiveLimits = noLiveLimits,
+  dispatch?: (id: string) => Promise<void>,
+) {
   app.get('/api/evaluation-capabilities', async request => {
     const actor = await requireIdentity(request, ['student', 'teacher', 'school', 'org_admin']);
     if (provider === 'mock') return { provider, simulated: true, maximumSeconds: 1800, enabled: true };
@@ -233,6 +236,7 @@ export async function registerEvaluations(app: FastifyInstance, provider: 'mock'
       }
       await client.query('INSERT INTO evaluation_jobs(request_id) VALUES ($1)', [id]);
       await client.query("INSERT INTO evaluation_outbox(request_id,event_type) VALUES ($1,'queued')", [id]);
+      await dispatch?.(id);
       return { id, status: 'queued', credits: reservation.amount, simulated: provider === 'mock' };
     });
     return reply.code(202).send({ evaluation: queued });

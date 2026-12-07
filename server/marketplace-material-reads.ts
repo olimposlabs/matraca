@@ -4,7 +4,7 @@ import { reportContentSchema } from './evaluation/provider.js';
 import type { MarketplaceServiceAvailability } from './marketplace-access.js';
 import { materialGrantPath, MarketplaceMaterialError } from './marketplace-material-contract.js';
 import { withMarketplaceMaterialAccess } from './marketplace-material-access.js';
-import { closeMarketplaceMaterialReaders, openMarketplaceMaterialReader } from './marketplace-material-leases.js';
+import { closeMarketplaceMaterialReaders, openMarketplaceMaterialReader, type OpenMaterialSource } from './marketplace-material-leases.js';
 import type { MarketSharedReportResponse } from './marketplace-material-report-contract.js';
 
 function params(request: FastifyRequest) {
@@ -55,10 +55,10 @@ export async function readMarketplaceMaterialReport(request: FastifyRequest, tar
   }, services);
 }
 
-export async function registerMarketplaceMaterialReads(app: FastifyInstance, services: MarketplaceServiceAvailability) {
+export async function registerMarketplaceMaterialReads(app: FastifyInstance, services: MarketplaceServiceAvailability, openSource?: OpenMaterialSource) {
   const base = '/api/marketplace/orders/:id/materials/:grantId';
   app.route({ method: ['GET', 'HEAD'], url: `${base}/media`, handler: async (request, reply) => {
-    const reader = await openMarketplaceMaterialReader(request, params(request), services);
+    const reader = await openMarketplaceMaterialReader(request, params(request), services, openSource);
     const range = materialByteRange(reader.size, request.headers.range);
     const mime = reader.access.resource.recording.mime_type;
     reply.type(mime).header('Accept-Ranges', 'bytes').header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox")
