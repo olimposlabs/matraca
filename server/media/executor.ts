@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
-const tag = 'matraca-media:8.1.3';
+const tag = 'matraca-media:8.1.4';
 const imageId = /^sha256:[a-f0-9]{64}$/u;
 const localSocket = /^unix:\/\/\/[^\r\n]+$/u;
 const dockerEnv = () => ({ PATH: process.env.PATH, HOME: process.env.HOME,
@@ -37,7 +37,7 @@ export async function verifiedMediaExecutor(): Promise<MediaExecutor> {
     const verified = await execute('docker', [host, ...run, '--entrypoint=/usr/local/bin/verify-media', image, 'runtime'], { env,
       timeout: 10_000, maxBuffer: 16_384,
     });
-    if (verified.stdout.trim() !== 'FFmpeg 8.1.3 verificado') throw new Error('Invalid version');
+    if (verified.stdout.trim() !== 'FFmpeg 8.1.4 verificado') throw new Error('Invalid version');
     return { image, host };
   } catch {
     throw new Error('Executor de mídia indisponível. Execute npm run media:build e confira npm run media:verify.');
