@@ -1,6 +1,6 @@
 # Primeiro deploy em DEV · plano SPI do Matraca IA
 
-**Estado em 07/12/2026** · Em aprovação. A execução começa em DEV01 após a aprovação desta ficha. A primeira criação de infraestrutura da aplicação está prevista em DEV04, após a validação local, o preflight da conta e a revisão do plano de mudanças.
+**Estado em 07/12/2026** · Aprovado pelo fundador para execução na DEV com mídia sintética. A fase DEV01 está em andamento. A primeira criação de infraestrutura da aplicação está prevista em DEV04, após a validação local, o preflight da conta e a revisão do plano de mudanças.
 
 ## Ficha de aprovação
 
@@ -22,7 +22,7 @@ A proposta usa a `main` em `d52e6c46817409f04300d98d72146e97069847a3`. O piloto 
 
 O recibo da [PR #89](https://github.com/olimposlabs/matraca/pull/89) registra DEV e PROD como `ACTIVE`, com SSO validado por STS. Em 07/12/2026 a PR estava aberta no head `80cf023`. `validate` e `business-e2e` falharam no `security:check` por alertas no lockfile. O parecer do Codex publicado se refere a um head anterior. A fase DEV01 reconcilia a PR e encaminha a correção dos alertas de `cross-spawn` e `minimatch` na baseline de integração. Os contatos alternativos de faturamento, operações e segurança aguardam dados para cadastro. [CI](https://github.com/olimposlabs/matraca/actions/runs/47845715430) · [E2E](https://github.com/olimposlabs/matraca/actions/runs/47845715885) · [Revisão Codex](https://github.com/olimposlabs/matraca/pull/89#issuecomment-7482318441)
 
-**Não confirmado** · Inventário e cotas atuais da conta DEV, controle sobre a zona DNS, versão exata do Aurora com 0 ACU, limites do projeto OpenAI DEV e tempo de processamento na nuvem. O preflight registra o que conseguir verificar e encaminha divergências antes da primeira escrita AWS.
+**Não confirmado** · Controle sobre a delegação DNS, pausa efetiva do Aurora em 0 ACU, limites do projeto OpenAI DEV e tempo de processamento na nuvem. O STS, o inventário, a disponibilidade regional e a cota observada da conta estão no [registro do SPI](EXECUCAO_SPI.md). O preflight registra o que conseguir verificar e encaminha divergências antes da primeira escrita AWS.
 
 ## Arquitetura e contratos
 
