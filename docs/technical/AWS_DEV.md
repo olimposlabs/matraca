@@ -25,6 +25,8 @@ Para conferir a confiança do publicador, consulte `gh api repos/olimposlabs/mat
 
 Antes de usar um digest no CloudFormation, confira o resultado da varredura do ECR para esse digest. A imagem da aplicação usa a versão publicada `2023.12.20261204` do Amazon Linux para as atualizações de sistema. A imagem do decoder fixa as versões corrigidas de zlib, OpenSSL e BusyBox no Alpine 3.24 e verifica o mesmo checksum do FFmpeg 8.1.4. [Advisories do Amazon Linux](https://alas.aws.amazon.com/) · [Base de segurança do Alpine 3.24](https://secdb.alpinelinux.org/v3.24/main.json)
 
+O build AWS empacota `light-my-request` e seu módulo de cookies como CommonJS. A etapa verifica o carregamento com as mesmas opções de módulo usadas por padrão no Node.js 24 do Lambda. [Opções do runtime Node.js no Lambda](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html#nodejs-experimental-features)
+
 ## Validação local
 
 Execute `npm run db:start` e rode `npm test -- tests/dev-serverless.test.ts tests/marketplace-material-reads.test.ts`. O primeiro roteiro usa gateway HTTP simulado, Postgres local e S3 simulado para o ciclo da gravação e avaliação. O segundo mantém a resposta de mentoria aberta enquanto a concessão é revogada no banco. A prova regional, o upload direto em S3 e o recebimento dos eventos reais pertencem ao primeiro smoke em DEV.
