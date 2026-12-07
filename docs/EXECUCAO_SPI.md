@@ -4,6 +4,10 @@ Execução autorizada em 10 de novembro de 2026. O fundador autorizou desenvolvi
 
 ## Baseline
 
+### Primeiro deploy em DEV · em aprovação · 07/12/2026
+
+O [plano SPI do primeiro deploy em DEV](PLANO_SPI_DEPLOY_DEV.md) propõe Fastify em Lambda, S3 privado, Step Functions e Aurora PostgreSQL Serverless v2 em duas zonas. A ficha registra orçamento, experiência de espera, aceite sintético e rollback. DEV01–DEV06 aguardam aprovação para iniciar.
+
 ### Execução avulsa e marketplace aprovada · 30/11/2026
 
 Após a entrega do plano, o fundador autorizou expressamente “Pode tocar o plano SPI! Não pare por nada!”. A autorização cobre AV01–AV17 e as premissas do [plano aprovado](PLANO_AVULSO_MARKETPLACE.md), com execução autônoma, commits, PRs, revisão e merges. Mantêm-se os gates técnicos, o limite de cinco minutos para resposta útil do Codex Review, a revisão independente substituta e a homologação manual posterior. Sem deploy ou ativação de novos serviços externos reais.
