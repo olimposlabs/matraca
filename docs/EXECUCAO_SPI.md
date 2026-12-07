@@ -4,6 +4,16 @@ Execução autorizada em 10 de novembro de 2026. O fundador autorizou desenvolvi
 
 ## Baseline
 
+### Primeiro deploy em DEV · autorizado · 07/12/2026
+
+O fundador aprovou o [plano SPI do primeiro deploy em DEV](PLANO_SPI_DEPLOY_DEV.md) na conversa em 07/12/2026. O escopo aprovado é a conta DEV e o aceite com mídia sintética. DEV01 está em andamento. DEV02–DEV06 dependem dos gates do plano. A primeira criação de recursos AWS está prevista em DEV04.
+
+A leitura da DEV pela sessão existente do IAM Identity Center confirmou no STS a conta `767479119152` e o papel SSO `AdministratorAccess`. Em `us-east-1` há uma VPC e não foram listados clusters Aurora, instâncias RDS, funções Lambda, máquinas de estado, buckets ou stacks ativos. A cota Lambda observada é de dez execuções simultâneas. O catálogo da região oferece Aurora PostgreSQL 17.11 em cinco zonas e a documentação inclui a versão 17.4 ou posterior na faixa com mínimo de 0 ACU em plataforma elegível. A configuração efetiva e a pausa precisam ser comprovadas em DEV. [Requisitos do Aurora](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.how-it-works.html)
+
+O domínio `matraca.ia.br` não tinha delegação pública observável nas consultas locais e nos resolvedores públicos em 07/12/2026. A DEV tampouco tem zona para o domínio. O RDAP do Registro.br reconhece o registro com status inativo. A regularização do domínio, a delegação e a validação do certificado estão pendentes antes da publicação dos hosts de DEV. [Consulta RDAP](https://rdap.registro.br/domain/matraca.ia.br) A entrada da chave OpenAI DEV existe no Chaves local. Os limites efetivos do projeto OpenAI ainda precisam de confirmação antes do smoke real. O preflight AWS foi somente de leitura.
+
+A [PR #91](https://github.com/olimposlabs/matraca/pull/91) corrige o gate npm em DEV01. As entradas resolvidas de `cross-spawn` e `minimatch` passam a 7.1.2 e 11.0.10. No head `0f83e20`, passaram a auditoria com zero alertas, Gitleaks, lint, build e 1.012 testes Vitest. A primeira CI avançou até o build do executor e encontrou o pacote FFmpeg 8.1.3 indisponível no Alpine. O head atualizado adiciona FFmpeg 8.1.4 com hashes por arquitetura e verificação em ARM64 e x86_64. O Codex concluiu a revisão do head `dbc6976` sem achados. Validação e E2E de negócio passaram no GitHub. O merge `6fc6564eb820b3f862ba70d679b61a8a8d9473db` integrou a baseline. Os workflows efetivos executam CI e E2E. [Validação](https://github.com/olimposlabs/matraca/actions/runs/47886317027) · [E2E](https://github.com/olimposlabs/matraca/actions/runs/47886316709)
+
 ### Execução avulsa e marketplace aprovada · 30/11/2026
 
 Após a entrega do plano, o fundador autorizou expressamente “Pode tocar o plano SPI! Não pare por nada!”. A autorização cobre AV01–AV17 e as premissas do [plano aprovado](PLANO_AVULSO_MARKETPLACE.md), com execução autônoma, commits, PRs, revisão e merges. Mantêm-se os gates técnicos, o limite de cinco minutos para resposta útil do Codex Review, a revisão independente substituta e a homologação manual posterior. Sem deploy ou ativação de novos serviços externos reais.
