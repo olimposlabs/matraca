@@ -20,7 +20,7 @@ Resources:
             Condition:
               StringEquals:
                 'token.actions.githubusercontent.com:aud': sts.amazonaws.com
-                'token.actions.githubusercontent.com:sub': repo:olimposlabs/matraca:environment:dev
+                'token.actions.githubusercontent.com:sub': repo:olimposlabs@273548764/matraca@1452423593:environment:dev
       Policies:
         - PolicyName: dev-artifacts
           PolicyDocument:
