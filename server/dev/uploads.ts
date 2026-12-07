@@ -19,7 +19,7 @@ const validationInput = z.object({
   hostname: z.string().max(80), sessionId: z.uuid(), filename: z.string().min(1).max(360), metadata: metadataSchema,
 }).strict();
 type ValidationContext = z.infer<typeof validationInput>;
-type Storage = Pick<DevStorage, 'begin' | 'parts' | 'signPart' | 'finish' | 'abort' | 'remove' | 'dispatch'>;
+type Storage = Pick<DevStorage, 'begin' | 'parts' | 'signPart' | 'finish' | 'abort' | 'remove' | 'dispatch' | 'purgeRecording'>;
 
 interface Intent {
   id: string; org_id: string; student_id: string; object_key: string; multipart_id: string;
@@ -71,10 +71,41 @@ async function originatingSession(client: PoolClient, request: FastifyRequest, a
   return { hostname, sessionId: row.id };
 }
 
+/** Clean expired reservations during activity so an idle Aurora can pause. */
+export async function reconcileDevUploads(
+  db: Database, storage: Pick<DevStorage, 'abort' | 'purgeRecording'>, actor: AuthIdentity,
+) {
+  await db.transaction(async client => {
+    const expired = (await client.query<Intent>(`SELECT u.id,u.object_key,u.multipart_id FROM recording_uploads u
+      JOIN upload_reservations q ON q.object_key=u.object_key
+      WHERE u.multipart_id IS NOT NULL AND u.status<>'complete' AND q.expires_at<=clock_timestamp()
+      ORDER BY (u.org_id=$1 AND u.student_id=$2) DESC,(u.org_id=$1) DESC,q.expires_at
+      LIMIT 8 FOR UPDATE OF u,q SKIP LOCKED`, [actor.org.id, actor.user.id])).rows;
+    for (const row of expired) {
+      await storage.abort(row.object_key, row.multipart_id);
+      await storage.purgeRecording(row.object_key);
+      await client.query('DELETE FROM upload_reservations WHERE object_key=$1', [row.object_key]);
+      await client.query(`UPDATE recording_uploads SET validation_context=NULL,object_version_id=NULL,object_checksum=NULL,
+        parts_removed_at=clock_timestamp() WHERE id=$1`, [row.id]);
+    }
+    await client.query(`DELETE FROM recording_uploads WHERE id IN (
+      SELECT u.id FROM recording_uploads u
+      WHERE u.multipart_id IS NOT NULL AND u.expires_at<=clock_timestamp()-interval '1 day'
+        AND NOT EXISTS (SELECT 1 FROM upload_reservations q WHERE q.object_key=u.object_key)
+      ORDER BY u.expires_at LIMIT 50 FOR UPDATE SKIP LOCKED
+    )`);
+    await client.query(`DELETE FROM upload_admissions WHERE id IN (
+      SELECT id FROM upload_admissions WHERE admitted_at<=clock_timestamp()-interval '1 day'
+      ORDER BY admitted_at LIMIT 100 FOR UPDATE SKIP LOCKED
+    )`);
+  });
+}
+
 export async function registerDevUploads(app: FastifyInstance, storage: Storage) {
   app.post(path, async (request, reply) => {
     const actor = await requireIdentity(request, ['student']);
     const body = parse(recordingUploadManifest, request.body);
+    await reconcileDevUploads(app.db, storage, actor);
     const { row, created } = await app.db.transaction(async client => {
       const orgId = actor.org.id, studentId = actor.user.id;
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,42))', [`${orgId}/${studentId}/${body.clientKey}`]);

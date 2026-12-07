@@ -19,7 +19,7 @@ import { connectDevAurora } from './aurora.js';
 import { devGateway, devHostname } from './http.js';
 import { devLiveLimits, makeDevStorage, type DevStorage } from './runtime.js';
 
-type Storage = Pick<DevStorage, 'begin' | 'parts' | 'signPart' | 'finish' | 'abort' | 'remove' | 'dispatch' | 'signRead'>;
+type Storage = Pick<DevStorage, 'begin' | 'parts' | 'signPart' | 'finish' | 'abort' | 'remove' | 'dispatch' | 'signRead' | 'purgeRecording'>;
 
 const readingRoutes = [
   /^\/api\/(health|context|auth\/session|evaluation-capabilities|wallet|evaluations|recordings(?:\/options)?|journey)$/u,

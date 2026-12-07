@@ -166,4 +166,22 @@ describe('contrato DEV sem serviços externos', () => {
     expect((await db.query('SELECT report FROM evaluation_results WHERE request_id=$1', [operation.id])).rows[0].report).toEqual({});
     expect((await http(`/api/recordings/${id}/media`)).statusCode).toBe(401);
   });
+
+  it('libera a reserva de um envio vencido antes de uma nova admissão', async () => {
+    const org = randomUUID(), user = randomUUID();
+    await db.query("INSERT INTO orgs(id,slug,name,kind) VALUES($1,$2,'Expiração sintética','matraca')", [org, `expiry-${org}`]);
+    await db.query("INSERT INTO users(id,org_id,email,name,roles,status) VALUES($1,$2,'expira@example.test','Pessoa sintética',ARRAY['student'],'active')", [user, org]);
+    const actor = { org: { id: org, slug: `expiry-${org}`, name: 'Expiração sintética', kind: 'matraca' as const, settings: {}, branding: {} },
+      user: { id: user, orgId: org, name: 'Pessoa sintética', email: 'expira@example.test', roles: ['student' as const] } };
+    const id = randomUUID(), key = `recordings/${org}/${user}/${id}`;
+    const checksum = createHash('sha256').update('fixture').digest('hex');
+    await db.query(`INSERT INTO recording_uploads
+      (id,org_id,student_id,client_key,object_key,byte_length,part_hashes,fingerprint,multipart_id,expires_at)
+      VALUES($1,$2,$3,$4,$5,7,ARRAY[$6],$6,'fixture-multipart',clock_timestamp()-interval '1 second')`, [id, org, user, randomUUID(), key, checksum]);
+    await db.query('INSERT INTO upload_reservations(object_key,org_id,actor_id,bytes,expires_at) VALUES($1,$2,$3,7,now())', [key, org, user]);
+    const { reconcileDevUploads } = await import('../server/dev/uploads.js');
+    await reconcileDevUploads(db, storage, actor);
+    expect(storage.purgeRecording).toHaveBeenCalledWith(key);
+    expect((await db.query('SELECT 1 FROM upload_reservations WHERE object_key=$1', [key])).rowCount).toBe(0);
+  });
 });

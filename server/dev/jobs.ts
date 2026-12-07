@@ -6,6 +6,7 @@ import {
 } from '../evaluation/provider.js';
 import { cancelEvaluationInTransaction, claimEvaluationJob, runEvaluationJob, settleEvaluationJob, type EvaluationJob } from '../evaluation/worker.js';
 import type { MediaProbeResult } from '../media/probe.js';
+import { isMarketplaceRecordingMimeType } from '../marketplace-material-policy.js';
 import { RecordingError } from '../recordings.js';
 import { failDevRecording, finishDevRecording, prepareDevRecording } from './uploads.js';
 import type { DevStorage, VersionedRecording } from './storage.js';
@@ -17,9 +18,27 @@ export const errorCode = z.enum(['temporary', 'permanent', 'timeout', 'invalid',
 
 const fields = { id: z.uuid() };
 const lease = { attempt: z.number().int().min(1).max(3), leaseToken: z.uuid() };
+const mediaProbe = z.object({
+  container: z.enum(['mp4', 'webm', 'wav', 'mp3']),
+  mimeType: z.string().max(255).refine(value => isMarketplaceRecordingMimeType(value) && !/\p{Cc}/u.test(value)),
+  byteLength: z.number().int().min(1).max(100 * 1024 ** 2),
+  durationMicroseconds: z.number().int().min(1).max(300_000_000),
+  durationSeconds: z.number().positive().max(300),
+  firstTimestampMicroseconds: z.number().int(),
+  hasAudio: z.boolean(),
+  hasVideo: z.boolean(),
+  tracks: z.array(z.object({
+    type: z.enum(['audio', 'video']),
+    codec: z.string().min(1).max(64),
+    packetCount: z.number().int().min(1).max(1_000_000),
+    firstTimestampMicroseconds: z.number().int(),
+    endTimestampMicroseconds: z.number().int(),
+    durationMicroseconds: z.number().int().min(1).max(300_000_000),
+  }).strict()).min(1).max(8),
+}).strict().refine(media => media.hasAudio || media.hasVideo);
 const message = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('prepare-recording'), ...fields }).strict(),
-  z.object({ operation: z.literal('finish-recording'), ...fields, media: z.custom<MediaProbeResult>() }).strict(),
+  z.object({ operation: z.literal('finish-recording'), ...fields, media: mediaProbe }).strict(),
   z.object({ operation: z.literal('fail-recording'), ...fields }).strict(),
   z.object({ operation: z.literal('evaluate'), ...fields }).strict(),
   z.object({ operation: z.literal('mock-evaluate'), ...fields }).strict(),

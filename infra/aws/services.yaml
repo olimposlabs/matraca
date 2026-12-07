@@ -80,6 +80,10 @@ Resources:
                 Action: [s3:PutObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts, s3:GetObject, s3:GetObjectVersion, s3:DeleteObjectVersion]
                 Resource: !Sub 'arn:aws:s3:::${MediaBucket}/recordings/*'
               - Effect: Allow
+                Action: s3:ListBucketVersions
+                Resource: !Sub 'arn:aws:s3:::${MediaBucket}'
+                Condition: {StringLike: {'s3:prefix': 'recordings/*'}}
+              - Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub 'arn:aws:s3:::${WorkBucket}/queue/*'
   JobsRole:
@@ -161,6 +165,9 @@ Resources:
               - Effect: Allow
                 Action: states:StartExecution
                 Resource: !Ref WorkflowAlias
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt DispatchFailures.Arn
   MentorRole:
     Type: AWS::IAM::Role
     Properties:
@@ -350,6 +357,16 @@ Resources:
   StarterAlias:
     Type: AWS::Lambda::Alias
     Properties: {Name: dev, FunctionName: !Ref Starter, FunctionVersion: !GetAtt StarterVersion.Version}
+  StarterAsync:
+    Type: AWS::Lambda::EventInvokeConfig
+    DependsOn: StarterAlias
+    Properties:
+      FunctionName: !Ref Starter
+      Qualifier: dev
+      MaximumRetryAttempts: 2
+      MaximumEventAgeInSeconds: 900
+      DestinationConfig:
+        OnFailure: {Destination: !GetAtt DispatchFailures.Arn}
   MentorAlias:
     Type: AWS::Lambda::Alias
     Properties: {Name: dev, FunctionName: !Ref Mentor, FunctionVersion: !GetAtt MentorVersion.Version}
@@ -378,57 +395,144 @@ Resources:
       StateMachineName: matraca-dev-evaluation
       StateMachineType: STANDARD
       RoleArn: !GetAtt WorkflowRole.Arn
-      Definition:
-        StartAt: Route
-        TimeoutSeconds: 1800
-        States:
-          Route:
-            Type: Choice
-            Choices: [{Variable: '$.kind', StringEquals: mock-evaluation, Next: Mock}]
-            Default: Process
-          Mock:
-            Type: Task
-            Resource: 'arn:aws:states:::lambda:invoke'
-            TimeoutSeconds: 50
-            Parameters:
-              FunctionName: !Ref JobsAlias
-              Payload: {operation: mock-evaluate, 'id.$': '$.id'}
-            ResultSelector: {'status.$': '$.Payload.status'}
-            ResultPath: '$.progress'
-            Retry: [{ErrorEquals: [States.TaskFailed, States.Timeout], MaxAttempts: 6, IntervalSeconds: 1, BackoffRate: 2, JitterStrategy: FULL}]
-            Catch: [{ErrorEquals: [States.ALL], ResultPath: null, Next: Cleanup}]
-            Next: Awaiting
-          Process:
-            Type: Task
-            Resource: 'arn:aws:states:::lambda:invoke'
-            TimeoutSeconds: 355
-            Parameters: {FunctionName: !Ref ExecutionAlias, 'Payload.$': '$'}
-            ResultSelector: {'status.$': '$.Payload.status'}
-            ResultPath: '$.progress'
-            Retry:
-              - ErrorEquals: [States.TaskFailed, States.Timeout]
-                MaxAttempts: 5
-                IntervalSeconds: 3
-                BackoffRate: 2
-                JitterStrategy: FULL
-            Catch: [{ErrorEquals: [States.ALL], ResultPath: null, Next: Cleanup}]
-            Next: Awaiting
-          Awaiting:
-            Type: Choice
-            Choices: [{Variable: '$.progress.status', StringEquals: pending, Next: Wait}]
-            Default: Finished
-          Wait: {Type: Wait, Seconds: 5, Next: Route}
-          Finished: {Type: Succeed}
-          Cleanup:
-            Type: Task
-            Resource: 'arn:aws:states:::lambda:invoke'
-            Parameters:
-              FunctionName: !Ref ExecutionAlias
-              Payload: {'kind.$': '$.kind', 'id.$': '$.id', failure: true}
-            ResultPath: null
-            Retry: [{ErrorEquals: [States.TaskFailed], MaxAttempts: 3, IntervalSeconds: 5, BackoffRate: 2}]
-            Next: Failed
-          Failed: {Type: Fail, Error: ProcessingUnavailable}
+      DefinitionString: !Sub |
+        {
+          "StartAt": "Route",
+          "TimeoutSeconds": 1800,
+          "States": {
+            "Route": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.kind",
+                  "StringEquals": "mock-evaluation",
+                  "Next": "Mock"
+                }
+              ],
+              "Default": "Process"
+            },
+            "Mock": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "TimeoutSeconds": 50,
+              "Parameters": {
+                "FunctionName": "${JobsAlias}",
+                "Payload": {
+                  "operation": "mock-evaluate",
+                  "id.$": "$.id"
+                }
+              },
+              "ResultSelector": {
+                "status.$": "$.Payload.status"
+              },
+              "ResultPath": "$.progress",
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "States.TaskFailed",
+                    "States.Timeout"
+                  ],
+                  "MaxAttempts": 6,
+                  "IntervalSeconds": 1,
+                  "BackoffRate": 2,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Catch": [
+                {
+                  "ErrorEquals": [
+                    "States.ALL"
+                  ],
+                  "ResultPath": null,
+                  "Next": "Cleanup"
+                }
+              ],
+              "Next": "Awaiting"
+            },
+            "Process": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "TimeoutSeconds": 355,
+              "Parameters": {
+                "FunctionName": "${ExecutionAlias}",
+                "Payload.$": "$"
+              },
+              "ResultSelector": {
+                "status.$": "$.Payload.status"
+              },
+              "ResultPath": "$.progress",
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "States.TaskFailed",
+                    "States.Timeout"
+                  ],
+                  "MaxAttempts": 5,
+                  "IntervalSeconds": 3,
+                  "BackoffRate": 2,
+                  "JitterStrategy": "FULL"
+                }
+              ],
+              "Catch": [
+                {
+                  "ErrorEquals": [
+                    "States.ALL"
+                  ],
+                  "ResultPath": null,
+                  "Next": "Cleanup"
+                }
+              ],
+              "Next": "Awaiting"
+            },
+            "Awaiting": {
+              "Type": "Choice",
+              "Choices": [
+                {
+                  "Variable": "$.progress.status",
+                  "StringEquals": "pending",
+                  "Next": "Wait"
+                }
+              ],
+              "Default": "Finished"
+            },
+            "Wait": {
+              "Type": "Wait",
+              "Seconds": 5,
+              "Next": "Route"
+            },
+            "Finished": {
+              "Type": "Succeed"
+            },
+            "Cleanup": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::lambda:invoke",
+              "Parameters": {
+                "FunctionName": "${ExecutionAlias}",
+                "Payload": {
+                  "kind.$": "$.kind",
+                  "id.$": "$.id",
+                  "failure": true
+                }
+              },
+              "ResultPath": null,
+              "Retry": [
+                {
+                  "ErrorEquals": [
+                    "States.TaskFailed"
+                  ],
+                  "MaxAttempts": 3,
+                  "IntervalSeconds": 5,
+                  "BackoffRate": 2
+                }
+              ],
+              "Next": "Failed"
+            },
+            "Failed": {
+              "Type": "Fail",
+              "Error": "ProcessingUnavailable"
+            }
+          }
+        }
   WorkflowVersion:
     Type: AWS::StepFunctions::StateMachineVersion
     Properties:
