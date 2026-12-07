@@ -1,8 +1,9 @@
 import pg, { type PoolClient, type QueryResultRow } from 'pg';
 export type Database = ReturnType<typeof createDatabase>;
-export function createDatabase(connectionString: string) {
-  const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 2000, statement_timeout: 10000 });
-  pool.on('error', () => process.stderr.write('Conexão ociosa com banco local foi encerrada. A próxima operação tentará reconectar.\n'));
+export function createDatabase(connection: string | pg.PoolConfig) {
+  const config = typeof connection === 'string' ? { connectionString: connection } : connection;
+  const pool = new pg.Pool({ max: 10, connectionTimeoutMillis: 2000, statement_timeout: 10000, ...config });
+  pool.on('error', () => process.stderr.write('Conexão ociosa com o banco foi encerrada. A próxima operação tentará reconectar.\n'));
   return {
     pool,
     query: <T extends QueryResultRow = QueryResultRow>(text: string, values: unknown[] = []) => pool.query<T>(text, values),

@@ -1,0 +1,71 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Executor temporário para migrações e contas sintéticas no Aurora DEV
+Parameters:
+  ApplicationImage:
+    Type: String
+    AllowedPattern: '^767479119152\.dkr\.ecr\.us-east-1\.amazonaws\.com/matraca-dev@sha256:[0-9a-f]{64}$'
+  DatabaseHost: {Type: String}
+  SubnetA: {Type: 'AWS::EC2::Subnet::Id'}
+  SubnetB: {Type: 'AWS::EC2::Subnet::Id'}
+  DatabaseClientGroup: {Type: 'AWS::EC2::SecurityGroup::Id'}
+  MediaBucket: {Type: String}
+  WorkBucket: {Type: String}
+Resources:
+  BootstrapRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      ManagedPolicyArns: ['arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole']
+      Policies:
+        - PolicyName: deny-eni-from-bootstrap-code
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Deny
+                Action: [ec2:CreateNetworkInterface, ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+                Resource: '*'
+                Condition: {'Null': {'lambda:SourceFunctionArn': 'false'}}
+        - PolicyName: dev-fixture-erasure
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucketVersions
+                Resource: !Sub 'arn:aws:s3:::${MediaBucket}'
+                Condition: {StringLike: {'s3:prefix': 'recordings/*'}}
+              - Effect: Allow
+                Action: [s3:DeleteObjectVersion, s3:AbortMultipartUpload]
+                Resource: !Sub 'arn:aws:s3:::${MediaBucket}/recordings/*'
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !Sub 'arn:aws:s3:::${WorkBucket}'
+                Condition: {StringLike: {'s3:prefix': 'derived/*'}}
+              - Effect: Allow
+                Action: s3:DeleteObject
+                Resource: [!Sub 'arn:aws:s3:::${WorkBucket}/derived/*', !Sub 'arn:aws:s3:::${WorkBucket}/queue/*']
+  BootstrapLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/matraca-dev-bootstrap, RetentionInDays: 14}
+  Bootstrap:
+    Type: AWS::Lambda::Function
+    DependsOn: BootstrapLog
+    Properties:
+      FunctionName: matraca-dev-bootstrap
+      PackageType: Image
+      Architectures: [arm64]
+      Code: {ImageUri: !Ref ApplicationImage}
+      ImageConfig: {Command: [runtime/dev/entrypoints.bootstrap]}
+      Role: !GetAtt BootstrapRole.Arn
+      MemorySize: 1024
+      Timeout: 180
+      VpcConfig: {SubnetIds: [!Ref SubnetA, !Ref SubnetB], SecurityGroupIds: [!Ref DatabaseClientGroup]}
+      Environment:
+        Variables:
+          APP_MODE: aws-dev-bootstrap
+          MATRACA_DB_HOST: !Ref DatabaseHost
+          MATRACA_MEDIA_BUCKET: !Ref MediaBucket
+          MATRACA_WORK_BUCKET: !Ref WorkBucket
+Outputs:
+  BootstrapArn: {Value: !GetAtt Bootstrap.Arn}

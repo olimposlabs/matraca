@@ -1,6 +1,6 @@
 # Operações
 
-O remoto é olimposlabs/matraca no GitHub. Integração usa main e trabalho usa branches codex/. O fundador autorizou PR, revisão Codex e merge. A infraestrutura da aplicação na AWS e o pipeline de deploy pertencem à etapa seguinte.
+O remoto é olimposlabs/matraca no GitHub. A integração usa `main` e as branches de trabalho usam o prefixo `codex/`. O fundador autorizou PRs, revisão Codex, merges e o primeiro deploy sintético em DEV conforme os gates do SPI. [Plano de DEV](PLANO_SPI_DEPLOY_DEV.md) · [Registro SPI](EXECUCAO_SPI.md)
 
 ## Ambiente local
 
@@ -10,7 +10,7 @@ O volume matraca-postgres persiste entre reinícios. Os arquivos da instância n
 
 `npm run db:start`, `npm run db:migrate` e `npm run db:seed` permitem executar as etapas separadamente. O Compose prepara uma nova instância em `127.0.0.1:54339`. `npm run db:start` cria a senha de bootstrap em arquivo privado e concede ao banco escolhido papéis distintos de migração e execução. O processo de inicialização da API recebe a conexão de execução. A CLI de migração é executada separadamente e preserva o registro de checksums. O modo de execução rejeita APP_MODE diferente de local até existir configuração produtiva explícita.
 
-CI executa verificações locais equivalentes com banco de serviço. O workflow Business E2E prepara bancos Docker próprios e executa o comando agregado de jornadas Chromium, sem segredos de nuvem. Só o registro SPI e a matriz de aceite são excluídos desse workflow quando são as únicas alterações. Documentos que alimentam o produto, como o plano de ensino, continuam acionando a suíte. O workflow CI segue rodando nas PRs e na main. Não há job de deploy. Disponibilidade de Codex Review e resultado dos checks devem ser verificados por PR.
+CI executa verificações locais equivalentes com banco de serviço. O workflow Business E2E prepara bancos Docker próprios e executa o comando agregado de jornadas Chromium, sem segredos de nuvem. Só o registro SPI e a matriz de aceite são excluídos desse workflow quando são as únicas alterações. Documentos que alimentam o produto, como o plano de ensino, continuam acionando a suíte. A publicação de artefatos DEV é manual e separada dos workflows de CI. Disponibilidade de Codex Review e resultado dos checks devem ser verificados por PR. [Infraestrutura DEV](technical/AWS_DEV.md)
 
 ## Revisão do Codex no GitHub
 

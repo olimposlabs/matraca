@@ -40,7 +40,7 @@ type Totals = {
 
 export class UploadCapacity {
   private readonly limits: UploadLimits;
-  constructor(private readonly db: Database, private readonly storage: LocalStorage, limits?: Partial<UploadLimits>) {
+  constructor(private readonly db: Database, private readonly storage: LocalStorage | null, limits?: Partial<UploadLimits>) {
     this.limits = { ...defaultLimits(), ...limits };
     if (!Object.values(this.limits).every(positiveLimit)) throw new Error('Limites de upload inválidos.');
   }
@@ -56,7 +56,7 @@ export class UploadCapacity {
     if (!positiveLimit(bytes) || new Set(keys).size !== keys.length || objects.some(item => !positiveLimit(item.bytes) || item.bytes > 200 * MiB)) {
       throw new Error('Reserva de armazenamento inválida.');
     }
-    await mkdir(this.storage.root, { recursive: true, mode: 0o700 });
+    if (this.storage) await mkdir(this.storage.root, { recursive: true, mode: 0o700 });
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended('matraca-upload-capacity',17))");
     const totals = (await client.query<Totals>(`
       WITH files AS (
@@ -82,9 +82,11 @@ export class UploadCapacity {
       || Number(totals.all_bytes) + bytes > capacity.instanceBytes) {
       throw new UploadCapacityError(429, 'O limite de armazenamento ou envios foi atingido.');
     }
-    const disk = await statfs(this.storage.root, { bigint: true });
-    if (disk.bavail * disk.bsize < BigInt(capacity.minimumFreeBytes) + BigInt(totals.held_bytes) + BigInt(bytes)) {
-      throw new UploadCapacityError(429, 'O armazenamento local está sem espaço disponível.');
+    if (this.storage) {
+      const disk = await statfs(this.storage.root, { bigint: true });
+      if (disk.bavail * disk.bsize < BigInt(capacity.minimumFreeBytes) + BigInt(totals.held_bytes) + BigInt(bytes)) {
+        throw new UploadCapacityError(429, 'O armazenamento local está sem espaço disponível.');
+      }
     }
     await client.query(`INSERT INTO upload_reservations(object_key,org_id,actor_id,bytes,expires_at)
       SELECT item.key,$1,$2,item.bytes,clock_timestamp()+make_interval(secs=>$5)
@@ -112,15 +114,17 @@ export class UploadCapacity {
 
   async reconcile(keys?: string[]) {
     if (keys && !keys.length) return;
+    const storage = this.storage;
+    if (!storage) throw new Error('A reconciliação local exige o armazenamento local.');
     return this.db.transaction(async client => {
       const items = await client.query<{ object_key: string }>(`SELECT object_key FROM upload_reservations
         WHERE ${keys ? 'object_key=ANY($1::text[])' : 'expires_at<=clock_timestamp()'}
         ORDER BY expires_at,object_key ${keys ? '' : 'LIMIT 100'} FOR UPDATE SKIP LOCKED`, keys ? [keys] : []);
       for (const { object_key: key } of items.rows) {
-        await this.storage.removeUploadTemporary(key);
+        await storage.removeUploadTemporary(key);
         const reference = await client.query('SELECT 1 FROM stored_uploads WHERE object_key=$1 LIMIT 1', [key]);
-        if (!reference.rowCount) await this.storage.removeUploadObject(key);
-        await this.storage.removeUploadParts(key);
+        if (!reference.rowCount) await storage.removeUploadObject(key);
+        await storage.removeUploadParts(key);
         await client.query('DELETE FROM upload_reservations WHERE object_key=$1', [key]);
       }
       if (!keys) await client.query("DELETE FROM upload_admissions WHERE admitted_at<=clock_timestamp()-interval '24 hours'");

@@ -40,13 +40,14 @@ async function hash(contents: ArrayBuffer) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function sendPart(path: string, part: Blob, signal: AbortSignal, progress: (bytes: number) => void) {
+function sendPart(path: string, part: Blob, signal: AbortSignal, progress: (bytes: number) => void, checksum?: string) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted();
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', path);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-    xhr.setRequestHeader('x-matraca-request', '1');
+    if (checksum) xhr.setRequestHeader('x-amz-checksum-sha256', checksum);
+    else xhr.setRequestHeader('x-matraca-request', '1');
     xhr.timeout = 120_000;
     const abort = () => xhr.abort();
     signal.addEventListener('abort', abort, { once: true });
@@ -66,6 +67,7 @@ function sendPart(path: string, part: Blob, signal: AbortSignal, progress: (byte
 /** Persists only the attempt identifier in the current tab so a reselected file can resume. */
 export function startResumableRecordingUpload(
   file: File, metadata: object, partBytes: number, scope: string, onProgress: (percent: number, bytes: number) => void,
+  transport?: 's3',
 ) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -106,19 +108,30 @@ export function startResumableRecordingUpload(
       intent = await begin();
     }
     const path = `${endpoint}/${intent.id}`;
-    const completed = new Set(intent.receivedParts);
+    const completed = new Set(intent.status === 'complete' || intent.status === 'validating'
+      ? parts.map((_part, index) => index + 1) : intent.receivedParts);
     let uploaded = parts.reduce((bytes, part, index) => bytes + (completed.has(index + 1) ? part.size : 0), 0);
     const progress = (bytes: number) => onProgress(Math.floor(bytes / file.size * 100), bytes);
     progress(uploaded);
     for (const [index, part] of parts.entries()) {
       if (completed.has(index + 1)) continue;
-      await sendPart(`${path}/parts/${index + 1}`, part, signal, bytes => progress(Math.min(uploaded + bytes, file.size - 1)));
+      const target = `${path}/parts/${index + 1}`;
+      const progressPart = (bytes: number) => progress(Math.min(uploaded + bytes, file.size - 1));
+      if (transport === 's3') {
+        const { url, checksumSha256 } = await apiJson<{ url: string; checksumSha256: string }>(target, { method: 'POST', signal });
+        const signed = new URL(url);
+        if (signed.protocol !== 'https:' || !/^matraca-dev-[a-z0-9-]+\.s3\.us-east-1\.amazonaws\.com$/u.test(signed.hostname)) {
+          throw new Error('A autorização de upload privado está indisponível.');
+        }
+        await sendPart(url, part, signal, progressPart, checksumSha256);
+      } else await sendPart(target, part, signal, progressPart);
       uploaded += part.size;
       progress(uploaded);
     }
-    const { recording } = await apiJson<{ recording: RecordingView }>(`${path}/complete`, {
+    const completedUpload = await apiJson<{ recording?: RecordingView }>(`${path}/complete`, {
       method: 'POST', body: manifest, signal, timeoutMs: 45_000,
     });
+    const recording = completedUpload.recording ?? await validatedRecording(path, intent.id, signal);
     removeKey();
     return recording;
   }
@@ -131,4 +144,21 @@ export function startResumableRecordingUpload(
       if (storageKey) removeKey();
     },
   };
+}
+
+async function validatedRecording(path: string, id: string, signal: AbortSignal) {
+  let delay = 1000;
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
+    await new Promise<void>(resolve => window.setTimeout(resolve, delay));
+    signal.throwIfAborted();
+    const { status } = await apiJson<Intent>(path, { signal });
+    if (status === 'complete') {
+      const { recording } = await apiJson<{ recording: RecordingView }>(`/api/recordings/${id}`, { signal });
+      return recording;
+    }
+    if (status !== 'validating') throw new ApiError(409, 'A gravação não passou pela validação. Confira o formato e a duração.');
+    delay = Math.min(delay * 2, 8000);
+  }
+  throw new ApiError(0, 'A verificação segue em andamento. Retome o envio do mesmo arquivo para consultar o resultado.');
 }

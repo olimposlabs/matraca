@@ -3,11 +3,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { requireIdentity, type AuthIdentity, type IdentityRole } from './auth.js';
-import { localHostname } from './config.js';
+import { identityHostname, requireIdentity, type AuthIdentity, type IdentityRole } from './auth.js';
 import type { CourseDocument, CourseUnit } from './course-model.js';
 import { streamPrivateFile } from './http-media.js';
-import { uploadDeadline } from './upload-capacity.js';
+import { uploadDeadline, type UploadCapacity } from './upload-capacity.js';
 import { recordSensitiveAccess } from './sensitive-access.js';
 import { probeMedia, MediaProbeError, type MediaProbeResult } from './media/probe.js';
 import { assertStudentScope, type EducationQuery } from './permissions.js';
@@ -61,6 +60,7 @@ export interface StoredRecording {
   objective: string; purpose: 'free' | 'diagnostic' | 'course'; enrollment_id: string | null;
   version_id: string | null; unit_id: string | null; scenario: z.infer<typeof scenario>;
   maximum_seconds: number; source: 'upload' | 'capture'; created_at: Date; media_retired_at: Date | null;
+  object_version_id?: string | null;
 }
 export class RecordingError extends Error {
   constructor(public readonly statusCode: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 422, message: string) {
@@ -170,7 +170,7 @@ export async function revalidateUploader(client: PoolClient, request: FastifyReq
        AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()
        AND u.status='active' AND u.archived_at IS NULL AND o.status='active'
        AND u.privacy_erasure_started_at IS NULL AND o.privacy_erasure_started_at IS NULL FOR SHARE OF u,o`,
-    [createHash('sha256').update(request.cookies.matraca_session ?? '').digest('hex'), localHostname(request.headers.host), actor.org.id, actor.user.id],
+    [createHash('sha256').update(request.cookies.matraca_session ?? '').digest('hex'), identityHostname(request), actor.org.id, actor.user.id],
   )).rows[0];
   if (!row) throw new RecordingError(401, 'A sessão foi encerrada durante o envio.');
   if (!row.roles.includes('student') || row.roles.includes('operator')) throw new RecordingError(403, 'Somente o aluno pode enviar sua gravação.');
@@ -213,11 +213,24 @@ function boundConstraints(constraints: CaptureContext['constraints'], limits?: R
 
 export async function persistRecordingUpload(
   client: PoolClient, request: FastifyRequest, actor: AuthIdentity, input: UploadMetadata, before: CaptureContext,
-  { id, key, filename, media, signal }: { id: string; key: string; filename: string; media: MediaProbeResult; signal: AbortSignal },
+  file: RecordingObject,
 ) {
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,4))', [actor.org.id]);
-  const currentActor = await revalidateUploader(client, request, actor);
-  const context = await captureContext(client, currentActor, input, true);
+  const authorized = await revalidateUploader(client, request, actor);
+  return insertValidatedRecording(client, request.server.uploads, authorized, input, before, file);
+}
+
+interface RecordingObject {
+  id: string; key: string; filename: string; media: MediaProbeResult; signal: AbortSignal;
+  version?: string; checksum?: string;
+}
+
+/** Caller holds the organization lock and has revalidated the originating student session. */
+export async function insertValidatedRecording(
+  client: PoolClient, uploads: UploadCapacity, actor: AuthIdentity, input: UploadMetadata, before: CaptureContext,
+  { id, key, filename, media, signal, version, checksum }: RecordingObject,
+) {
+  const context = await captureContext(client, actor, input, true);
   if (context.goal?.id !== before.goal?.id || context.goal?.revision !== before.goal?.revision) {
     throw new RecordingError(409, 'A meta desta prática mudou durante o envio. Confira o objetivo e tente novamente.');
   }
@@ -232,17 +245,17 @@ export async function persistRecordingUpload(
   const result = await client.query<StoredRecording>(
     `INSERT INTO recordings(id,org_id,student_id,object_key,filename,mime_type,byte_length,duration_us,
      has_audio,has_video,container,probe,objective,purpose,enrollment_id,version_id,unit_id,scenario,maximum_seconds,source,
-     goal_id,goal_revision,previous_recording_id,practice_task_id,practice_task_revision)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING *`,
+     goal_id,goal_revision,previous_recording_id,practice_task_id,practice_task_revision,object_version_id,object_checksum)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING *`,
     [id, actor.org.id, actor.user.id, key, filename, media.mimeType, media.byteLength, media.durationMicroseconds,
       media.hasAudio, media.hasVideo, media.container, media, objective, input.purpose,
       context.enrollmentId, context.versionId, context.unit?.id ?? null, input.purpose === 'course' ? context.scenario : input.scenario ?? context.scenario,
       constraints.maximumSeconds, input.source, context.goal?.id ?? null, context.goal?.revision ?? null,
-      context.practice.previousRecordingId, context.practice.task?.id ?? null, context.practice.task?.revision ?? null],
+      context.practice.previousRecordingId, context.practice.task?.id ?? null, context.practice.task?.revision ?? null, version ?? null, checksum ?? null],
   );
   await client.query('INSERT INTO audit_events(org_id,actor_user_id,event_type,metadata) VALUES($1,$2,$3,$4)',
     [actor.org.id, actor.user.id, 'recording_uploaded', { recordingId: id, purpose: input.purpose }]);
-  await request.server.uploads.commit(client, [key]);
+  await uploads.commit(client, [key]);
   return result.rows[0];
 }
 
@@ -255,7 +268,12 @@ export function recordingUploadError(error: unknown): unknown {
   return error;
 }
 
-export async function registerRecordings(app: FastifyInstance, limits?: RecordingLimits & { partBytes: number }): Promise<void> {
+type CaptureOptions = RecordingLimits & {
+  partBytes: number;
+  mediaUrl?: (recording: StoredRecording, head: boolean) => Promise<string>;
+};
+
+export async function registerRecordings(app: FastifyInstance, limits?: CaptureOptions): Promise<void> {
   app.get('/api/recordings/options', async request => {
     const actor = await requireIdentity(request, ['student']);
     const context = await captureContext(app.db, actor, parse(contextQuery, request.query));
@@ -264,7 +282,7 @@ export async function registerRecordings(app: FastifyInstance, limits?: Recordin
     return {
       constraints: boundConstraints(context.constraints, limits),
       scenario: context.scenario, unit: context.unit,
-      ...(limits ? { upload: { partBytes: limits.partBytes } } : {}),
+      ...(limits ? { upload: { partBytes: limits.partBytes, ...(limits.mediaUrl ? { transport: 's3' } : {}) } } : {}),
       ...(context.goal ? { goal: context.goal } : {}),
       ...(linked ? { practice: { previousRecordingId, task } } : {}),
       ...(linked || context.templateKey ? { suggestedObjective: context.defaultObjective } : {}),
@@ -352,6 +370,11 @@ export async function registerRecordings(app: FastifyInstance, limits?: Recordin
     if (recording.media_retired_at) {
       await recordSensitiveAccess(app.db, actor, 'recording_media', id, 'unavailable', 'retention');
       throw new RecordingError(404, 'A mídia foi removida pela política de retenção.');
+    }
+    if (limits?.mediaUrl) {
+      const location = await limits.mediaUrl(recording, request.method === 'HEAD');
+      await recordSensitiveAccess(app.db, actor, 'recording_media', id, 'allowed');
+      return reply.header('Referrer-Policy', 'no-referrer').redirect(location);
     }
     const available = await app.storage.info(recording.object_key).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;

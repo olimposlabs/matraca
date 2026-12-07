@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { Readable, Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { FastifyRequest } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMarketplaceMaterialFixture } from './marketplace-material-fixture.js';
@@ -6,6 +8,8 @@ import { passwordHeaders } from './password-identity-fixture.js';
 import type { JourneyActor } from './client-journey-fixture.js';
 import { MATERIAL_READER_LIMITS, notifyMarketplaceMaterialReaders, openMarketplaceMaterialReader, type MarketplaceMaterialReader } from '../server/marketplace-material-leases.js';
 import { materialByteRange } from '../server/marketplace-material-reads.js';
+import { createDevMentorStream } from '../server/dev/mentor-stream.js';
+import { createDatabase } from '../server/db.js';
 
 const services = { human_review: true, private_lesson: false, development_mentoring: false };
 describe('AV10: autorização contratual de bytes e relatório', () => {
@@ -41,6 +45,46 @@ describe('AV10: autorização contratual de bytes e relatório', () => {
     [grantId, item.customer.orgId, item.order.id, item.customer.userId, item.mentor.userId, item.media.id, milliseconds]);
     return { ...item, grantId, path: `${item.base}/${grantId}/media` };
   }
+
+  it('interrompe o streaming DEV após revogação gravada por outro processo', async () => {
+    const { mentor, grantId, path } = await setup();
+    const host = 'dev.matraca.ia.br';
+    await f.db.query('INSERT INTO domains(hostname,org_id) VALUES($1,$2)', [host, mentor.orgId]);
+    await f.db.query('UPDATE sessions SET hostname=$1 WHERE user_id=$2', [host, mentor.userId]);
+    const token = randomBytes(32).toString('base64url');
+    let bytes = 0;
+    let status = 0;
+    let notify!: () => void;
+    const started = new Promise<void>(resolve => { notify = resolve; });
+    const output = new Writable({ write(chunk: Buffer, _encoding, callback) {
+      bytes += chunk.byteLength;
+      notify();
+      callback();
+    } });
+    const handler = createDevMentorStream(token, async () => createDatabase(f.db.pool.options.connectionString!), async () => ({
+      size: 15,
+      stream: () => Readable.from((async function* () {
+        for (let i = 0; i < 15; i++) {
+          yield Buffer.from([i]);
+          await delay(500);
+        }
+      })()),
+      async close() {},
+    }));
+    const done = handler({
+      path, httpMethod: 'GET',
+      headers: { cookie: mentor.cookie, 'x-matraca-origin': token, 'x-matraca-viewer-host': host, 'x-matraca-viewer-ip': '192.0.2.10' },
+    }, metadata => { status = metadata.statusCode; return output; });
+    await Promise.race([started, done.then(() => { throw new Error(`A reprodução terminou antes de começar (${status}).`); })]);
+    expect(status).toBe(200);
+    await f.db.query(`UPDATE marketplace_material_grants SET revoked_at=clock_timestamp(),revocation_reason='client_revoked'
+      WHERE id=$1`, [grantId]);
+    const revoked = performance.now();
+    await done;
+    expect(performance.now() - revoked).toBeLessThan(MATERIAL_READER_LIMITS.leaseMs);
+    expect(bytes).toBeGreaterThan(0);
+    expect(bytes).toBeLessThan(15);
+  }, 15_000);
 
   it('mantém autorização em GET, HEAD, ranges e download sem expor dados privados', async () => {
     const item = await setup();

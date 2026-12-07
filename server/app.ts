@@ -195,7 +195,3 @@ export async function createApp(options: AppOptions = {}) {
   }
   return app;
 }
-
-declare module 'fastify' {
-  interface FastifyInstance { db: ReturnType<typeof createDatabase>; storage: LocalStorage; uploads: UploadCapacity }
-}

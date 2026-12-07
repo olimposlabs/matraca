@@ -26,6 +26,12 @@ A validação local cobriu upload privado de 100 MiB, concorrência, retomada ap
 
 Para a DEV04, o domínio permaneceu inativo na reconferência de 07/12/2026 às 16h06 em Brasília. As APIs do GitHub retornaram ausência de proteção clássica da `main`, regras aplicáveis e ambientes de deploy no repositório. Configurar o ambiente DEV restrito à `main` e a proteção prevista no plano antes de habilitar a confiança OIDC. Pausa efetiva do Aurora e limites do projeto OpenAI ainda precisam de evidência. [Registro.br](https://rdap.registro.br/domain/matraca.ia.br) · [Plano SPI de DEV](PLANO_SPI_DEPLOY_DEV.md)
 
+#### DEV03 · runtime AWS e infraestrutura em validação local
+
+Baseline `44f02660f932881e1d1906f3c9a8c543f007c2a8`. A entrada DEV usa uma instância Fastify por invocação e conexão TLS curta com token IAM. O S3 guarda as versões da mídia e dispara comandos de processamento via EventBridge. O Step Functions chama os jobs mock diretamente e usa funções separadas para o decoder e o provedor real. O portal, as APIs e a leitura durante mentoria têm rotas e políticas próprias. [Contratos e operação](technical/AWS_DEV.md)
+
+Os contratos locais cobrem escopo de domínio, conclusão assíncrona, recuperação de erros, relatório mock, liquidação idempotente, revogação durante streaming e expurgo sintético por escopo. A criação de recursos e as provas na conta DEV continuam nas fases seguintes.
+
 ### Execução avulsa e marketplace aprovada · 30/11/2026
 
 Após a entrega do plano, o fundador autorizou expressamente “Pode tocar o plano SPI! Não pare por nada!”. A autorização cobre AV01–AV17 e as premissas do [plano aprovado](PLANO_AVULSO_MARKETPLACE.md), com execução autônoma, commits, PRs, revisão e merges. Mantêm-se os gates técnicos, o limite de cinco minutos para resposta útil do Codex Review, a revisão independente substituta e a homologação manual posterior. Sem deploy ou ativação de novos serviços externos reais.

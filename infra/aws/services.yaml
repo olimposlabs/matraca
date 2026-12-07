@@ -1,0 +1,748 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Matraca IA DEV — portal privado, Lambda e processamento sob demanda
+Parameters:
+  ApplicationImage:
+    Type: String
+    AllowedPattern: '^767479119152\.dkr\.ecr\.us-east-1\.amazonaws\.com/matraca-dev@sha256:[0-9a-f]{64}$'
+  DecoderImage:
+    Type: String
+    AllowedPattern: '^767479119152\.dkr\.ecr\.us-east-1\.amazonaws\.com/matraca-dev@sha256:[0-9a-f]{64}$'
+  ReleaseId:
+    Type: String
+    AllowedPattern: '^[a-zA-Z0-9_-]{7,64}$'
+  DatabaseHost: {Type: String}
+  DatabaseResourceId: {Type: String}
+  SubnetA: {Type: 'AWS::EC2::Subnet::Id'}
+  SubnetB: {Type: 'AWS::EC2::Subnet::Id'}
+  DatabaseClientGroup: {Type: 'AWS::EC2::SecurityGroup::Id'}
+  DecoderGroup: {Type: 'AWS::EC2::SecurityGroup::Id'}
+  MediaBucket: {Type: String}
+  WorkBucket: {Type: String}
+  PortalBucket: {Type: String}
+  PortalRegionalDomain: {Type: String}
+  PortalCommit:
+    Type: String
+    AllowedPattern: '^[a-f0-9]{40}$'
+  CertificateArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^(arn:aws:acm:us-east-1:767479119152:certificate/[a-f0-9-]{36})?$'
+  OpenAISecretArn:
+    Type: String
+    AllowedPattern: '^arn:aws:secretsmanager:us-east-1:767479119152:secret:matraca-dev-openai-[A-Za-z0-9-]+$'
+  EvaluationProvider: {Type: String, Default: mock, AllowedValues: [mock, openai]}
+  LiveRequests: {Type: Number, Default: 0, MinValue: 0, MaxValue: 2}
+  LiveMinutes: {Type: Number, Default: 0, MinValue: 0, MaxValue: 6}
+  LiveCalls: {Type: Number, Default: 0, MinValue: 0, MaxValue: 24}
+Conditions:
+  PortalEnabled: !Not [!Equals [!Ref CertificateArn, '']]
+Resources:
+  OriginToken:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: matraca-dev-origin
+      GenerateSecretString: {PasswordLength: 48, ExcludePunctuation: true}
+  VpcExecution:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Interfaces das funções conectadas à VPC DEV
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [ec2:CreateNetworkInterface, ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets, ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+            Resource: '*'
+          - Effect: Deny
+            Action: [ec2:CreateNetworkInterface, ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+            Resource: '*'
+            Condition: {'Null': {'lambda:SourceFunctionArn': 'false'}}
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      ManagedPolicyArns: [!Ref VpcExecution]
+      Policies:
+        - PolicyName: dev-api
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/matraca-dev-api:*'
+              - Effect: Allow
+                Action: rds-db:connect
+                Resource: !Sub 'arn:aws:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${DatabaseResourceId}/matraca_dev_api'
+              - Effect: Allow
+                Action: [s3:PutObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts, s3:GetObject, s3:GetObjectVersion, s3:DeleteObjectVersion]
+                Resource: !Sub 'arn:aws:s3:::${MediaBucket}/recordings/*'
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:aws:s3:::${WorkBucket}/queue/*'
+  JobsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      ManagedPolicyArns: [!Ref VpcExecution]
+      Policies:
+        - PolicyName: dev-jobs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/matraca-dev-jobs:*'
+              - Effect: Allow
+                Action: rds-db:connect
+                Resource: !Sub 'arn:aws:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${DatabaseResourceId}/matraca_dev_jobs'
+              - Effect: Allow
+                Action: [s3:DeleteObjectVersion, s3:AbortMultipartUpload]
+                Resource: !Sub 'arn:aws:s3:::${MediaBucket}/recordings/*'
+  DecoderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      ManagedPolicyArns: [!Ref VpcExecution]
+      Policies:
+        - PolicyName: dev-decoder-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/matraca-dev-decoder:*'
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Policies:
+        - PolicyName: dev-execution
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/matraca-dev-execute:*'
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: [!Ref JobsAlias, !Ref DecoderAlias]
+              - Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource: !Sub 'arn:aws:s3:::${MediaBucket}/recordings/*'
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+                Resource: !Sub 'arn:aws:s3:::${WorkBucket}/derived/*'
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref OpenAISecretArn
+  StarterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Policies:
+        - PolicyName: dev-starter
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/matraca-dev-start:*'
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !Ref WorkflowAlias
+  MentorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      ManagedPolicyArns: [!Ref VpcExecution]
+      Policies:
+        - PolicyName: dev-mentor-media
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/matraca-dev-mentor:*'
+              - Effect: Allow
+                Action: rds-db:connect
+                Resource: !Sub 'arn:aws:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${DatabaseResourceId}/matraca_dev_jobs'
+              - Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource: !Sub 'arn:aws:s3:::${MediaBucket}/recordings/*'
+  ApiLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/matraca-dev-api, RetentionInDays: 14}
+  JobsLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/matraca-dev-jobs, RetentionInDays: 14}
+  DecoderLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/matraca-dev-decoder, RetentionInDays: 14}
+  ExecutionLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/matraca-dev-execute, RetentionInDays: 14}
+  StarterLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/matraca-dev-start, RetentionInDays: 14}
+  MentorLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/matraca-dev-mentor, RetentionInDays: 14}
+  Api:
+    Type: AWS::Lambda::Function
+    DependsOn: ApiLog
+    Properties:
+      FunctionName: matraca-dev-api
+      PackageType: Image
+      Architectures: [arm64]
+      Code: {ImageUri: !Ref ApplicationImage}
+      ImageConfig: {Command: [runtime/dev/entrypoints.api]}
+      Role: !GetAtt ApiRole.Arn
+      MemorySize: 1024
+      Timeout: 29
+      VpcConfig: {SubnetIds: [!Ref SubnetA, !Ref SubnetB], SecurityGroupIds: [!Ref DatabaseClientGroup]}
+      Environment:
+        Variables:
+          APP_MODE: aws-dev
+          MATRACA_DB_HOST: !Ref DatabaseHost
+          MATRACA_DB_USER: matraca_dev_api
+          MATRACA_MEDIA_BUCKET: !Ref MediaBucket
+          MATRACA_WORK_BUCKET: !Ref WorkBucket
+          MATRACA_ORIGIN_TOKEN: !Sub '{{resolve:secretsmanager:${OriginToken}:SecretString}}'
+          EVALUATION_PROVIDER: !Ref EvaluationProvider
+          LIVE_EVAL_MAX_REQUESTS: !Ref LiveRequests
+          LIVE_EVAL_MAX_MINUTES: !Ref LiveMinutes
+          LIVE_EVAL_MAX_CALLS: !Ref LiveCalls
+  Jobs:
+    Type: AWS::Lambda::Function
+    DependsOn: JobsLog
+    Properties:
+      FunctionName: matraca-dev-jobs
+      PackageType: Image
+      Architectures: [arm64]
+      Code: {ImageUri: !Ref ApplicationImage}
+      ImageConfig: {Command: [runtime/dev/entrypoints.jobs]}
+      Role: !GetAtt JobsRole.Arn
+      MemorySize: 1024
+      Timeout: 45
+      VpcConfig: {SubnetIds: [!Ref SubnetA, !Ref SubnetB], SecurityGroupIds: [!Ref DatabaseClientGroup]}
+      Environment:
+        Variables:
+          APP_MODE: aws-dev
+          MATRACA_DB_HOST: !Ref DatabaseHost
+          MATRACA_DB_USER: matraca_dev_jobs
+          MATRACA_MEDIA_BUCKET: !Ref MediaBucket
+          MATRACA_WORK_BUCKET: !Ref WorkBucket
+          LIVE_EVAL_MAX_REQUESTS: !Ref LiveRequests
+          LIVE_EVAL_MAX_MINUTES: !Ref LiveMinutes
+          LIVE_EVAL_MAX_CALLS: !Ref LiveCalls
+  Decoder:
+    Type: AWS::Lambda::Function
+    DependsOn: DecoderLog
+    Properties:
+      FunctionName: matraca-dev-decoder
+      PackageType: Image
+      Architectures: [arm64]
+      Code: {ImageUri: !Ref DecoderImage}
+      Role: !GetAtt DecoderRole.Arn
+      MemorySize: 2048
+      Timeout: 80
+      VpcConfig: {SubnetIds: [!Ref SubnetA, !Ref SubnetB], SecurityGroupIds: [!Ref DecoderGroup]}
+      Environment:
+        Variables: {MATRACA_MEDIA_BUCKET: !Ref MediaBucket, MATRACA_WORK_BUCKET: !Ref WorkBucket}
+  Execution:
+    Type: AWS::Lambda::Function
+    DependsOn: ExecutionLog
+    Properties:
+      FunctionName: matraca-dev-execute
+      PackageType: Image
+      Architectures: [arm64]
+      Code: {ImageUri: !Ref ApplicationImage}
+      ImageConfig: {Command: [runtime/dev/entrypoints.execute]}
+      Role: !GetAtt ExecutionRole.Arn
+      MemorySize: 1024
+      Timeout: 350
+      Environment:
+        Variables:
+          APP_MODE: aws-dev
+          MATRACA_MEDIA_BUCKET: !Ref MediaBucket
+          MATRACA_WORK_BUCKET: !Ref WorkBucket
+          MATRACA_DB_WORKER_ARN: !Ref JobsAlias
+          MATRACA_DECODER_ARN: !Ref DecoderAlias
+          MATRACA_OPENAI_SECRET_ARN: !Ref OpenAISecretArn
+  Starter:
+    Type: AWS::Lambda::Function
+    DependsOn: StarterLog
+    Properties:
+      FunctionName: matraca-dev-start
+      PackageType: Image
+      Architectures: [arm64]
+      Code: {ImageUri: !Ref ApplicationImage}
+      ImageConfig: {Command: [runtime/dev/entrypoints.start]}
+      Role: !GetAtt StarterRole.Arn
+      MemorySize: 512
+      Timeout: 20
+      Environment:
+        Variables: {MATRACA_WORK_BUCKET: !Ref WorkBucket, MATRACA_STATE_MACHINE_ARN: !Ref WorkflowAlias}
+  Mentor:
+    Type: AWS::Lambda::Function
+    DependsOn: MentorLog
+    Properties:
+      FunctionName: matraca-dev-mentor
+      PackageType: Image
+      Architectures: [arm64]
+      Code: {ImageUri: !Ref ApplicationImage}
+      ImageConfig: {Command: [runtime/dev/entrypoints.mentor]}
+      Role: !GetAtt MentorRole.Arn
+      MemorySize: 1024
+      Timeout: 90
+      VpcConfig: {SubnetIds: [!Ref SubnetA, !Ref SubnetB], SecurityGroupIds: [!Ref DatabaseClientGroup]}
+      Environment:
+        Variables:
+          APP_MODE: aws-dev
+          MATRACA_DB_HOST: !Ref DatabaseHost
+          MATRACA_DB_USER: matraca_dev_jobs
+          MATRACA_MEDIA_BUCKET: !Ref MediaBucket
+          MATRACA_WORK_BUCKET: !Ref WorkBucket
+          MATRACA_ORIGIN_TOKEN: !Sub '{{resolve:secretsmanager:${OriginToken}:SecretString}}'
+  ApiVersion:
+    Type: AWS::Lambda::Version
+    Properties: {FunctionName: !Ref Api, Description: !Ref ReleaseId}
+  JobsVersion:
+    Type: AWS::Lambda::Version
+    Properties: {FunctionName: !Ref Jobs, Description: !Ref ReleaseId}
+  DecoderVersion:
+    Type: AWS::Lambda::Version
+    Properties: {FunctionName: !Ref Decoder, Description: !Ref ReleaseId}
+  ExecutionVersion:
+    Type: AWS::Lambda::Version
+    Properties: {FunctionName: !Ref Execution, Description: !Ref ReleaseId}
+  StarterVersion:
+    Type: AWS::Lambda::Version
+    Properties: {FunctionName: !Ref Starter, Description: !Ref ReleaseId}
+  MentorVersion:
+    Type: AWS::Lambda::Version
+    Properties: {FunctionName: !Ref Mentor, Description: !Ref ReleaseId}
+  ApiAlias:
+    Type: AWS::Lambda::Alias
+    Properties: {Name: dev, FunctionName: !Ref Api, FunctionVersion: !GetAtt ApiVersion.Version}
+  JobsAlias:
+    Type: AWS::Lambda::Alias
+    Properties: {Name: dev, FunctionName: !Ref Jobs, FunctionVersion: !GetAtt JobsVersion.Version}
+  DecoderAlias:
+    Type: AWS::Lambda::Alias
+    Properties: {Name: dev, FunctionName: !Ref Decoder, FunctionVersion: !GetAtt DecoderVersion.Version}
+  ExecutionAlias:
+    Type: AWS::Lambda::Alias
+    Properties: {Name: dev, FunctionName: !Ref Execution, FunctionVersion: !GetAtt ExecutionVersion.Version}
+  StarterAlias:
+    Type: AWS::Lambda::Alias
+    Properties: {Name: dev, FunctionName: !Ref Starter, FunctionVersion: !GetAtt StarterVersion.Version}
+  MentorAlias:
+    Type: AWS::Lambda::Alias
+    Properties: {Name: dev, FunctionName: !Ref Mentor, FunctionVersion: !GetAtt MentorVersion.Version}
+  WorkflowRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: states.amazonaws.com}
+            Action: 'sts:AssumeRole'
+            Condition:
+              StringEquals: {'aws:SourceAccount': !Ref 'AWS::AccountId'}
+              ArnLike: {'aws:SourceArn': !Sub 'arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:matraca-dev-evaluation*'}
+      Policies:
+        - PolicyName: execute-dev
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: 'lambda:InvokeFunction', Resource: !Ref ExecutionAlias}
+              - {Effect: Allow, Action: 'lambda:InvokeFunction', Resource: !Ref JobsAlias}
+  Workflow:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: matraca-dev-evaluation
+      StateMachineType: STANDARD
+      RoleArn: !GetAtt WorkflowRole.Arn
+      Definition:
+        StartAt: Route
+        TimeoutSeconds: 1800
+        States:
+          Route:
+            Type: Choice
+            Choices: [{Variable: '$.kind', StringEquals: mock-evaluation, Next: Mock}]
+            Default: Process
+          Mock:
+            Type: Task
+            Resource: 'arn:aws:states:::lambda:invoke'
+            TimeoutSeconds: 50
+            Parameters:
+              FunctionName: !Ref JobsAlias
+              Payload: {operation: mock-evaluate, 'id.$': '$.id'}
+            ResultSelector: {'status.$': '$.Payload.status'}
+            ResultPath: '$.progress'
+            Retry: [{ErrorEquals: [States.TaskFailed, States.Timeout], MaxAttempts: 6, IntervalSeconds: 1, BackoffRate: 2, JitterStrategy: FULL}]
+            Catch: [{ErrorEquals: [States.ALL], ResultPath: null, Next: Cleanup}]
+            Next: Awaiting
+          Process:
+            Type: Task
+            Resource: 'arn:aws:states:::lambda:invoke'
+            TimeoutSeconds: 355
+            Parameters: {FunctionName: !Ref ExecutionAlias, 'Payload.$': '$'}
+            ResultSelector: {'status.$': '$.Payload.status'}
+            ResultPath: '$.progress'
+            Retry:
+              - ErrorEquals: [States.TaskFailed, States.Timeout]
+                MaxAttempts: 5
+                IntervalSeconds: 3
+                BackoffRate: 2
+                JitterStrategy: FULL
+            Catch: [{ErrorEquals: [States.ALL], ResultPath: null, Next: Cleanup}]
+            Next: Awaiting
+          Awaiting:
+            Type: Choice
+            Choices: [{Variable: '$.progress.status', StringEquals: pending, Next: Wait}]
+            Default: Finished
+          Wait: {Type: Wait, Seconds: 5, Next: Route}
+          Finished: {Type: Succeed}
+          Cleanup:
+            Type: Task
+            Resource: 'arn:aws:states:::lambda:invoke'
+            Parameters:
+              FunctionName: !Ref ExecutionAlias
+              Payload: {'kind.$': '$.kind', 'id.$': '$.id', failure: true}
+            ResultPath: null
+            Retry: [{ErrorEquals: [States.TaskFailed], MaxAttempts: 3, IntervalSeconds: 5, BackoffRate: 2}]
+            Next: Failed
+          Failed: {Type: Fail, Error: ProcessingUnavailable}
+  WorkflowVersion:
+    Type: AWS::StepFunctions::StateMachineVersion
+    Properties:
+      StateMachineArn: !Ref Workflow
+      StateMachineRevisionId: !GetAtt Workflow.StateMachineRevisionId
+      Description: !Ref ReleaseId
+  WorkflowAlias:
+    Type: AWS::StepFunctions::StateMachineAlias
+    Properties:
+      Name: dev
+      RoutingConfiguration: [{StateMachineVersionArn: !Ref WorkflowVersion, Weight: 100}]
+  DispatchFailures:
+    Type: AWS::SQS::Queue
+    Properties: {MessageRetentionPeriod: 345600, SqsManagedSseEnabled: true}
+  StartRule:
+    Type: AWS::Events::Rule
+    Properties:
+      EventPattern:
+        source: [aws.s3]
+        detail-type: [Object Created]
+        account: [!Ref 'AWS::AccountId']
+        detail:
+          bucket: {name: [!Ref WorkBucket]}
+          object: {key: [{prefix: queue/}]}
+      Targets:
+        - Id: Starter
+          Arn: !Ref StarterAlias
+          DeadLetterConfig: {Arn: !GetAtt DispatchFailures.Arn}
+          RetryPolicy: {MaximumRetryAttempts: 12, MaximumEventAgeInSeconds: 900}
+  DispatchFailurePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref DispatchFailures]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: 'sqs:SendMessage'
+            Resource: !GetAtt DispatchFailures.Arn
+            Condition: {ArnEquals: {'aws:SourceArn': !GetAtt StartRule.Arn}}
+  InvokeStarter:
+    Type: AWS::Lambda::Permission
+    Properties: {FunctionName: !Ref StarterAlias, Action: 'lambda:InvokeFunction', Principal: events.amazonaws.com, SourceArn: !GetAtt StartRule.Arn}
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties: {Name: matraca-dev, ProtocolType: HTTP}
+  HttpIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref ApiAlias
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 29000
+  HttpRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref HttpApi, RouteKey: '$default', Target: !Sub 'integrations/${HttpIntegration}'}
+  ApiAccessLog:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/apigateway/matraca-dev, RetentionInDays: 14}
+  HttpStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      StageName: '$default'
+      ApiId: !Ref HttpApi
+      AutoDeploy: true
+      DefaultRouteSettings: {ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5}
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLog.Arn
+        Format: '{"id":"$context.requestId","status":"$context.status","latency":"$context.responseLatency"}'
+  InvokeHttp:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiAlias
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*/*/*'
+  MediaApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties: {Name: matraca-dev-private-stream, EndpointConfiguration: {Types: [REGIONAL]}}
+  MediaProxy:
+    Type: AWS::ApiGateway::Resource
+    Properties: {RestApiId: !Ref MediaApi, ParentId: !GetAtt MediaApi.RootResourceId, PathPart: '{proxy+}'}
+  MediaMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      HttpMethod: ANY
+      RestApiId: !Ref MediaApi
+      ResourceId: !Ref MediaProxy
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        ResponseTransferMode: STREAM
+        TimeoutInMillis: 90000
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2021-11-15/functions/${MentorAlias}/response-streaming-invocations'
+  MediaDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: MediaMethod
+    Properties: {RestApiId: !Ref MediaApi}
+  MediaStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref MediaApi
+      DeploymentId: !Ref MediaDeployment
+      StageName: dev
+      CacheClusterEnabled: false
+      MethodSettings:
+        - {HttpMethod: '*', ResourcePath: '/*', ThrottlingBurstLimit: 4, ThrottlingRateLimit: 2, DataTraceEnabled: false}
+  InvokeMedia:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref MentorAlias
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${MediaApi}/dev/*/api/marketplace/orders/*'
+  PortalAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Condition: PortalEnabled
+    Properties:
+      OriginAccessControlConfig: {Name: matraca-dev, OriginAccessControlOriginType: s3, SigningBehavior: always, SigningProtocol: sigv4}
+  ViewerFunction:
+    Type: AWS::CloudFront::Function
+    Condition: PortalEnabled
+    Properties:
+      Name: matraca-dev-host
+      AutoPublish: true
+      FunctionConfig: {Comment: Host canônico e entrada SPA em DEV, Runtime: cloudfront-js-2.0}
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          var host = request.headers.host && request.headers.host.value;
+          var allowed = ['dev.matraca.ia.br', 'parceiro.dev.matraca.ia.br', 'backoffice.dev.matraca.ia.br'];
+          if (allowed.indexOf(host) === -1) return { statusCode: 403, statusDescription: 'Forbidden' };
+          request.headers['x-matraca-viewer-host'] = { value: host };
+          request.headers['x-matraca-viewer-ip'] = { value: event.viewer.ip };
+          if (request.uri.indexOf('/api/') !== 0 && request.uri.lastIndexOf('.') <= request.uri.lastIndexOf('/')) request.uri = '/index.html';
+          return request;
+        }
+  PortalHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Condition: PortalEnabled
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: matraca-dev-csp
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !Sub >-
+              default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;
+              font-src 'self'; media-src 'self' blob: https://${MediaBucket}.s3.us-east-1.amazonaws.com;
+              connect-src 'self' https://${MediaBucket}.s3.us-east-1.amazonaws.com;
+              worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ContentTypeOptions: {Override: true}
+          ReferrerPolicy: {ReferrerPolicy: no-referrer, Override: true}
+  ApiCache:
+    Type: AWS::CloudFront::CachePolicy
+    Condition: PortalEnabled
+    Properties:
+      CachePolicyConfig:
+        Name: matraca-dev-no-api-cache
+        DefaultTTL: 0
+        MaxTTL: 0
+        MinTTL: 0
+        ParametersInCacheKeyAndForwardedToOrigin:
+          CookiesConfig: {CookieBehavior: none}
+          HeadersConfig: {HeaderBehavior: none}
+          QueryStringsConfig: {QueryStringBehavior: none}
+          EnableAcceptEncodingGzip: false
+          EnableAcceptEncodingBrotli: false
+  ApiForward:
+    Type: AWS::CloudFront::OriginRequestPolicy
+    Condition: PortalEnabled
+    Properties:
+      OriginRequestPolicyConfig:
+        Name: matraca-dev-api
+        CookiesConfig: {CookieBehavior: all}
+        QueryStringsConfig: {QueryStringBehavior: all}
+        HeadersConfig:
+          HeaderBehavior: whitelist
+          Headers: [Accept, Origin, Content-Type, Range, x-matraca-request, x-matraca-viewer-host, x-matraca-viewer-ip]
+  Portal:
+    Type: AWS::CloudFront::Distribution
+    Condition: PortalEnabled
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Matraca DEV sintético
+        Aliases: [dev.matraca.ia.br, parceiro.dev.matraca.ia.br, backoffice.dev.matraca.ia.br]
+        ViewerCertificate: {AcmCertificateArn: !Ref CertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021}
+        Origins:
+          - Id: Static
+            DomainName: !Ref PortalRegionalDomain
+            OriginPath: !Sub '/artifacts/${PortalCommit}'
+            S3OriginConfig: {OriginAccessIdentity: ''}
+            OriginAccessControlId: !Ref PortalAccess
+          - Id: Api
+            DomainName: !Sub '${HttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+            CustomOriginConfig: {OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30}
+            OriginCustomHeaders:
+              - HeaderName: x-matraca-origin
+                HeaderValue: !Sub '{{resolve:secretsmanager:${OriginToken}:SecretString}}'
+          - Id: MentorMedia
+            DomainName: !Sub '${MediaApi}.execute-api.${AWS::Region}.amazonaws.com'
+            OriginPath: /dev
+            CustomOriginConfig: {OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2], OriginReadTimeout: 30}
+            OriginCustomHeaders:
+              - HeaderName: x-matraca-origin
+                HeaderValue: !Sub '{{resolve:secretsmanager:${OriginToken}:SecretString}}'
+        DefaultCacheBehavior:
+          TargetOriginId: Static
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          ResponseHeadersPolicyId: !Ref PortalHeaders
+          FunctionAssociations: [{EventType: viewer-request, FunctionARN: !GetAtt ViewerFunction.FunctionARN}]
+        CacheBehaviors:
+          - PathPattern: '/api/marketplace/orders/*/materials/*/media'
+            TargetOriginId: MentorMedia
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: !Ref ApiCache
+            OriginRequestPolicyId: !Ref ApiForward
+            FunctionAssociations: [{EventType: viewer-request, FunctionARN: !GetAtt ViewerFunction.FunctionARN}]
+          - PathPattern: '/api/*'
+            TargetOriginId: Api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT]
+            CachePolicyId: !Ref ApiCache
+            OriginRequestPolicyId: !Ref ApiForward
+            FunctionAssociations: [{EventType: viewer-request, FunctionARN: !GetAtt ViewerFunction.FunctionARN}]
+  PortalPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PortalBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - !If
+            - PortalEnabled
+            - Effect: Allow
+              Principal: {Service: cloudfront.amazonaws.com}
+              Action: s3:GetObject
+              Resource: !Sub 'arn:aws:s3:::${PortalBucket}/*'
+              Condition:
+                StringEquals: {'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Portal}'}
+            - !Ref 'AWS::NoValue'
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!Sub 'arn:aws:s3:::${PortalBucket}', !Sub 'arn:aws:s3:::${PortalBucket}/*']
+            Condition: {Bool: {'aws:SecureTransport': 'false'}}
+          - Effect: Deny
+            Principal: '*'
+            Action: 's3:PutObject'
+            Resource: !Sub 'arn:aws:s3:::${PortalBucket}/artifacts/*'
+            Condition: {'Null': {'s3:if-none-match': 'true'}}
+  WorkflowAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: matraca-dev-workflow-failed
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions: [{Name: StateMachineArn, Value: !Ref Workflow}]
+      Period: 60
+      EvaluationPeriods: 1
+      Statistic: Sum
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  DeadLetterAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: matraca-dev-undelivered-dispatch
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions: [{Name: QueueName, Value: !GetAtt DispatchFailures.QueueName}]
+      Period: 60
+      EvaluationPeriods: 1
+      Statistic: Maximum
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  ApiAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: matraca-dev-api-errors
+      Namespace: AWS/ApiGateway
+      MetricName: 5xx
+      Dimensions: [{Name: ApiId, Value: !Ref HttpApi}, {Name: Stage, Value: '$default'}]
+      Period: 60
+      EvaluationPeriods: 2
+      Statistic: Sum
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+  DecoderAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: matraca-dev-decoder-errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: !Ref Decoder}]
+      Period: 60
+      EvaluationPeriods: 1
+      Statistic: Sum
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+Outputs:
+  PortalDistribution: {Condition: PortalEnabled, Value: !Ref Portal}
+  PortalHostname: {Condition: PortalEnabled, Value: !GetAtt Portal.DomainName}
+  HttpApiId: {Value: !Ref HttpApi}
+  WorkflowArn: {Value: !Ref WorkflowAlias}
+  ApiAliasArn: {Value: !Ref ApiAlias}

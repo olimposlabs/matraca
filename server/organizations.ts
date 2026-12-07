@@ -74,17 +74,29 @@ export class OrganizationError extends Error {
   }
 }
 
+export async function registerOrganizationReads(app: FastifyInstance, localPort?: number): Promise<void> {
+  app.get('/api/backoffice/orgs', async (request) => {
+    await operator(request);
+    const rows = await app.db.query<OrgRow>(`${orgSelect} ORDER BY o.name,o.id`);
+    return { orgs: rows.rows.map((row) => orgView(row, localPort)) };
+  });
+  app.get('/api/org/manage', async (request) => {
+    const identity = await requireIdentity(request, ['org_admin']);
+    return manage(app.db, identity.org.id, localPort);
+  });
+  app.get('/api/backoffice/orgs/:id', async (request) => {
+    await operator(request);
+    return manage(app.db, targetId(request), localPort);
+  });
+}
+
 export async function registerOrganizations(app: FastifyInstance): Promise<void> {
   const port = Number(process.env.APP_PUBLIC_PORT ?? 5173);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('APP_PUBLIC_PORT inválida.');
   const domainSuffix = localPartnerDomainSuffix();
   await app.register(multipart);
+  await registerOrganizationReads(app, port);
 
-  app.get('/api/backoffice/orgs', async (request) => {
-    await operator(request);
-    const rows = await app.db.query<OrgRow>(`${orgSelect} ORDER BY o.name,o.id`);
-    return { orgs: rows.rows.map((row) => orgView(row, port)) };
-  });
   app.post('/api/backoffice/orgs', async (request, reply) => {
     const actor = await operator(request);
     const data = validate(createSchema, request.body);
@@ -116,15 +128,6 @@ export async function registerOrganizations(app: FastifyInstance): Promise<void>
       }
       throw error;
     }
-  });
-
-  app.get('/api/org/manage', async (request) => {
-    const identity = await requireIdentity(request, ['org_admin']);
-    return manage(app.db, identity.org.id, port);
-  });
-  app.get('/api/backoffice/orgs/:id', async (request) => {
-    await operator(request);
-    return manage(app.db, targetId(request), port);
   });
 
   app.patch('/api/org/settings', async (request) => {
@@ -208,10 +211,10 @@ function normalizedBranding(org: OrgRow): PublishedBranding {
   return { ...DEFAULT_BRANDING, displayName: org.name.slice(0, 80), ...branding,
     _revision: typeof _revision === 'number' && Number.isSafeInteger(_revision) && _revision >= 0 ? _revision : 0 } as PublishedBranding;
 }
-function orgView(org: OrgRow, port: number) {
+function orgView(org: OrgRow, port?: number) {
   return { id: org.id, slug: org.slug, name: org.name, kind: org.kind, status: org.status,
     settings: { ...DEFAULT_SETTINGS, ...org.settings }, branding: normalizedBranding(org),
-    hostname: org.hostname ?? null, portalUrl: org.hostname ? `http://${org.hostname}:${port}` : null,
+    hostname: org.hostname ?? null, portalUrl: org.hostname ? port ? `http://${org.hostname}:${port}` : `https://${org.hostname}` : null,
     userCount: org.user_count ?? 0 };
 }
 async function requireOrg(client: QueryClient, id: string, lock = false): Promise<OrgRow> {
@@ -219,7 +222,7 @@ async function requireOrg(client: QueryClient, id: string, lock = false): Promis
   if (!found.rows[0]) throw new OrganizationError(404, 'Organização não encontrada.');
   return found.rows[0];
 }
-async function manage(client: QueryClient, id: string, port: number) {
+async function manage(client: QueryClient, id: string, port?: number) {
   const found = await client.query<OrgRow>(`${orgSelect} WHERE o.id=$1`, [id]);
   if (!found.rows[0]) throw new OrganizationError(404, 'Organização não encontrada.');
   const history = await client.query<{ revision: number; branding: PublishedBranding; created_at: Date; actor_user_id: string | null }>(

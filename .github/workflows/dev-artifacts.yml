@@ -1,0 +1,62 @@
+name: Matraca DEV artifacts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: matraca-dev-artifacts
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'olimposlabs/matraca' && github.ref == 'refs/heads/main'
+    environment: dev
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      AWS_REGION: us-east-1
+      DEV_ACCOUNT: '767479119152'
+      DEV_REGISTRY: 767479119152.dkr.ecr.us-east-1.amazonaws.com
+      DEV_PORTAL: s3://matraca-dev-portal-767479119152
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Build ARM64 application and decoder
+        run: |
+          docker build --platform linux/arm64 --provenance=false --target application -f infra/aws/Dockerfile -t "matraca-dev-app:$GITHUB_SHA" .
+          docker build --platform linux/arm64 --provenance=false --target decoder -f infra/aws/Dockerfile -t "matraca-dev-decoder:$GITHUB_SHA" .
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEV_ARTIFACT_ROLE_ARN }}
+          aws-region: us-east-1
+          allowed-account-ids: '767479119152'
+          role-session-name: matraca-dev-${{ github.run_id }}
+      - name: Confirm DEV and publish artifacts by commit
+        run: |
+          set -euo pipefail
+          test "$(aws sts get-caller-identity --query Account --output text)" = "$DEV_ACCOUNT"
+          test "$GITHUB_REF" = refs/heads/main
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$DEV_REGISTRY"
+          for target in app decoder; do
+            tag="$GITHUB_SHA-$target"
+            if ! aws ecr describe-images --repository-name matraca-dev --image-ids "imageTag=$tag" >/dev/null 2>&1; then
+              docker tag "matraca-dev-$target:$GITHUB_SHA" "$DEV_REGISTRY/matraca-dev:$tag"
+              docker push "$DEV_REGISTRY/matraca-dev:$tag"
+            fi
+            digest="$(aws ecr describe-images --repository-name matraca-dev --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s %s/matraca-dev@%s\n' "$target" "$DEV_REGISTRY" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+          python3 scripts/publish-dev-portal.py "$GITHUB_SHA"
+          printf 'Portal %s/artifacts/%s/\n' "$DEV_PORTAL" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

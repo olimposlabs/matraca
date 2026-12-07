@@ -22,7 +22,7 @@ function hasVisualDetail(sample: Buffer) {
   return false;
 }
 
-function parseMedia(output: Buffer, duration: number, hasAudio: boolean, hasVideo: boolean): EvaluationMedia {
+export function parseMedia(output: Buffer, duration: number, hasAudio: boolean, hasVideo: boolean): EvaluationMedia {
   const media: EvaluationMedia = { audio: [], frames: [] };
   let offset = 0, decodedFrames = 0;
   while (offset < output.length) {
