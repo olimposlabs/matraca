@@ -21,6 +21,8 @@ A conta autorizada é `767479119152` em `us-east-1`. Este runtime serve o primei
 
 O rollback usa os parâmetros da versão anterior para recompor aliases, digest e artefato estático, com invalidação de `/index.html` se necessário. Suspender a admissão de uploads e o provedor real antes de trocar versões. Privilegiar migrações aditivas. Fazer a restauração pontual em cluster isolado e manter o cluster ativo até conferir o smoke de acesso e carteira. Logs de aplicação ficam por 14 dias. [Plano de rollback](../PLANO_SPI_DEPLOY_DEV.md#rollback)
 
+Para conferir a confiança do publicador, consulte `gh api repos/olimposlabs/matraca/actions/oidc/customization/sub`. A saída contém o prefixo do identificador com os IDs do proprietário e do repositório. O papel usa esse prefixo com o sufixo `:environment:dev` em uma comparação exata. Confirme também a regra do ambiente que permite somente a branch `main`. [Referência OIDC](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)
+
 ## Validação local
 
 Execute `npm run db:start` e rode `npm test -- tests/dev-serverless.test.ts tests/marketplace-material-reads.test.ts`. O primeiro roteiro usa gateway HTTP simulado, Postgres local e S3 simulado para o ciclo da gravação e avaliação. O segundo mantém a resposta de mentoria aberta enquanto a concessão é revogada no banco. A prova regional, o upload direto em S3 e o recebimento dos eventos reais pertencem ao primeiro smoke em DEV.
