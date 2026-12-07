@@ -14,6 +14,21 @@ import { fileURLToPath } from 'node:url';
 import { grantCredits, getWallet } from '../server/wallet.js';
 import { noLiveLimits } from '../server/evaluation/live-policy.js';
 
+it('usa a configuração do processo ao receber o contexto de invocação do Lambda no bootstrap', async () => {
+  vi.stubEnv('APP_MODE', 'aws-dev-bootstrap');
+  vi.stubEnv('AWS_REGION', 'us-east-1');
+  vi.stubEnv('MATRACA_DB_HOST', 'matraca-dev.cluster-synthetic.us-east-1.rds.amazonaws.com');
+  vi.stubEnv('MATRACA_RDS_CA_FILE', '/synthetic/rds-ca.pem');
+  try {
+    const { bootstrap } = await import('../server/dev/entrypoints.js');
+    const lambdaContext = { awsRequestId: randomUUID(), functionName: 'matraca-dev-bootstrap' };
+    await expect(Reflect.apply(bootstrap, undefined, [{}, lambdaContext]))
+      .rejects.toThrow('Parâmetros de bootstrap inválidos.');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 describe('contrato DEV sem serviços externos', () => {
   const namespace = `dev_contract_${randomUUID().replaceAll('-', '')}`;
   const token = randomBytes(32).toString('base64url');

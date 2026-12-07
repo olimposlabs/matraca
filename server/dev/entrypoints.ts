@@ -1,11 +1,11 @@
 import { SFNClient, StartExecutionCommand } from '@aws-sdk/client-sfn';
 import { createDevApiHandler } from './api.js';
 import { connectDevAurora } from './aurora.js';
+import { bootstrapDev } from './bootstrap.js';
 import { createDevExecution } from './execution.js';
 import { devJobCommand } from './jobs.js';
 import { devLiveLimits, makeDevStorage } from './runtime.js';
 import { parseDevCommand, type DevCommand } from './storage.js';
-export { bootstrapDev as bootstrap } from './bootstrap.js';
 export { mentor } from './mentor-stream.js';
 
 type S3Event = { account?: string; region?: string; source?: string; 'detail-type'?: string;
@@ -48,6 +48,10 @@ export function start(event: S3Event) {
 
 export function execute(event: DevCommand) {
   return (execution ??= createDevExecution())(event);
+}
+
+export function bootstrap(event: unknown) {
+  return bootstrapDev(event);
 }
 
 export async function jobs(event: unknown) {
