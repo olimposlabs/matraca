@@ -27,6 +27,8 @@ Antes de usar um digest no CloudFormation, confira o resultado da varredura do E
 
 O build AWS empacota `light-my-request` e seu módulo de cookies como CommonJS. A etapa verifica o carregamento com as mesmas opções de módulo usadas por padrão no Node.js 24 do Lambda. [Opções do runtime Node.js no Lambda](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html#nodejs-experimental-features)
 
+O `ReleaseId` integra a definição do Step Functions e identifica a revisão publicada. Uma promoção de digests com os mesmos estados do workflow gera uma revisão própria. Em uma atualização exclusiva de infraestrutura, o `PortalCommit` e os digests podem continuar vinculados à versão já verificada da aplicação. [Versionamento do Step Functions](https://docs.aws.amazon.com/step-functions/latest/apireference/API_PublishStateMachineVersion.html)
+
 ## Validação local
 
 Execute `npm run db:start` e rode `npm test -- tests/dev-serverless.test.ts tests/marketplace-material-reads.test.ts`. O primeiro roteiro usa gateway HTTP simulado, Postgres local e S3 simulado para o ciclo da gravação e avaliação. O segundo mantém a resposta de mentoria aberta enquanto a concessão é revogada no banco. A prova regional, o upload direto em S3 e o recebimento dos eventos reais pertencem ao primeiro smoke em DEV.

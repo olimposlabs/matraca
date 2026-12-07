@@ -397,6 +397,7 @@ Resources:
       RoleArn: !GetAtt WorkflowRole.Arn
       DefinitionString: !Sub |
         {
+          "Comment": "Matraca IA DEV release ${ReleaseId}",
           "StartAt": "Route",
           "TimeoutSeconds": 1800,
           "States": {

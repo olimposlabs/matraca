@@ -29,6 +29,14 @@ it('usa a configuração do processo ao receber o contexto de invocação do Lam
   }
 });
 
+it('gera uma definição distinta do Step Functions para cada release', async () => {
+  const template = await readFile(new URL('../infra/aws/services.yaml', import.meta.url), 'utf8');
+  const definition = /DefinitionString: !Sub \|\n([\s\S]+?)\n {2}WorkflowVersion:/u.exec(template)?.[1];
+  if (!definition) throw new Error('Definição do Step Functions DEV ausente.');
+  const render = (releaseId: string) => JSON.parse(definition.replaceAll('${ReleaseId}', releaseId));
+  expect(render('first-release')).not.toEqual(render('second-release'));
+});
+
 describe('contrato DEV sem serviços externos', () => {
   const namespace = `dev_contract_${randomUUID().replaceAll('-', '')}`;
   const token = randomBytes(32).toString('base64url');
