@@ -174,8 +174,48 @@ try {
   await expect(missingPage.getByRole('alert')).toContainText('Não encontramos o dispositivo');
   await expect(missingPage.getByRole('button', { name: 'Selecionar arquivo', exact: true })).toBeEnabled();
   await missing.close();
+  await app.close();
+  await db.query('DELETE FROM operation_policies WHERE org_id=$1', [orgId]);
+  app = await createApp({ databaseUrl: url.toString(), storageRoot: join(directory, 'objects'), resumableRecordings: true });
+  await app.listen({ host: '127.0.0.1', port: 3007 });
+  const twoParts = join(directory, 'pratica-em-duas-partes.wav');
+  await promisify(execFile)(ffmpeg.path, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=95', '-c:a', 'pcm_s16le', twoParts]);
+  const selectUpload = async () => {
+    await expect(page.getByText(/Arquivo de até 100 MiB\./)).toBeVisible();
+    await page.getByLabel('Objetivo', { exact: true }).fill('Praticar uma apresentação longa.');
+    await page.getByLabel('Selecionar gravação', { exact: true }).setInputFiles(twoParts);
+  };
+  const submit = page.getByRole('button', { name: 'Salvar gravação', exact: true });
+  const chunks = '**/api/recordings/uploads/*/parts/*';
+  const sent: number[] = [];
+  let interrupted = false;
+  await page.route(chunks, async route => {
+    const part = Number(new URL(route.request().url()).pathname.split('/').at(-1));
+    sent.push(part);
+    if (part === 2 && !interrupted) {
+      interrupted = true;
+      await route.abort('failed');
+      return;
+    }
+    await route.continue();
+  });
+  await page.reload();
+  await selectUpload();
+  await submit.click();
+  await expect(page.getByRole('alert')).toContainText('Você pode retomar o envio do mesmo arquivo.');
+  assert.deepEqual(sent, [1, 2]);
+  await page.reload();
+  await selectUpload();
+  await submit.click();
+  await expect(page.getByText('Gravação salva. Você já pode ouvir ou assistir à sua prática.')).toBeVisible();
+  assert.deepEqual(sent, [1, 2, 2]);
+  await page.unroute(chunks);
+  const count = (await db.query('SELECT count(*)::integer AS count FROM recordings WHERE org_id=$1', [orgId])).rows[0].count;
+  assert.equal(count, 3);
+  assert.equal((await db.query('SELECT status FROM recording_uploads WHERE org_id=$1', [orgId])).rows[0].status, 'complete');
   assert.deepEqual(errors, []);
-  process.stdout.write('F07 UI: áudio, cenário, reprodução/range, MediaRecorder real de áudio/vídeo, dispositivos, descarte, cancelamento, recarga, limite efetivo de 1 MiB no navegador e na API, permissão negada, ausência de dispositivo simulada e layout móvel passaram.\n');
+  process.stdout.write('F07 UI: áudio, cenário, reprodução/range, MediaRecorder real, dispositivos, descarte, cancelamento, recarga, limite efetivo de 1 MiB, permissões e layout móvel passaram. DEV02: retomada após recarga enviou somente a parte pendente e gerou uma gravação.\n');
 } finally {
   await browser?.close(); await app?.close(); await db.close();
   try { await control.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`); } finally { await control.close(); }

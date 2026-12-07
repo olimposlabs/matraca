@@ -143,6 +143,14 @@ try {
   await confirm.check();
   await page.getByRole('button', { name: 'Retomar solicitação' }).click();
   await expect(page.getByRole('heading', { name: 'Aguardando processamento' })).toBeVisible();
+  const evaluationUrl = `**/api/evaluations/${new URL(page.url()).pathname.split('/').at(-1)}`;
+  await page.route(evaluationUrl, async route => {
+    await route.fulfill({ status: 503, json: { error: 'Indisponibilidade sintética' } });
+  }, { times: 1 });
+  await expect(page.getByText('Reconectando para atualizar o andamento…')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Aguardando processamento' })).toBeVisible();
+  await expect(page.getByText('Reconectando para atualizar o andamento…')).toBeHidden();
+  await expect(page.getByText(/Última atualização/)).toBeVisible();
   await page.getByRole('button', { name: 'Cancelar avaliação' }).click();
   await expect(page.getByText('A avaliação foi cancelada e a reserva foi liberada.')).toBeVisible();
   assert.deepEqual(await getWallet(db, { orgId, userId }), { balance: 4, reserved: 0, available: 4 });

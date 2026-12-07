@@ -44,6 +44,7 @@ import { registerCourses } from './courses.js';
 import { registerCourseAssets } from './course-assets.js';
 import { registerCourseManagementReads } from './course-management-read.js';
 import { registerRecordings } from './recordings.js';
+import { reconcileRecordingUploads, recordingUploadLimits, registerRecordingUploads } from './recording-uploads.js';
 import { registerEvaluations } from './evaluation/routes.js';
 import { registerJourney } from './journey.js';
 import { registerClientJourney } from './client-journey.js';
@@ -68,6 +69,7 @@ export interface AppOptions {
   evaluationProvider?: 'mock' | 'openai';
   liveLimits?: LiveLimits;
   uploadLimits?: ConstructorParameters<typeof UploadCapacity>[2];
+  resumableRecordings?: boolean;
   /** Trusted server-side clock for the local financial simulator. */
   billingNow?: (orgId: string) => Date | Promise<Date>;
   /** Proof of a disposable sandbox, checked in each early close transaction. */
@@ -80,6 +82,7 @@ export interface AppOptions {
 
 export async function createApp(options: AppOptions = {}) {
   const config = configuration(options);
+  const resumableRecordings = options.resumableRecordings ?? process.env.MATRACA_RESUMABLE_UPLOADS === '1';
   const db = createDatabase(avulsoMetricsDatabaseUrl(config.databaseUrl, options.avulsoMetricOrigin ?? config.avulsoMetricOrigin));
   const storage = new LocalStorage(config.storageRoot);
   const uploads = new UploadCapacity(db, storage, options.uploadLimits);
@@ -94,7 +97,10 @@ export async function createApp(options: AppOptions = {}) {
   app.decorate('db', db);
   app.decorate('storage', storage);
   app.decorate('uploads', uploads);
-  const cleanup = setInterval(() => { void uploads.reconcile().catch(() => {}); }, 60_000);
+  const cleanup = setInterval(() => {
+    void uploads.reconcile().catch(() => {});
+    void reconcileRecordingUploads(app).catch(() => {});
+  }, 60_000);
   cleanup.unref();
   app.addHook('preClose', async () => { await closeMarketplaceMaterialReaders(db); });
   app.addHook('onClose', async () => { clearInterval(cleanup); await db.close(); });
@@ -160,7 +166,8 @@ export async function createApp(options: AppOptions = {}) {
   await registerCourses(app);
   await registerCourseAssets(app);
   await registerCourseManagementReads(app);
-  await registerRecordings(app);
+  await registerRecordings(app, resumableRecordings ? recordingUploadLimits : undefined);
+  if (resumableRecordings) await app.register(registerRecordingUploads);
   await registerEvaluations(app, options.evaluationProvider ?? 'mock', options.liveLimits);
   await registerJourney(app);
   await registerClientJourney(app, config.marketplaceSuggestionsEnabled);

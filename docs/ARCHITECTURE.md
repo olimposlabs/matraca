@@ -4,7 +4,7 @@
 
 O [plano de jornada avulsa e marketplace](PLANO_AVULSO_MARKETPLACE.md) foi aprovado em 30/11/2026 para execução local de AV01–AV17. AV01 acrescenta a fundação de capacidades; AV02 acrescenta credenciais por senha e AV03 fixa esse fluxo nos três realms, com telas e migração de acesso. AV04 acrescenta objetivos e preferências da jornada direta, separados do perfil escolar. AV05 acrescenta rotina e evolução. AV06 acrescenta perfis profissionais, revisão e diretório. AV07 separa rascunhos de oferta, versões publicadas e descoberta. AV08 separa briefing privado, mural, propostas e conversa. AV09 acrescenta pedidos e pagamento simulado, exercitados por fixture antes da habilitação individual de cada serviço. Estado dos gates e evidências estão no [registro SPI](EXECUCAO_SPI.md).
 
-O fundador aprovou o plano em 10 de novembro de 2026 e definiu AWS como destino posterior. O desenvolvimento atual é local, sem deploy. A proposta anterior de Cloudflare foi substituída por uma base independente de seu runtime.
+O fundador definiu a AWS como destino e aprovou em 07/12/2026 o primeiro deploy sintético em DEV. Os gates locais precedem a criação de recursos e a validação na conta DEV. [Plano SPI de DEV](PLANO_SPI_DEPLOY_DEV.md) · [Registro de execução](EXECUCAO_SPI.md)
 
 | Componente | Implementação local |
 | --- | --- |

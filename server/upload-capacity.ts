@@ -46,6 +46,10 @@ export class UploadCapacity {
   }
 
   async reserve(target: Target, objects: ObjectBudget[]) {
+    return this.db.transaction(client => this.reserveWithinTransaction(client, target, objects));
+  }
+
+  async reserveWithinTransaction(client: PoolClient, target: Target, objects: ObjectBudget[], seconds = reservationSeconds) {
     if (!objects.length) return;
     const bytes = objects.reduce((total, item) => total + item.bytes, 0);
     const keys = objects.map(item => item.key);
@@ -53,43 +57,41 @@ export class UploadCapacity {
       throw new Error('Reserva de armazenamento inválida.');
     }
     await mkdir(this.storage.root, { recursive: true, mode: 0o700 });
-    await this.db.transaction(async client => {
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('matraca-upload-capacity',17))");
-      const totals = (await client.query<Totals>(`
-        WITH files AS (
-          SELECT org_id,actor_id,bytes,false AS pending FROM stored_uploads
-          UNION ALL SELECT org_id,actor_id,bytes,true FROM upload_reservations
-        ), recent AS (
-          SELECT coalesce(sum(quantity) FILTER(WHERE org_id=$1 AND actor_id=$2),0) AS user_count,
-            coalesce(sum(quantity) FILTER(WHERE org_id=$1),0) AS org_count,coalesce(sum(quantity),0) AS all_count
-          FROM upload_admissions WHERE admitted_at>clock_timestamp()-interval '24 hours'
-        ), capacity AS (
-        SELECT coalesce(sum(bytes) FILTER(WHERE org_id=$1 AND actor_id=$2),0) AS user_bytes,
-          coalesce(sum(bytes) FILTER(WHERE org_id=$1),0) AS org_bytes,
-          coalesce(sum(bytes),0) AS all_bytes,coalesce(sum(bytes) FILTER(WHERE pending),0) AS held_bytes
-          FROM files
-        )
-        SELECT * FROM capacity CROSS JOIN recent`, [target.orgId, target.actorId])).rows[0];
-      const capacity = this.limits;
-      if (Number(totals.user_count) + objects.length > capacity.actorCount
-        || Number(totals.org_count) + objects.length > capacity.orgCount
-        || Number(totals.all_count) + objects.length > capacity.instanceCount
-        || Number(totals.user_bytes) + bytes > capacity.actorBytes
-        || Number(totals.org_bytes) + bytes > capacity.orgBytes
-        || Number(totals.all_bytes) + bytes > capacity.instanceBytes) {
-        throw new UploadCapacityError(429, 'O limite de armazenamento ou envios foi atingido.');
-      }
-      const disk = await statfs(this.storage.root, { bigint: true });
-      if (disk.bavail * disk.bsize < BigInt(capacity.minimumFreeBytes) + BigInt(totals.held_bytes) + BigInt(bytes)) {
-        throw new UploadCapacityError(429, 'O armazenamento local está sem espaço disponível.');
-      }
-      await client.query(`INSERT INTO upload_reservations(object_key,org_id,actor_id,bytes,expires_at)
-        SELECT item.key,$1,$2,item.bytes,clock_timestamp()+make_interval(secs=>$5)
-        FROM unnest($3::text[],$4::bigint[]) AS item(key,bytes)`,
-      [target.orgId, target.actorId, keys, objects.map(item => item.bytes), reservationSeconds]);
-      await client.query('INSERT INTO upload_admissions(org_id,actor_id,quantity) VALUES($1,$2,$3)',
-        [target.orgId, target.actorId, objects.length]);
-    });
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('matraca-upload-capacity',17))");
+    const totals = (await client.query<Totals>(`
+      WITH files AS (
+        SELECT org_id,actor_id,bytes,false AS pending FROM stored_uploads
+        UNION ALL SELECT org_id,actor_id,bytes,true FROM upload_reservations
+      ), recent AS (
+        SELECT coalesce(sum(quantity) FILTER(WHERE org_id=$1 AND actor_id=$2),0) AS user_count,
+          coalesce(sum(quantity) FILTER(WHERE org_id=$1),0) AS org_count,coalesce(sum(quantity),0) AS all_count
+        FROM upload_admissions WHERE admitted_at>clock_timestamp()-interval '24 hours'
+      ), capacity AS (
+      SELECT coalesce(sum(bytes) FILTER(WHERE org_id=$1 AND actor_id=$2),0) AS user_bytes,
+        coalesce(sum(bytes) FILTER(WHERE org_id=$1),0) AS org_bytes,
+        coalesce(sum(bytes),0) AS all_bytes,coalesce(sum(bytes) FILTER(WHERE pending),0) AS held_bytes
+        FROM files
+      )
+      SELECT * FROM capacity CROSS JOIN recent`, [target.orgId, target.actorId])).rows[0];
+    const capacity = this.limits;
+    if (Number(totals.user_count) + objects.length > capacity.actorCount
+      || Number(totals.org_count) + objects.length > capacity.orgCount
+      || Number(totals.all_count) + objects.length > capacity.instanceCount
+      || Number(totals.user_bytes) + bytes > capacity.actorBytes
+      || Number(totals.org_bytes) + bytes > capacity.orgBytes
+      || Number(totals.all_bytes) + bytes > capacity.instanceBytes) {
+      throw new UploadCapacityError(429, 'O limite de armazenamento ou envios foi atingido.');
+    }
+    const disk = await statfs(this.storage.root, { bigint: true });
+    if (disk.bavail * disk.bsize < BigInt(capacity.minimumFreeBytes) + BigInt(totals.held_bytes) + BigInt(bytes)) {
+      throw new UploadCapacityError(429, 'O armazenamento local está sem espaço disponível.');
+    }
+    await client.query(`INSERT INTO upload_reservations(object_key,org_id,actor_id,bytes,expires_at)
+      SELECT item.key,$1,$2,item.bytes,clock_timestamp()+make_interval(secs=>$5)
+      FROM unnest($3::text[],$4::bigint[]) AS item(key,bytes)`,
+    [target.orgId, target.actorId, keys, objects.map(item => item.bytes), seconds]);
+    await client.query('INSERT INTO upload_admissions(org_id,actor_id,quantity) VALUES($1,$2,$3)',
+      [target.orgId, target.actorId, objects.length]);
   }
 
   async lock(client: PoolClient, keys: string[]) {
@@ -118,6 +120,7 @@ export class UploadCapacity {
         await this.storage.removeUploadTemporary(key);
         const reference = await client.query('SELECT 1 FROM stored_uploads WHERE object_key=$1 LIMIT 1', [key]);
         if (!reference.rowCount) await this.storage.removeUploadObject(key);
+        await this.storage.removeUploadParts(key);
         await client.query('DELETE FROM upload_reservations WHERE object_key=$1', [key]);
       }
       if (!keys) await client.query("DELETE FROM upload_admissions WHERE admitted_at<=clock_timestamp()-interval '24 hours'");
