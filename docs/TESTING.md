@@ -20,6 +20,8 @@ O roteiro `scripts/check-login-tips-ui.ts` verifica a saudação, a presença da
 
 ## Estratégia
 
+Aplique os critérios de [reaproveitamento de validações e artefatos](OPERATIONS.md#reaproveitamento-de-validações-e-artefatos) para selecionar verificações ou usar evidências de CI na promoção.
+
 DEV02 cobre upload retomável com PostgreSQL e arquivos sintéticos locais em `tests/recordings.test.ts`, incluindo 100 MiB, checksum, escopo, repetição concorrente, vencimento, cancelamento e limite de duração. Os roteiros `scripts/check-recordings-ui.ts` e `scripts/check-evaluations-ui.ts` verificam retomada após recarga e reconexão da consulta do relatório. Rode `npm run db:start` e `npm run build` antes dos roteiros do Chromium.
 
 O programa aprovado de jornada avulsa e marketplace possui a [matriz AM01–AM35](technical/AVULSO_MARKETPLACE_ACCEPTANCE.md). Ela registra cobertura por fase, sem converter validação parcial em aceite da jornada inteira, e complementa as regressões J01–J20 e S01–S08. A homologação manual dessa ampliação também ficará para uma rodada posterior, conforme orientação de 30/11/2026; testes técnicos e E2E automatizados continuam exigidos durante a implementação.

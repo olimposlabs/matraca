@@ -11,6 +11,8 @@ Estas diretrizes se aplicam à medida que o Matraca ganhar código. O piloto usa
 
 ## Segurança e resiliência
 
+Para otimizações de custo e tempo de build, aplique as [condições de segurança e funcionalidade](OPERATIONS.md#segurança-e-funcionalidade).
+
 - Preserve autenticação, autorização, validação de entradas, privacidade, isolamento conforme o modelo de dados e menor privilégio. Falhe de modo seguro quando faltarem credencial, configuração crítica ou condição de autorização. Só trate como sucesso o que puder confirmar.
 - Use idempotência quando eventos, webhooks, mensagens ou comandos puderem se repetir. Defina timeouts, tentativas limitadas e tratamento seguro de falhas nas integrações externas.
 - Mantenha `.env`, segredos, tokens, dados reais de clientes, caches, builds e artefatos gerados fora do Git. Use placeholders em exemplos. Documente apenas nomes e finalidade das variáveis.

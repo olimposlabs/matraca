@@ -2,6 +2,8 @@
 
 A conta autorizada é `767479119152` em `us-east-1`. Este runtime serve o primeiro aceite com identidades e mídias sintéticas. O [plano SPI](../PLANO_SPI_DEPLOY_DEV.md) define o custo, o aceite e a aprovação. O [registro](../EXECUCAO_SPI.md) informa o estado observado.
 
+Para alterações de capacidade, uso de evidências de build e promoção de versões, aplique a [política de custos, infraestrutura e CI/CD](../OPERATIONS.md#política-de-custos-infraestrutura-e-cicd).
+
 ## Fluxo
 
 1. Com domínio próprio, o CloudFront valida o host canônico e acrescenta um token de origem. Na entrada temporária, cada HTTP API usa uma URL HTTPS da AWS. O Lambda confere o host, a conta, o identificador da API e o estágio gerados pelo API Gateway. A mesma função serve os arquivos estáticos do portal e encaminha as rotas da aplicação ao Fastify. O Fastify autentica no Aurora por IAM e TLS, conserva cookies seguros por host e encerra as conexões ao terminar. Cadastro público, e-mail e pagamento estão fora das rotas habilitadas.

@@ -2,6 +2,35 @@
 
 O remoto é olimposlabs/matraca no GitHub. A integração usa `main` e as branches de trabalho usam o prefixo `codex/`. O fundador autorizou PRs, revisão Codex, merges e o primeiro deploy sintético em DEV conforme os gates do SPI. [Plano de DEV](PLANO_SPI_DEPLOY_DEV.md) · [Registro SPI](EXECUCAO_SPI.md)
 
+## Política de custos, infraestrutura e CI/CD
+
+### Segurança e funcionalidade
+
+- Preserve o isolamento entre ambientes e usuários, os controles de IAM, a criptografia, a auditoria, a observabilidade, os backups, a capacidade de recuperação e as verificações de segurança. Mantenha os testes obrigatórios e as capacidades necessárias ao produto e à operação ao reduzir custo ou tempo de build.
+- Valide mudanças novas de acordo com seu impacto, incluindo dependências indiretas, integrações e migrações. A seleção ou o reaproveitamento de testes deve demonstrar cobertura do comportamento novo e do comportamento afetado.
+- Quando faltar evidência de segurança e comportamento equivalentes, mantenha o caminho atual e registre a alternativa e o que falta comprovar.
+
+### Reaproveitamento de validações e artefatos
+
+- Prefira reaproveitar dependências, artefatos e resultados confiáveis quando os insumos relevantes forem equivalentes. Confira, conforme o caso, código, configuração, lockfiles, dependências compartilhadas, toolchain, ambientes e passos de geração.
+- Antes de usar no deploy um teste ou build executado na PR, vincule a evidência ao conteúdo efetivamente promovido. Quando a base mudar, houver squash ou rebase, ou o commit diferir, compare a árvore Git e os demais insumos relevantes. O nome da branch e a identidade da PR servem para localizar a evidência.
+- Exija procedência confiável e integridade verificável para caches, artefatos e evidências de teste. Separe os domínios de confiança. Restrinja as saídas de workflows de PR sem confiança ao seu domínio e impeça seu consumo pelo deploy privilegiado.
+- Selecione verificações por escopo somente quando o impacto for demonstrável. Inclua consumidores indiretos, bibliotecas compartilhadas, configurações, migrações e infraestrutura. Use o conjunto completo aplicável se houver dúvida sobre o impacto.
+- Volte automaticamente à validação completa aplicável se faltar prova, o cache falhar, a origem for incerta ou algum insumo relevante divergir. Execute os checks obrigatórios, os smokes específicos do ambiente e as validações que dependem do runtime em ambos os caminhos.
+- Meça minutos faturáveis, tempo até o resultado, taxa de reaproveitamento e cobertura antes e depois. Distinga o ganho por build da redução no número de builds. Inclua cache, armazenamento, tráfego e consumo em outros provedores no cálculo da economia líquida.
+
+### Custo ocioso e análise de gastos
+
+- Com segurança, confiabilidade e desempenho equivalentes, prefira pagamento proporcional ao uso e baixo custo ocioso. Justifique capacidade permanente, compromissos e novos serviços recorrentes com volume observado e custo-benefício.
+- Separe gastos de DEV, PROD e custos compartilhados. Use até quatro meses de histórico disponível, destaque os últimos 30 dias completos e compare com uma janela equivalente. Registre lacunas no histórico. Distinga mudanças já implantadas, economia observada na fatura e oportunidades novas.
+- Identifique o principal fator de custo antes de propor ajustes. Inclua custo fixo mensal, custo por unidade útil, volume, franquias, esforço e riscos. Preserve as otimizações que já funcionam e contabilize cada economia uma única vez.
+
+### Latência e aprovação de rollout
+
+- Para mudanças com possível impacto em desempenho, identifique as jornadas afetadas, a referência atual e a latência esperada acordada. Compare a mesma carga sob as mesmas condições. Informe média, taxa de erro e diferenças em milissegundos e porcentagem. Inclua p95 e p99 quando houver amostra suficiente.
+- Se a latência média observada ou projetada subir **mais de 20%** frente à média atual ou à referência esperada aplicável, suspenda a promoção antes de iniciar o rollout. Solicite e aguarde aprovação formal por escrito do fundador. Apresente o que muda, o motivo, a economia líquida estimada, o impacto em latência, as alternativas de menor impacto e o rollback.
+- Sem evidência comparável, registre o limite como não comprovado e mantenha o caminho atual até verificar o impacto. Dentro do limite, continue exigindo segurança, funcionalidade e cumprimento dos SLOs aplicáveis.
+
 ## Ambiente local
 
 Node 24 LTS é a referência. `npm ci` instala versões fixadas. `npm run dev` prepara PostgreSQL via Docker Compose, migra e confere o seed antes de iniciar API e Vite. Uma `DATABASE_URL` explícita configura o papel de runtime para a API. `MATRACA_MIGRATION_DATABASE_URL` configura a conexão da CLI de migração e seed. A suíte usa `TEST_DATABASE_URL` ou o banco descartável do projeto. O CI define a conexão de testes e a de migração para seu serviço PostgreSQL efêmero.
@@ -18,7 +47,7 @@ Em uma instalação com acesso a repositórios selecionados, inclua `olimposlabs
 
 ## Preflight operacional
 
-- Antes de mudar infraestrutura ou operar um ambiente real, confirme identidade, conta ou workspace, ambiente, região quando aplicável, diff e impacto sobre recursos persistentes.
+- Antes de mudar infraestrutura ou operar um ambiente real, confirme identidade, conta ou workspace, ambiente, região quando aplicável, diff e impacto sobre recursos persistentes. Confira o [gate de latência e aprovação de rollout](#latência-e-aprovação-de-rollout) quando aplicável.
 - Deploy manual, mutação de produção, acesso a segredos e operações destrutivas exigem a autorização e o preflight aplicáveis. Commit, PR, revisão e merge não ampliam essa autorização.
 - Confirme os nomes das branches antes de usá-las. Só configure deploy automático quando houver uma decisão aprovada que estabeleça esse fluxo.
 - Execute somente comandos de deploy confirmados no projeto. Registre aqui os procedimentos e os filtros efetivos de CI/CD assim que existirem. Para promoção no SPI, siga o [protocolo SPI](SMART_PHASES_IMPLEMENTATION.md).
