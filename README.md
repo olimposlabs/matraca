@@ -56,7 +56,7 @@ O primeiro comando adiciona catálogo, compra simulada de aluno avulso, contrato
 
 Para a demonstração avulsa dos três serviços, inclua `--marketplace` ao iniciar o sandbox. O roteiro indica as contas e o ponto de partida de cada serviço. [Homologação avulsa](docs/HOMOLOGACAO_AVULSO.md)
 
-A gravação, o progresso, a carteira, os pedidos e as faturas são persistidos. O modo padrão usa feedback de IA simulado. O modo OpenAI real exige a configuração, as autorizações e os consentimentos descritos no contrato de avaliação. As transações financeiras e o e-mail continuam simulados. As contas AWS DEV e PROD estão disponíveis com acesso validado. A infraestrutura da aplicação e o pipeline de deploy ficam para uma etapa posterior. [Contas AWS](docs/OPERATIONS.md#contas-aws-do-matraca-ia)
+A gravação, o progresso, a carteira, os pedidos e as faturas são persistidos. O modo padrão usa feedback de IA simulado. O modo OpenAI real exige a configuração, as autorizações e os consentimentos descritos no contrato de avaliação. As transações financeiras e o e-mail continuam simulados. As contas AWS DEV e PROD estão disponíveis com acesso validado. A DEV serve o piloto sintético com publicação de artefatos e implantação explícitas. [Contas AWS](docs/OPERATIONS.md#contas-aws-do-matraca-ia) · [Runtime AWS de DEV](docs/technical/AWS_DEV.md)
 
 ## Documentação
 

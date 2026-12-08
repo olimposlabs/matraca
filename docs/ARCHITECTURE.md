@@ -6,6 +6,8 @@ O [plano de jornada avulsa e marketplace](PLANO_AVULSO_MARKETPLACE.md) foi aprov
 
 O fundador definiu a AWS como destino e aprovou em 07/12/2026 o primeiro deploy sintético em DEV. Os gates locais precedem a criação de recursos e a validação na conta DEV. [Plano SPI de DEV](PLANO_SPI_DEPLOY_DEV.md) · [Registro de execução](EXECUCAO_SPI.md)
 
+Avalie novas decisões de capacidade, serviços recorrentes e desempenho conforme a [política de custos, infraestrutura e CI/CD](OPERATIONS.md#política-de-custos-infraestrutura-e-cicd).
+
 Durante o congelamento do domínio, o plano de DEV usa três URLs padrão HTTPS do API Gateway. Cada endpoint encaminha um host distinto ao Fastify e serve o React compilado no mesmo Lambda. O acesso aos originais continua privado no S3. A associação dos hosts definitivos via ACM e CloudFront mantém as mesmas organizações e exige nova sessão em cada endereço. [Runtime AWS de DEV](technical/AWS_DEV.md)
 
 | Componente | Implementação local |

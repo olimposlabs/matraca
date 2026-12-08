@@ -4,6 +4,8 @@ Use SPI quando o usuário solicitar SPI, SIP ou Smart Phases Implementation. Int
 
 Planeje fases pequenas com escopo, critérios de aceite e gate de saída explícitos. Execute uma fase por vez, preserve os identificadores originais do plano e mantenha cada PR dentro da fase em execução. Use o cabeçalho de execução previsto em [AGENTS.md](../AGENTS.md).
 
+Aplique a [política de custos, infraestrutura e CI/CD](OPERATIONS.md#política-de-custos-infraestrutura-e-cicd) ao definir a baseline, validar a fase e preparar o rollout.
+
 Por padrão, preserve respostas visíveis, contratos, autorização, idempotência, isolamento de dados, efeitos externos, ordem observável das operações, semântica das falhas, configuração efetiva e identidade dos recursos persistentes. Qualquer mudança de comportamento exige autorização explícita, teste de regressão, critério de aceite observável e rollback documentado.
 
 ## Ciclo de uma fase
@@ -14,7 +16,7 @@ Por padrão, preserve respostas visíveis, contratos, autorização, idempotênc
 4. **Validação local.** Execute testes, lint, build e verificações de infraestrutura e documentação proporcionais ao diff, conforme o projeto. Registre o que ficou sem validação e por quê.
 5. **PR de integração.** Crie o commit, faça push e abra uma PR pronta para revisão na branch de integração configurada. Inclua os SHAs de base e head, evidências, riscos, rollback e itens marcados como **Não confirmado**.
 6. **Revisão.** Use GitHub Codex Review quando disponível. Aplique as regras de revisão abaixo ao head da PR.
-7. **Merge.** Confira o SHA final, os checks obrigatórios verdes, a ausência de P0/P1 aplicável pendente e o tratamento de todos os achados menores. Se algum ciclo apontou P0/P1, exija uma revisão do head corrente que confirme a eliminação dos achados bloqueantes. Revalide após correções. Falhas de runner, cobrança ou limite externo bloqueiam o gate. Qualquer desvio das proteções de branch exige autorização.
+7. **Merge.** Confira o SHA final, os checks obrigatórios verdes, a ausência de P0/P1 aplicável pendente e o tratamento de todos os achados menores. Se algum ciclo apontou P0/P1, exija uma revisão do head corrente que confirme a eliminação dos achados bloqueantes. Revalide após correções. Falhas de runner, cobrança ou limite externo bloqueiam o gate. Qualquer desvio das proteções de branch exige autorização. Em merges que disparam deploy automático, cumpra o [gate de latência](OPERATIONS.md#latência-e-aprovação-de-rollout) antes do merge.
 8. **Deploys.** Compare os caminhos alterados com os filtros efetivos de CI/CD e acompanhe todos os deploys automáticos aplicáveis, inclusive os disparados por alterações de documentação.
 9. **Pós-deploy.** Execute smoke tests e regressões proporcionais ao risco, de preferência em operações de leitura ou reversíveis, e compare os resultados com a baseline.
 10. **Fechamento documental.** Registre os fatos observados sobre PR, revisão, checks, SHAs, deploys, smokes e rollback, além dos itens marcados como **Não confirmado**. Abra uma PR documental da mesma fase quando esses fatos só estiverem disponíveis após o merge funcional.
