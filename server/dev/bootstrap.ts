@@ -10,7 +10,7 @@ import { makeDevStorage } from './runtime.js';
 import { purgeDevFixture } from './purge.js';
 
 const input = z.object({
-  masterPassword: z.string().min(20).max(512),
+  masterPassword: z.string().min(20).max(8192),
   fixturePassword: z.string().min(20).max(128).optional(),
   purge: z.object({ orgId: z.uuid(), studentId: z.uuid() }).strict().optional(),
 }).strict();
@@ -21,8 +21,9 @@ async function prepareRoles(client: PoolClient) {
   for (const role of roles) {
     const exists = await client.query('SELECT 1 FROM pg_roles WHERE rolname=$1', [role]);
     if (!exists.rowCount) await client.query(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION`);
-    await client.query(`GRANT rds_iam TO ${role}`);
   }
+  await client.query('GRANT rds_iam TO matraca_dev_api, matraca_dev_jobs');
+  await client.query('REVOKE rds_iam FROM matraca_dev_migrate');
   await client.query('GRANT matraca_dev_migrate TO matraca_admin');
   await client.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
   await client.query('GRANT USAGE, CREATE ON SCHEMA public TO matraca_dev_migrate');

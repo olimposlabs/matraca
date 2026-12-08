@@ -24,6 +24,9 @@ it('usa a configuração do processo ao receber o contexto de invocação do Lam
     const lambdaContext = { awsRequestId: randomUUID(), functionName: 'matraca-dev-bootstrap' };
     await expect(Reflect.apply(bootstrap, undefined, [{}, lambdaContext]))
       .rejects.toThrow('Parâmetros de bootstrap inválidos.');
+    const syntheticIamToken = 'synthetic-iam-token-'.repeat(150);
+    await expect(Reflect.apply(bootstrap, undefined, [{ masterPassword: syntheticIamToken }, lambdaContext]))
+      .rejects.toMatchObject({ code: 'ENOENT' });
   } finally {
     vi.unstubAllEnvs();
   }
