@@ -31,6 +31,8 @@ O `ReleaseId` integra a definição do Step Functions e identifica a revisão pu
 
 O papel que inicia as execuções usa o ARN da máquina de estados no IAM e exige o qualificador `dev`. A Lambda continua enviando a execução ao alias `dev`. [Autorização de aliases no Step Functions](https://docs.aws.amazon.com/step-functions/latest/dg/auth-version-alias.html)
 
+Os papéis de API e jobs recebem `rds_iam`. O administrador assume o papel de migração durante o bootstrap e usa a credencial gerenciada do Aurora. Se uma instalação anterior herdou `rds_iam` pelo papel de migração, use o token temporário da sessão SSO autorizada como credencial do bootstrap para reconciliar os papéis. [Autenticação IAM no Aurora](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/UsingWithRDS.IAMDBAuth.html)
+
 ## Validação local
 
 Execute `npm run db:start` e rode `npm test -- tests/dev-serverless.test.ts tests/marketplace-material-reads.test.ts`. O primeiro roteiro usa gateway HTTP simulado, Postgres local e S3 simulado para o ciclo da gravação e avaliação. O segundo mantém a resposta de mentoria aberta enquanto a concessão é revogada no banco. A prova regional, o upload direto em S3 e o recebimento dos eventos reais pertencem ao primeiro smoke em DEV.
