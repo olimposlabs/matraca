@@ -5,6 +5,10 @@ import matracaSymbol from './assets/matraca-symbol.svg';
 import { apiJson } from './api';
 import './login-tips.css';
 
+function activeTipIndex(tips: LoginTip[], selectedId: string) {
+  return Math.max(0, tips.findIndex(tip => tip.id === selectedId));
+}
+
 export function LoginGreeting() {
   const hour = new Date().getHours();
   const greeting = hour >= 5 && hour < 12 ? 'Bom dia!' : hour >= 12 && hour < 18 ? 'Boa tarde!' : 'Boa noite!';
@@ -15,8 +19,9 @@ export function LoginGreeting() {
 }
 
 export function LoginTips({ organizationReady }: { organizationReady: boolean }) {
-  const [tips, setTips] = useState<readonly LoginTip[]>(defaultLoginTips);
-  const [selectedId, setSelectedId] = useState(defaultLoginTips[0].id);
+  const [{ tips, selectedId }, setCarousel] = useState({
+    tips: defaultLoginTips, selectedId: defaultLoginTips[0].id,
+  });
   const [paused, setPaused] = useState(false);
   const [hidden, setHidden] = useState(() => document.hidden);
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -37,7 +42,12 @@ export function LoginTips({ organizationReady }: { organizationReady: boolean })
     if (!organizationReady) return;
     const controller = new AbortController();
     void apiJson<{ tips: LoginTip[] }>('/api/login-tips', { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted && Array.isArray(result?.tips)) setTips(result.tips);
+      if (controller.signal.aborted || !Array.isArray(result?.tips)) return;
+      setCarousel(current => {
+        const sameOrder = current.tips.length === result.tips.length
+          && current.tips.every((tip, index) => tip.id === result.tips[index].id);
+        return { tips: result.tips, selectedId: sameOrder ? current.selectedId : result.tips[0]?.id ?? '' };
+      });
     }).catch(() => {
       // The bundled tips are available during network failures.
     });
@@ -45,12 +55,17 @@ export function LoginTips({ organizationReady }: { organizationReady: boolean })
   }, [organizationReady]);
 
   if (!tips.length) return null;
-  const current = Math.max(0, tips.findIndex(tip => tip.id === selectedId));
+  const current = activeTipIndex(tips, selectedId);
   const animated = tips.length > 1 && !reducedMotion;
   const playing = animated && !paused && !hidden;
 
   function move(direction: 1 | -1) {
-    setSelectedId(tips[(current + direction + tips.length) % tips.length].id);
+    setCarousel(state => {
+      if (!state.tips.length || state.selectedId !== selectedId) return state;
+      const index = activeTipIndex(state.tips, selectedId);
+      const next = (index + direction + state.tips.length) % state.tips.length;
+      return { tips: state.tips, selectedId: state.tips[next].id };
+    });
   }
 
   function select(direction: 1 | -1) {

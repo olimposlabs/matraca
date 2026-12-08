@@ -94,14 +94,15 @@ try {
     await first.getByLabel('Título', { exact: true }).fill(customTitle);
     await first.getByRole('button', { name: 'Descer dica 1', exact: true }).click();
     await expect(first.getByLabel('Título', { exact: true })).toHaveValue(next);
-    await first.getByLabel('Visível no carrossel', { exact: true }).uncheck();
+    const third = editor.getByRole('group', { name: 'Dica 3', exact: true });
+    await third.getByLabel('Visível no carrossel', { exact: true }).uncheck();
     const saved = editor.waitForResponse(response => response.request().method() === 'PUT'
       && new URL(response.url()).pathname === '/api/backoffice/login-tips');
     await editor.getByRole('button', { name: 'Publicar alterações', exact: true }).click();
     assert.equal((await saved).status(), 200);
     await expect(editor.getByText('Alterações publicadas.', { exact: true })).toBeVisible();
     await editor.reload();
-    await expect(first.getByLabel('Visível no carrossel', { exact: true })).not.toBeChecked();
+    await expect(third.getByLabel('Visível no carrossel', { exact: true })).not.toBeChecked();
     await expect(editor.getByRole('group', { name: 'Dica 2', exact: true }).getByLabel('Título', { exact: true })).toHaveValue(customTitle);
 
     const guest = await browser.newContext({ reducedMotion: 'reduce' });
@@ -109,8 +110,10 @@ try {
     publicLogin.on('pageerror', error => errors.push(error.message));
     await publicLogin.goto(origin + '/login');
     const updated = publicLogin.getByRole('region', { name: 'Dicas de oratória', exact: true });
-    await expect(updated.getByText(customTitle, { exact: true })).toBeVisible();
+    await expect(updated.getByText(next, { exact: true })).toBeVisible();
     await expect(updated.getByText('1 de 9', { exact: true })).toBeVisible();
+    await updated.getByRole('button', { name: 'Próxima dica', exact: true }).click();
+    await expect(updated.getByText(customTitle, { exact: true })).toBeVisible();
     assert.deepEqual(errors, []);
     process.stdout.write('Login disponível com consulta pendente, carrossel acessível e catálogo publicado pelo backoffice.\n');
   } finally { await browser.close(); }
