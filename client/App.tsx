@@ -43,6 +43,7 @@ const GamificationPage = lazy(() => import('./gamification').then(page => ({ def
 const CommercePage = lazy(() => import('./commerce').then(page => ({ default: page.CommercePage })));
 const BillingPage = lazy(() => import('./billing').then(page => ({ default: page.BillingPage })));
 const OperationsPage = lazy(() => import('./operations').then(page => ({ default: page.OperationsPage })));
+const LoginTipsAdminPage = lazy(() => import('./login-tips-admin'));
 const CoursesManagementPage = lazy(() => import('./courses').then(page => ({ default: page.CoursesManagementPage })));
 const StudentCoursesPage = lazy(() => import('./courses').then(page => ({ default: page.StudentCoursesPage })));
 const TodayPage = lazy(() => import('./avulso-journey').then(page => ({ default: page.TodayPage })));
@@ -415,6 +416,7 @@ function AppShell() {
       '/app/courses': 'Meus cursos — Matraca',
       '/admin/courses': 'Conteúdo e cursos — Matraca',
       '/backoffice/operations': 'Operação do piloto — Matraca',
+      '/backoffice/login-tips': 'Dicas de login — Matraca',
       '/backoffice/courses': 'Operação de cursos — Matraca',
       '/admin/credits': 'Gestão de créditos — Matraca',
       '/backoffice/credits': 'Operação de créditos — Matraca',
@@ -538,6 +540,7 @@ function AppShell() {
             <Route path="/admin/credits" element={<WalletPage mode="manage" />} />
             <Route path="/backoffice/credits" element={<WalletPage mode="backoffice" />} />
             <Route path="/backoffice/operations" element={<OperationsPage />} />
+            <Route path="/backoffice/login-tips" element={<LoginTipsAdminPage />} />
             <Route path="/backoffice" element={<OrganizationsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

@@ -4,6 +4,10 @@ AV03 fixa a aplicação em login por senha para Matraca, parceiro e backoffice. 
 
 Em `/login`, o formulário fica disponível enquanto a interface consulta a organização e a sessão em segundo plano. A identidade visual aparece após a confirmação da organização. A sessão existente continua determinando o redirecionamento e as áreas protegidas aguardam a validação. O envio usa a própria origem com feedback de andamento e uma única solicitação por tentativa. Na DEV da AWS, o navegador aguarda até 32 segundos pela resposta, sujeito ao limite do gateway.
 
+A área pública de login usa a hora do dispositivo para a saudação e inicia com dez dicas de oratória incluídas no build. A API pública fornece a seleção ativa na ordem publicada pelo backoffice. A consulta roda em segundo plano depois da identificação da organização. Se a consulta falhar, a versão do build continua disponível. Uma lista publicada sem dicas ativas oculta o carrossel quando a consulta responde. A barra do carrossel representa o tempo de cada dica. A autenticação continua com seu próprio estado de andamento.
+
+**Dicas do login** é um catálogo comum aos portais, com título e texto simples. Somente operadores autenticados no backoffice podem consultar, editar e publicar a lista completa. Salvar publica a ordem e a seleção ativa para os próximos acessos. A revisão esperada evita que uma edição sobreponha a publicação de outra aba. As dicas iniciais e a interface ficam disponíveis com movimento reduzido e navegação manual.
+
 `POST /api/auth/register`, `/request`, `/preview` e `/consume` antigos retornam 404. `GET/HEAD /api/auth/consume` só redireciona para `/login/confirm`, descartando a query e orientando senha/recuperação, sem ler ou consumir o segredo. O rollback conserva senha ou restringe acesso, nunca reativa magic links. A evidência histórica do login original permanece em `PHASE02_REVIEW.md`.
 
 ## Fronteira de organização

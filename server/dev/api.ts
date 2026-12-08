@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import type { Database } from '../db.js';
 import { registerIdentity } from '../auth.js';
 import { registerPasswordIdentity } from '../password-identity-routes.js';
+import { registerLoginTips } from '../login-tips.js';
 import { registerRecordings, RecordingError } from '../recordings.js';
 import { registerEvaluations } from '../evaluation/routes.js';
 import { noLiveLimits, type LiveLimits } from '../evaluation/live-policy.js';
@@ -23,13 +24,13 @@ import { devLiveLimits, makeDevStorage, type DevStorage } from './runtime.js';
 type Storage = Pick<DevStorage, 'begin' | 'parts' | 'signPart' | 'finish' | 'abort' | 'remove' | 'dispatch' | 'signRead' | 'purgeRecording'>;
 
 const readingRoutes = [
-  /^\/api\/(health|context|auth\/session|evaluation-capabilities|wallet|evaluations|recordings(?:\/options)?|journey)$/u,
+  /^\/api\/(health|context|login-tips|auth\/session|evaluation-capabilities|wallet|evaluations|recordings(?:\/options)?|journey)$/u,
   /^\/api\/(evaluations\/|recordings\/)[a-f0-9-]{36}(?:\/media)?$/u,
   /^\/api\/recordings\/uploads\/[a-f0-9-]{36}$/u,
   /^\/api\/journey\/(evolution|courses\/[a-f0-9-]{36})$/u,
   /^\/api\/me\/(onboarding|goals|today|goals\/[a-f0-9-]{36})$/u,
   /^\/api\/education\/(overview|(schools|people|classes|groups)\/[a-f0-9-]{36})$/u,
-  /^\/api\/(org\/manage|backoffice\/orgs(?:\/[a-f0-9-]{36})?)$/u,
+  /^\/api\/(org\/manage|backoffice\/(?:login-tips|orgs(?:\/[a-f0-9-]{36})?))$/u,
   /^\/api\/backoffice\/ops\/[a-f0-9-]{36}(?:\/(?:live-policy|sensitive-access|audit|jobs|students|reservations|avulso-funnel))?$/u,
 ];
 const postRoutes = [
@@ -42,6 +43,7 @@ export function devRouteAllowed(method: string, url: string) {
   const path = url.split('?')[0];
   if (method === 'GET' || method === 'HEAD') return readingRoutes.some(pattern => pattern.test(path));
   if (method === 'POST') return postRoutes.some(pattern => pattern.test(path));
+  if (method === 'PUT') return path === '/api/backoffice/login-tips';
   return method === 'DELETE' && /^\/api\/recordings\/uploads\/[a-f0-9-]{36}$/u.test(path);
 }
 
@@ -75,6 +77,7 @@ export async function createDevApi(
   });
   await registerIdentity(app, false);
   await registerPasswordIdentity(app);
+  await registerLoginTips(app);
   await registerRecordings(app, {
     ...recordingUploadLimits,
     mediaUrl(recording, head) {

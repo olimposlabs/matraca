@@ -10,6 +10,7 @@ try {
     if (/^matraca_migrate_[a-f0-9]{20}$/u.test(owner)) {
       const runtime = owner.replace(/^matraca_migrate_/u, 'matraca_app_');
       await client.query(`REVOKE ALL ON schema_migrations FROM ${runtime}`);
+      await client.query(`REVOKE INSERT, DELETE ON login_tip_catalog FROM ${runtime}`);
     }
   });
 } finally { await db.close(); }

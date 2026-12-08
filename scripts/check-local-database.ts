@@ -42,6 +42,12 @@ function postgresUtility(name: string, databaseUrl: string, args: string[], inpu
 }
 
 async function checkRuntimeTables(db: Database) {
+  const catalogRights = (await db.query(`SELECT
+    has_table_privilege('login_tip_catalog','SELECT') AS can_read,
+    has_table_privilege('login_tip_catalog','UPDATE') AS can_update,
+    has_table_privilege('login_tip_catalog','INSERT') AS can_insert,
+    has_table_privilege('login_tip_catalog','DELETE') AS can_delete`)).rows[0];
+  assert.deepEqual(catalogRights, { can_read: true, can_update: true, can_insert: false, can_delete: false });
   const encoded = await createPasswordProvider().hash('Senha sintética para ensaio do runtime 42!');
   await db.transaction(async client => {
     await client.query('SAVEPOINT password_runtime_probe');

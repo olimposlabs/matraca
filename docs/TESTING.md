@@ -16,6 +16,8 @@ Prepare as jornadas com `npm run db:start`, `npx playwright install chromium` e 
 
 O roteiro `scripts/check-password-auth-ui.ts` retém as respostas de organização e sessão para conferir que o formulário de login aceita preenchimento e envio durante a espera. Confere a troca de apresentação após a resposta da organização, a preservação dos campos e o acesso resultante de uma autenticação sintética.
 
+O roteiro `scripts/check-login-tips-ui.ts` verifica a saudação, a presença das dicas e o formulário antes da consulta da organização. Em Chromium, percorre o carrossel com movimento reduzido e com avanço automático, publica a seleção pelo backoffice e verifica as alterações em um novo acesso público.
+
 ## Estratégia
 
 DEV02 cobre upload retomável com PostgreSQL e arquivos sintéticos locais em `tests/recordings.test.ts`, incluindo 100 MiB, checksum, escopo, repetição concorrente, vencimento, cancelamento e limite de duração. Os roteiros `scripts/check-recordings-ui.ts` e `scripts/check-evaluations-ui.ts` verificam retomada após recarga e reconexão da consulta do relatório. Rode `npm run db:start` e `npm run build` antes dos roteiros do Chromium.

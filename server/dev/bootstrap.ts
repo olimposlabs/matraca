@@ -106,6 +106,8 @@ export async function bootstrapDev(event: unknown, env: NodeJS.ProcessEnv = proc
       await client.query('GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO matraca_dev_api,matraca_dev_jobs');
       await client.query('GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO matraca_dev_api,matraca_dev_jobs');
       await client.query('REVOKE ALL ON schema_migrations FROM matraca_dev_api,matraca_dev_jobs');
+      await client.query('REVOKE ALL ON login_tip_catalog FROM matraca_dev_api,matraca_dev_jobs');
+      await client.query('GRANT SELECT,UPDATE ON login_tip_catalog TO matraca_dev_api');
     });
     stage = 'fixtures sintéticas';
     const batch = temporary?.fixtureBatch;
