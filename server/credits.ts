@@ -3,8 +3,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
-import { requireIdentity, type AuthIdentity, type IdentityOrg, type IdentityRole } from './auth.js';
-import { localHostname } from './config.js';
+import { identityHostname, requireIdentity, type AuthIdentity, type IdentityOrg, type IdentityRole } from './auth.js';
 import { assertSchoolScope, isOrgAdmin, managedSchoolIds, scopeValues, type EducationQuery } from './permissions.js';
 import { getLiveCreditAvailable, grantCreditsInTransaction, adjustCreditsInTransaction, refundConsumptionInTransaction,
   type WalletEntry, type WalletState, type CreditSource } from './wallet.js';
@@ -146,7 +145,7 @@ async function refresh(client:PoolClient,request:FastifyRequest,access:Access,lo
      JOIN orgs o ON o.id=s.org_id JOIN domains d ON d.hostname=s.hostname AND d.org_id=s.org_id
      WHERE s.token_hash=$1 AND s.org_id=$2 AND s.user_id=$3 AND s.hostname=$4 AND s.revoked_at IS NULL
        AND s.expires_at>clock_timestamp() AND u.status='active' AND u.archived_at IS NULL AND o.status='active' ${lock?'FOR SHARE OF u,o':''}`,
-    [createHash('sha256').update(request.cookies.matraca_session??'').digest('hex'),access.actor.org.id,access.actor.user.id,localHostname(request.headers.host)],
+    [createHash('sha256').update(request.cookies.matraca_session??'').digest('hex'),access.actor.org.id,access.actor.user.id,identityHostname(request)],
   );
   const user=found.rows[0];if(!user)throw new CreditsAccessError(401,'A sessão foi revogada ou suspensa.');
   const allowed=self?user.roles.includes('student'):access.central?user.kind==='backoffice'&&user.roles.length===1&&user.roles[0]==='operator':user.roles.some(role=>role==='org_admin'||role==='school')&&!user.roles.includes('operator');
