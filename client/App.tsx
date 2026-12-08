@@ -26,7 +26,10 @@ import { AuthProvider, AuthenticatedArea, LoginPage, LoginConfirmationPage, Regi
 import { apiJson } from './api';
 import { journeyIntents, readJourneyIntent, withJourneyIntent } from './journey-intent';
 import './avulso-journey.css';
-import { OrganizationsPage, OrganizationSettingsPage, brandDisplayName, organizationTheme } from './organizations';
+import { OrganizationsPage, OrganizationSettingsPage, brandDisplayName, organizationTheme, prefersLightWordmark } from './organizations';
+import matracaWordmark from './assets/matraca-wordmark.svg';
+import matracaWordmarkWhite from './assets/matraca-wordmark-white.svg';
+import matracaSymbol from './assets/matraca-symbol.svg';
 
 const EducationPage = lazy(() => import('./education').then(page => ({ default: page.EducationPage })));
 const WalletPage = lazy(() => import('./wallet').then(page => ({ default: page.WalletPage })));
@@ -97,12 +100,19 @@ const waveformHeights = [18, 30, 23, 42, 57, 36, 25, 48, 68, 52, 31, 44, 60, 79,
 export function Brand() {
   const { org } = useAuth();
   const name = brandDisplayName(org);
-  const nativeWordmark = (!org || org.kind === 'matraca') && name === 'Matraca';
   const logo = typeof org?.branding.logoKey === 'string' && org.branding.logoKey;
+  const displayName = org?.branding.displayName;
+  const nativeWordmark = !logo && (!org || (org.kind === 'matraca'
+    && (name === 'Matraca' || typeof displayName !== 'string' || !displayName.trim())));
   return (
     <Link className={`brand${!nativeWordmark ? ' tenant-brand' : ''}`} to="/" aria-label={`${name}, página inicial`}>
-      {logo ? <img className="brand-logo" src={`/api/branding/logo?v=${Number(org?.branding._revision) || 0}`} alt="" /> : <span className="brand-mark" aria-hidden="true"><AudioLines size={25} strokeWidth={2.4} /></span>}
-      <span className="brand-name">{nativeWordmark ? <>matraca<span className="brand-period">.</span></> : name}</span>
+      {nativeWordmark ? <img className="brand-wordmark" src={prefersLightWordmark(org) ? matracaWordmarkWhite : matracaWordmark} alt="" width={160} height={40} /> : <>
+        {logo ? <img className="brand-logo" src={`/api/branding/logo?v=${Number(org?.branding._revision) || 0}`} alt="" />
+          : <span className="brand-mark" aria-hidden="true">
+            {org?.kind === 'partner' ? <AudioLines size={25} strokeWidth={2.4} /> : <img src={matracaSymbol} alt="" width={29} />}
+          </span>}
+        <span className="brand-name">{name}</span>
+      </>}
     </Link>
   );
 }
@@ -189,7 +199,7 @@ function HomePage() {
             <h1>Pratique a fala<br />que você<br /><span>precisa usar.</span></h1>
             <p className="hero-description">Prepare uma conversa importante, crie espaço para praticar ou organize a ajuda de que precisa. Você pode começar sem turma ou curso.</p>
             <div className="hero-actions"><Link className="button button-primary" to="/login">Acessar minha área <ArrowRight size={18} aria-hidden="true" /></Link><a className="button button-text" href="#como-funciona">Conhecer a jornada <ArrowDown size={16} aria-hidden="true" /></a></div>
-            <div className="hero-footnote"><span className="tiny-mark"><AudioLines size={17} /></span><span>Para quem está começando.<br /><strong>E para quem quer continuar evoluindo.</strong></span></div>
+            <div className="hero-footnote"><span className="tiny-mark" aria-hidden="true"><img src={matracaSymbol} alt="" width={20} /></span><span>Para quem está começando.<br /><strong>E para quem quer continuar evoluindo.</strong></span></div>
           </div>
           <JourneyPreview />
         </div>

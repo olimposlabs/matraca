@@ -5,6 +5,8 @@ configuração e branding. A identidade por host continua em `server/auth.ts`.
 A migração `003_branding.sql` cria histórico e assets de logo, além de completar
 a marca inicial das organizações existentes.
 
+O portal Matraca usa os vetores aprovados da marca com a onda de áudio em M. Os arquivos ficam em `client/assets` e preservam o desenho do pacote de identidade visual. O cabeçalho e o rodapé usam a assinatura horizontal na marca padrão, com a versão branca em fundos em que ela oferece mais contraste. O logo publicado por organização tem prioridade e a configuração continua vinculada ao host.
+
 ## Acesso e provisionamento
 
 Operações centrais exigem sessão `operator` na organização `backoffice`.

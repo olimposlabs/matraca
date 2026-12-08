@@ -35,7 +35,7 @@ main { flex: 1; }
 .header-inner { height: 100%; display: flex; align-items: center; justify-content: space-between; }
 .brand { display: inline-flex; align-items: center; gap: 9px; color: var(--color-ink); font-size: 29px; line-height: 1; letter-spacing: -1.6px; font-weight: 780; }
 .brand-mark { width: 36px; height: 40px; display: grid; place-items: center; color: var(--color-primary); }
-.brand-period { color: var(--color-primary); }
+.brand-wordmark { display: block; width: 160px; height: 40px; object-fit: contain; }
 .main-navigation { display: flex; align-items: center; gap: 36px; font-size: 13px; font-weight: 550; }
 .main-navigation > a { transition: color .18s ease; }
 .main-navigation > a:hover { color: var(--color-primary-hover); }
@@ -124,7 +124,8 @@ main { flex: 1; }
 .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 25px; }
 .footer-brand .brand { font-size: 23px; gap: 5px; }
 .footer-brand .brand-mark { width: 29px; height: 29px; }
-.footer-brand .brand-mark svg { width: 22px; }
+.footer-brand .brand-mark svg, .footer-brand .brand-mark img { width: 22px; }
+.footer-brand .brand-wordmark { width: 128px; height: 29px; }
 .footer-brand p { color: #687062; font-size: 10px; margin: 10px 0 0 3px; }
 .footer-meta { display: flex; align-items: flex-end; flex-direction: column; gap: 13px; font-size: 10px; color: #687062; }
 .footer-meta a { display: flex; align-items: center; gap: 7px; color: #6d7667; }
@@ -453,7 +454,7 @@ main { flex: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .app-shell { background: var(--color-background); color: var(--color-ink); font-family: var(--font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif); }
 .brand-logo { width: auto; max-width: 110px; height: 38px; object-fit: contain; flex-shrink: 0; }
-.brand-mark, .brand-period, .hero-copy h1 > span, .auth-story h1 em { color: var(--color-accent-text, var(--color-primary)); }
+.brand-mark, .hero-copy h1 > span, .auth-story h1 em { color: var(--color-accent-text, var(--color-primary)); }
 .hero-description, .hero-footnote, .hero-footnote strong, .pilot-label, .eyebrow, .feature-card p, .feature-caption, .footer-brand p, .footer-meta, .footer-meta a, .preview-caption { color: var(--color-muted); }
 .journey-section, .auth-tabs { background: var(--color-background); }
 .auth-tabs button, .auth-fine-print, .auth-story-note { color: var(--color-muted); }
