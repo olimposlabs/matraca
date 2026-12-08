@@ -96,6 +96,35 @@ O smoke interno de saúde, autenticação, upload privado e avaliação mock pas
 
 Em 07/12/2026, o fundador autorizou seguir com URLs padrão da AWS durante o congelamento do domínio. A entrada temporária usa três HTTP APIs, cada uma com host próprio e TLS 1.2. O CORS do bucket de mídia aceita os dois hosts que usam gravações. O rollout reaproveita o Lambda e o Aurora de DEV, com avaliação mock e limites externos em zero. O certificado ACM permanece pendente para a troca de endereços. [Runtime AWS de DEV](technical/AWS_DEV.md)
 
+A PR #104 passou pela revisão do Codex no head `a51a0818fccbcb3d2597b916ce9584e58754c881` e pelos checks `validate` e `business-e2e`. O E2E de cadastro passou a aguardar a confirmação de logout antes de iniciar uma sessão nova. A integração `67057d701f5d46caacdb42453deb18224c834ed7` passou pelos dois checks na `main`. [PR #104](https://github.com/olimposlabs/matraca/pull/104) · [Revisão](https://github.com/olimposlabs/matraca/pull/104#issuecomment-7502872881) · [CI da main](https://github.com/olimposlabs/matraca/actions/runs/47970945049) · [Jornadas da main](https://github.com/olimposlabs/matraca/actions/runs/47970944894)
+
+A conta `767479119152` publicou a aplicação `sha256:0d91239d09bdd43c09aeda4a40b180e298f2a034c6567c457bb8143bac05ca07` e o decoder `sha256:3454825b4ddc5e1298deecbdd2b3c89d3cd20db12f7f5bfad950faeb0d370c15` com ECR sem achados e checksum do portal verificado no S3. Os change sets `spi-dev04-services-67057d701f5d-fa24cc2d` e `spi-dev04-base-67057d701f5d-16180ebe` concluíram em `UPDATE_COMPLETE`. O CORS recebeu os dois endereços que usam mídias. A comparação após aplicar a mudança confirmou as mesmas políticas do bucket e do endpoint VPC. [Publicação DEV](https://github.com/olimposlabs/matraca/actions/runs/47971816191)
+
+O API Gateway entregou os três portais por TLS 1.2 e recusou TLS 1.1. O origin protegido continuou devolvendo `403` a solicitações anônimas. O teste em Chromium verificou login, sessão segura por host, dois alunos com o mesmo e-mail em organizações distintas, gestão da escola e lista de organizações no backoffice.
+
+| Acesso da DEV | Endereço de login |
+| --- | --- |
+| Aluno avulso | [Portal Matraca DEV](https://wfesuja5m7.execute-api.us-east-1.amazonaws.com/login) |
+| Escola parceira | [Horizonte Oratória DEV](https://npqxzhsmg4.execute-api.us-east-1.amazonaws.com/login) |
+| Backoffice | [Operações Matraca DEV](https://j13tvwrnw5.execute-api.us-east-1.amazonaws.com/login) |
+
+| Mídia sintética | Partes no S3 | Envio até ficar disponível | Geração do relatório | Débito |
+| --- | ---: | ---: | ---: | ---: |
+| MP4 de 29,53 s | 1 | 21,30 s | 3,47 s | 1 crédito |
+| MP4 de 299,53 s e 101.006.528 bytes | 13 | 32,23 s | 3,24 s | 5 créditos |
+
+Os vídeos foram enviados do navegador ao S3 privado. A reprodução autorizada respondeu `206`, a leitura anônima do objeto respondeu `403` e a consulta do relatório por outra organização respondeu `404`. A repetição de cada pedido conservou o identificador e o saldo confirmou um só débito por relatório. Todas as quatro execuções do Step Functions terminaram em `SUCCEEDED`, com provedor mock e limites da OpenAI em zero.
+
+O bootstrap registrou as três URLs no Aurora e provisionou a amostra na invocação `da947fc6-17f2-4327-afba-70cbb7b21c5f`. Os recibos de expurgo `b8f982e9-e556-4e93-a1ff-80275b0875bb` e `22ec0fb0-d5c0-47ee-bc37-33f7ba27da11` eliminaram as duas gravações e os dois relatórios. A verificação posterior encontrou zero versões, partes abertas, comandos ou derivados relacionados. Os alunos expurgados receberam `401`. A invocação `a0417e5c-8df1-4c3e-8459-d96aebcf6fe5` provisionou novos acessos de teste, com quatro perfis validados e sessões de validação encerradas.
+
+
+O CloudFormation recebeu a exclusão do stack temporário `matraca-dev-bootstrap` com o token `spi-dev04-aws-portal-bootstrap-cleanup`. Às 00h11 de 08/12/2026, a função já retornava `ResourceNotFoundException` e a exclusão do stack seguia em `DELETE_IN_PROGRESS`. O recibo final da operação é registrado na PR documental. [Lambda em VPC](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-lambda-function-vpcconfig.html)
+
+O CloudWatch registrou writer e reader em 0 ACU às 00h10 de 08/12/2026, após o aceite. O orçamento AWS segue em US$ 25 por mês. A última atualização disponível do gasto era de 19h11 de 07/12 e ainda antecedia a implantação dos portais.
+
+O aceite funcional da entrada temporária foi cumprido. A avaliação permanece no mock. A associação dos domínios próprios aguarda a regularização do registro, a delegação do DNS e a validação no ACM. A janela OpenAI real, os testes de failover e restauração e a homologação manual seguem nas fases DEV05 e DEV06. [Runtime AWS de DEV](technical/AWS_DEV.md) · [Plano aprovado](PLANO_SPI_DEPLOY_DEV.md)
+
+
 ### Execução avulsa e marketplace aprovada · 30/11/2026
 
 Após a entrega do plano, o fundador autorizou expressamente “Pode tocar o plano SPI! Não pare por nada!”. A autorização cobre AV01–AV17 e as premissas do [plano aprovado](PLANO_AVULSO_MARKETPLACE.md), com execução autônoma, commits, PRs, revisão e merges. Mantêm-se os gates técnicos, o limite de cinco minutos para resposta útil do Codex Review, a revisão independente substituta e a homologação manual posterior. Sem deploy ou ativação de novos serviços externos reais.
