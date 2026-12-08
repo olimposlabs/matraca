@@ -42,6 +42,9 @@ export async function provisionLocalDatabase(profile: string, { rotateRuntime = 
         if ((await client.query("SELECT to_regclass('public.schema_migrations') IS NOT NULL AS present")).rows[0].present) {
           await client.query(`REVOKE ALL ON public.schema_migrations FROM ${runtime}`);
         }
+        if ((await client.query("SELECT to_regclass('public.login_tip_catalog') IS NOT NULL AS present")).rows[0].present) {
+          await client.query(`REVOKE INSERT, DELETE ON public.login_tip_catalog FROM ${runtime}`);
+        }
         await client.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA public
           GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO ${runtime}`);
         await client.query(`ALTER DEFAULT PRIVILEGES IN SCHEMA public

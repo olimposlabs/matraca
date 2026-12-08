@@ -38,6 +38,7 @@ import { registerMarketplaceMaterialReads } from './marketplace-material-reads.j
 import { registerMarketplaceHumanReviewRoutes } from './marketplace-human-review-routes.js';
 import { closeMarketplaceMaterialReaders } from './marketplace-material-leases.js';
 import { registerOrganizations } from './organizations.js';
+import { registerLoginTips } from './login-tips.js';
 import { registerEducation } from './education.js';
 import { registerCredits } from './credits.js';
 import { registerCourses } from './courses.js';
@@ -128,6 +129,7 @@ export async function createApp(options: AppOptions = {}) {
   });
   await registerIdentity(app);
   await registerPasswordIdentity(app, options.passwordProvider);
+  await registerLoginTips(app);
   const checkoutServices = marketplaceCheckoutServices(options.marketplaceCheckoutFixture);
   const calendarClock = createMarketplaceCalendarClock(options.marketplaceClockFixture);
   app.decorate('marketplaceCalendarClock', calendarClock);

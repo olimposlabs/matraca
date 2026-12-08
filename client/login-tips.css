@@ -1,0 +1,119 @@
+.auth-page.auth-page--login {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "story form" "tips form";
+  grid-template-rows: min-content auto;
+  row-gap: 28px;
+}
+.auth-page--login .auth-story { grid-area: story; padding-top: 0; }
+.auth-page--login .auth-card { grid-area: form; }
+.auth-page--login .auth-organization, .auth-page--login .auth-story-note { margin-top: 18px; }
+.login-greeting-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 46px;
+  block-size: 46px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+}
+.login-greeting-mark img { animation: login-greeting-wave .7s ease-out both; }
+.auth-story .login-greeting h1 {
+  font-size: clamp(36px, 4.2vw, 55px);
+  margin: 15px 0 13px;
+}
+.login-greeting h1 em { display: block; }
+@keyframes login-greeting-wave {
+  0% { transform: scaleY(.75); }
+  45% { transform: scaleY(1.15); }
+  100% { transform: scaleY(1); }
+}
+.login-tips {
+  grid-area: tips;
+  min-inline-size: 0;
+  padding: 19px 22px 14px;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.login-tips-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.login-tips-heading h2, .login-tips-heading span { font-size: 12px; margin: 0; color: var(--color-muted); }
+.login-tips-heading span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.login-tips-slides { display: grid; margin: 14px 0 17px; }
+.login-tip-slide { grid-area: 1 / 1; }
+.login-tip-slide[aria-hidden="true"] { visibility: hidden; }
+.login-tip-slide h3 { font-size: 19px; line-height: 1.3; margin: 0 0 7px; font-weight: 630; }
+.login-tip-slide p { margin: 0; color: var(--color-muted); font-size: 13px; line-height: 1.65; }
+.login-tips-timeline { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.login-tips-segment {
+  block-size: 5px;
+  overflow: hidden;
+  border-radius: 100px;
+  background: color-mix(in srgb, var(--color-ink) 14%, var(--color-surface));
+}
+.login-tips-segment[data-state="complete"] {
+  background: color-mix(in srgb, var(--color-primary) 55%, var(--color-surface));
+}
+.login-tips-segment[data-state="current"]:empty, .login-tips-progress { background: var(--color-primary); }
+.login-tips-progress {
+  display: block;
+  block-size: 100%;
+  transform-origin: left center;
+  animation: login-tips-elapsed 6s linear both;
+}
+.login-tips-progress[data-playing="false"] { animation-play-state: paused; }
+@keyframes login-tips-elapsed {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.login-tips-controls { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+.login-tips-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--color-ink);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 12px;
+}
+.login-tips-controls button:hover { background: color-mix(in srgb, var(--color-ink) 8%, var(--color-surface)); }
+.login-tips-controls button:last-child { margin-left: auto; }
+@media (max-width: 760px) {
+  .auth-page.auth-page--login {
+    grid-template-columns: 1fr;
+    grid-template-areas: "story" "form" "tips";
+    grid-template-rows: auto;
+    padding-top: 24px;
+    row-gap: 21px;
+  }
+  .auth-page--login .auth-story > p, .auth-page--login .auth-story-note { display: none; }
+  .auth-page--login .auth-organization { margin-top: 6px; gap: 8px; }
+  .auth-page--login .auth-organization > span { inline-size: 32px; block-size: 32px; }
+  .auth-page--login .auth-organization small { margin-bottom: 3px; }
+  .auth-page--login .auth-card { padding: 21px; }
+  .auth-page--login .auth-card h2 { font-size: 23px; margin-bottom: 7px; }
+  .auth-page--login .auth-form, .auth-page--login .auth-links { margin-top: 16px; }
+  .auth-page--login .auth-field + .auth-field { margin-top: 15px; }
+  .auth-page--login .auth-form > .button { margin-top: 18px; }
+  .auth-page--login .auth-registration-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 16px;
+  }
+  .auth-page--login .auth-registration-options > p { grid-column: 1 / -1; margin: 0 0 4px; }
+  .auth-page--login .auth-registration-options > .button { text-align: center; padding-inline: 5px; font-size: 11px; }
+  .auth-page--login .auth-fine-print { margin-top: 14px; }
+  .login-greeting { display: flex; gap: 13px; align-items: flex-start; }
+  .login-greeting-mark { inline-size: 40px; block-size: 40px; flex: 0 0 auto; }
+  .auth-story .login-greeting h1 { font-size: 26px; margin: 0 0 5px; letter-spacing: -1px; }
+  .login-greeting h1 em { letter-spacing: -.7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-greeting-mark img, .login-tips-progress { animation: none !important; }
+}

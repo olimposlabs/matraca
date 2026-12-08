@@ -23,6 +23,8 @@ A mudança evita acoplar o piloto a uma nuvem diferente da escolhida pelo fundad
 
 ## Fronteiras
 
+O login inclui um catálogo público de dicas de oratória. A API entrega apenas as dicas ativas em ordem e conserva uma revisão da lista para publicação concorrente. O backoffice exige sessão de operador para consultar e publicar a seleção completa. O build inclui a seleção inicial para renderizar o carrossel antes da consulta ao banco. [Contrato de identidade](technical/IDENTITY.md)
+
 Na AV05, `server/client-practice.ts` registra modelos, rotina e tarefas próprias. `server/personal-practice.ts` aplica os comandos de preparação com revisão e guarda eventos sem copiar o texto. A migração 024 limita os vínculos entre tarefa, gravação anterior e avaliação ao mesmo cliente e organização. `server/client-practice-insights.ts` compõe a evolução e a revisão semanal com os estados que ainda existem. A comparação usa somente gravações compatíveis e as notas disponíveis. O acompanhamento escolar, o pedido de avaliação e o consumo de créditos permanecem em seus módulos. [Contrato da jornada](technical/JOURNEY.md#rotina-tarefas-próprias-e-evolução).
 
 Na AV04, `server/client-journey.ts` define as rotas próprias `/api/me/onboarding`, `/api/me/goals` e `/api/me/today`; `server/practice-goals.ts` concentra a autorização de cliente Matraca e as operações de objetivos. A migração 023 cria objetivos e onboarding com revisões independentes, chaves idempotentes de criação e referências compostas por pessoa e organização. A API revalida sessão, papéis e expurgo dentro da transação. O perfil escolar e suas rotas continuam separados; mentor sem papel de aluno não recebe acesso à jornada direta.
