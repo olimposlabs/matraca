@@ -86,7 +86,7 @@ O head `a0f8d5523316ba370733a15d031583321ef6c950` passou pela revisão do Codex 
 
 A invocação `07a91295-bd63-4cfc-b4b6-0000ca198c6d` reconciliou os papéis do Aurora via credencial IAM temporária, com zero migrações novas e zero contas adicionadas. O expurgo seguinte usou a credencial gerenciada do Aurora. Na invocação `84c488c5-c9f0-4411-891c-4b6544fac48c`, o escopo de um aluno sintético removeu duas gravações, dois relatórios e duas intenções de upload e encerrou sessões. A verificação encontrou zero versões, uploads abertos ou objetos de fila e derivados para essas gravações. A tentativa de novo login retornou `401`.
 
-A AWS aceitou a exclusão do stack temporário `matraca-dev-bootstrap` com a solicitação `e8d940ca-f4ee-4198-9bfe-132fdaaf7df2`. A API Lambda confirmou a ausência da função. O CloudFormation ainda registrava `DELETE_IN_PROGRESS` durante a retirada do stack.
+A AWS concluiu a exclusão do stack temporário `matraca-dev-bootstrap` em `DELETE_COMPLETE` na solicitação `e8d940ca-f4ee-4198-9bfe-132fdaaf7df2`. A API Lambda confirmou a remoção da função e o stack de serviços permaneceu em `UPDATE_COMPLETE`. Após o expurgo, as duas instâncias do Aurora voltaram a 0 ACU às 22h29 e a medição da fila de falhas indicou zero mensagens.
 
 O Registro.br comunicou o congelamento de `matraca.ia.br` em 24/11/2026 por falta de pagamento. Em 07/12, o RDAP seguia inativo e os resolvedores públicos retornavam `NXDOMAIN`. O certificado dos três hosts foi solicitado em ACM na DEV e aguarda validação DNS. O titular recebeu o bloqueio no chat. A confirmação da renovação e a publicação dos CNAMEs continuam pendentes. [Registro.br](https://registro.br/) · [Validação DNS do ACM](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)
 
