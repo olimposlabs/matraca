@@ -6,12 +6,17 @@ import { createDatabase, type Database } from '../db.js';
 import { createPasswordProvider, validatePassword } from '../passwords.js';
 import { grantCredits } from '../wallet.js';
 import { devHosts } from './http.js';
+import { parseTemporaryDevHosts } from './portal.js';
 import { makeDevStorage } from './runtime.js';
 import { purgeDevFixture } from './purge.js';
 
 const input = z.object({
   masterPassword: z.string().min(20).max(8192),
   fixturePassword: z.string().min(20).max(128).optional(),
+  temporaryPortal: z.object({
+    hostnames: z.tuple([z.string(), z.string(), z.string()]),
+    fixtureBatch: z.string().regex(/^[a-z0-9-]{1,24}$/u),
+  }).strict().optional(),
   purge: z.object({ orgId: z.uuid(), studentId: z.uuid() }).strict().optional(),
 }).strict();
 const roles = ['matraca_dev_migrate', 'matraca_dev_api', 'matraca_dev_jobs'] as const;
@@ -33,27 +38,32 @@ async function prepareRoles(client: PoolClient) {
   await client.query('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE,SELECT ON SEQUENCES TO matraca_dev_api,matraca_dev_jobs');
 }
 
-async function seedDevFixtures(db: Database, password: string) {
+async function seedDevFixtures(db: Database, password: string, hostnames: string[], batch?: string) {
   const hash = await createPasswordProvider().hash(validatePassword(password));
+  const suffix = batch ? '+' + batch : '';
   return db.transaction(async client => {
     await client.query('SELECT pg_advisory_xact_lock(64281291)');
     const students: { orgId: string; userId: string }[] = [];
-    for (const [slug, name, kind, host] of [
-      ['matraca-dev', 'Matraca DEV', 'matraca', devHosts[0]],
-      ['parceiro-dev', 'Horizonte Oratória DEV', 'partner', devHosts[1]],
-      ['backoffice-dev', 'Operações Matraca DEV', 'backoffice', devHosts[2]],
+    for (const [slug, name, kind, index] of [
+      ['matraca-dev', 'Matraca DEV', 'matraca', 0],
+      ['parceiro-dev', 'Horizonte Oratória DEV', 'partner', 1],
+      ['backoffice-dev', 'Operações Matraca DEV', 'backoffice', 2],
     ] as const) {
       await client.query('INSERT INTO orgs(slug,name,kind) VALUES($1,$2,$3) ON CONFLICT(slug) DO NOTHING', [slug, name, kind]);
       const org = (await client.query<{ id: string; kind: string }>('SELECT id,kind FROM orgs WHERE slug=$1', [slug])).rows[0];
       if (org.kind !== kind) throw new Error('A organização sintética mudou de tipo.');
-      await client.query('INSERT INTO domains(hostname,org_id) VALUES($1,$2) ON CONFLICT(hostname) DO NOTHING', [host, org.id]);
-      if (!(await client.query('SELECT 1 FROM domains WHERE hostname=$1 AND org_id=$2', [host, org.id])).rowCount) {
-        throw new Error('O domínio DEV já tem outra organização.');
+      const aliases = hostnames[index] ? [devHosts[index], hostnames[index]] : [devHosts[index]];
+      for (const host of aliases) {
+        await client.query('INSERT INTO domains(hostname,org_id) VALUES($1,$2) ON CONFLICT(hostname) DO NOTHING', [host, org.id]);
+        if (!(await client.query('SELECT 1 FROM domains WHERE hostname=$1 AND org_id=$2', [host, org.id])).rowCount) {
+          throw new Error('O domínio DEV já tem outra organização.');
+        }
       }
-      const profiles = kind === 'backoffice' ? [['operador@example.test', 'Operador DEV', 'operator']]
-        : kind === 'partner' ? [['aluno@example.test', 'Aluno DEV', 'student'], ['escola@example.test', 'Escola DEV', 'org_admin']]
-          : [['aluno@example.test', 'Aluno DEV', 'student']];
-      for (const [email, display, role] of profiles) {
+      const profiles = kind === 'backoffice' ? [['operador', 'Operador DEV', 'operator']]
+        : kind === 'partner' ? [['aluno', 'Aluno DEV', 'student'], ['escola', 'Escola DEV', 'org_admin']]
+          : [['aluno', 'Aluno DEV', 'student']];
+      for (const [login, display, role] of profiles) {
+        const email = login + suffix + '@example.test';
         await client.query(`INSERT INTO users(org_id,email,name,roles,status) VALUES($1,$2,$3,$4,'active')
           ON CONFLICT(org_id,email) DO NOTHING`, [org.id, email, display, [role]]);
         const user = (await client.query<{ id: string }>('SELECT id FROM users WHERE org_id=$1 AND email=$2', [org.id, email])).rows[0];
@@ -74,6 +84,9 @@ export async function bootstrapDev(event: unknown, env: NodeJS.ProcessEnv = proc
     || !env.MATRACA_RDS_CA_FILE) throw new Error('Bootstrap permitido apenas no Aurora DEV.');
   const data = input.safeParse(event);
   if (!data.success) throw new Error('Parâmetros de bootstrap inválidos.');
+  const temporary = data.data.temporaryPortal;
+  if (temporary && (!data.data.fixturePassword || data.data.purge)) throw new Error('Fixture temporária exige senha e operação de seed.');
+  const hostnames = parseTemporaryDevHosts(temporary?.hostnames.join(','));
   const db = createDatabase({
     host: hostname, port: 5432, database: 'matraca', user: 'matraca_admin', password: data.data.masterPassword,
     ssl: { ca: await readFile(env.MATRACA_RDS_CA_FILE, 'utf8'), rejectUnauthorized: true },
@@ -95,10 +108,12 @@ export async function bootstrapDev(event: unknown, env: NodeJS.ProcessEnv = proc
       await client.query('REVOKE ALL ON schema_migrations FROM matraca_dev_api,matraca_dev_jobs');
     });
     stage = 'fixtures sintéticas';
-    const students = data.data.fixturePassword ? await seedDevFixtures(db, data.data.fixturePassword) : [];
+    const batch = temporary?.fixtureBatch;
+    const students = data.data.fixturePassword ? await seedDevFixtures(db, data.data.fixturePassword, hostnames, batch) : [];
     for (const student of students) {
       await grantCredits(db, { ...student, amount: 8, source: 'manual', sourceRef: 'dev-synthetic',
-        eventKey: 'dev-synthetic-initial', reason: 'Aceite sintético DEV', actorUserId: student.userId });
+        eventKey: batch ? 'dev-synthetic-initial:' + batch : 'dev-synthetic-initial',
+        reason: 'Aceite sintético DEV', actorUserId: student.userId });
     }
     return { migrationCount: applied, syntheticStudents: students.length };
   } catch {

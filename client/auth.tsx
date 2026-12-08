@@ -61,7 +61,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
-    const cloudDev = /^(?:parceiro\.|backoffice\.)?dev\.matraca\.ia\.br$/u.test(window.location.hostname);
+    const host = window.location.hostname;
+    const cloudDev = /^(?:parceiro\.|backoffice\.)?dev\.matraca\.ia\.br$/u.test(host)
+      || /^[a-z0-9]{6,20}\.execute-api\.us-east-1\.amazonaws\.com$/u.test(host);
     setState({ status: 'loading', org: null, user: null, error: null });
 
     async function load() {

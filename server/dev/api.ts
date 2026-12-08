@@ -17,6 +17,7 @@ import { UploadCapacity } from '../upload-capacity.js';
 import { registerDevUploads } from './uploads.js';
 import { connectDevAurora } from './aurora.js';
 import { devGateway, devHostname } from './http.js';
+import { createDevPortal, parseTemporaryDevHosts } from './portal.js';
 import { devLiveLimits, makeDevStorage, type DevStorage } from './runtime.js';
 
 type Storage = Pick<DevStorage, 'begin' | 'parts' | 'signPart' | 'finish' | 'abort' | 'remove' | 'dispatch' | 'signRead' | 'purgeRecording'>;
@@ -44,17 +45,20 @@ export function devRouteAllowed(method: string, url: string) {
   return method === 'DELETE' && /^\/api\/recordings\/uploads\/[a-f0-9-]{36}$/u.test(path);
 }
 
-export async function createDevApi(db: Database, storage: Storage, provider: 'mock' | 'openai', limits: LiveLimits) {
+export async function createDevApi(
+  db: Database, storage: Storage, provider: 'mock' | 'openai', limits: LiveLimits,
+  resolveHostname: typeof devHostname = devHostname,
+) {
   // This instance is called only through the gateway adapter, which constructs the forwarded headers.
   const app = Fastify({ logger: false, trustProxy: true, bodyLimit: 1024 ** 2 });
   app.decorate('db', db);
-  app.decorate('identityHostname', devHostname);
+  app.decorate('identityHostname', resolveHostname);
   app.decorate('uploads', new UploadCapacity(db, null));
   app.addHook('onClose', async () => { await db.close(); });
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff')
       .header('Referrer-Policy', 'no-referrer').header('X-Frame-Options', 'DENY');
-    if (!devHostname(request.headers.host) || !devRouteAllowed(request.method, request.url)) {
+    if (!resolveHostname(request.headers.host) || !devRouteAllowed(request.method, request.url)) {
       return reply.code(404).send({ error: 'Página ou recurso indisponível em DEV.' });
     }
   });
@@ -95,6 +99,8 @@ export function createDevApiHandler(env: NodeJS.ProcessEnv = process.env) {
   const provider = env.EVALUATION_PROVIDER === 'openai' ? 'openai' : 'mock';
   const limits = provider === 'openai' ? devLiveLimits(env) : noLiveLimits;
   const storage = makeDevStorage(env);
+  const hosts = parseTemporaryDevHosts(env.MATRACA_DEV_PORTAL_HOSTS);
+  const portal = hosts.length ? createDevPortal(hosts, env.MATRACA_MEDIA_BUCKET ?? '') : undefined;
   return devGateway(env.MATRACA_ORIGIN_TOKEN ?? '', () => connectDevAurora(env)
-    .then(db => createDevApi(db, storage, provider, limits)));
+    .then(db => createDevApi(db, storage, provider, limits, host => devHostname(host, portal?.hosts))), portal);
 }

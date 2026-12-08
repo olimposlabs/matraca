@@ -90,7 +90,11 @@ A AWS concluiu a exclusão do stack temporário `matraca-dev-bootstrap` em `DELE
 
 O Registro.br comunicou o congelamento de `matraca.ia.br` em 24/11/2026 por falta de pagamento. Em 07/12, o RDAP seguia inativo e os resolvedores públicos retornavam `NXDOMAIN`. O certificado dos três hosts foi solicitado em ACM na DEV e aguarda validação DNS. O titular recebeu o bloqueio no chat. A confirmação da renovação e a publicação dos CNAMEs continuam pendentes. [Registro.br](https://registro.br/) · [Validação DNS do ACM](https://docs.aws.amazon.com/acm/latest/userguide/dns-validation.html)
 
-O smoke interno de saúde, autenticação, upload privado e avaliação mock passou. O gate de saída da DEV04 depende do TLS dos hosts aprovados. A abertura da janela com OpenAI real, os testes de failover, rollback e restauração e a homologação manual do fundador seguem previstos nas fases DEV05 e DEV06. [Plano aprovado](PLANO_SPI_DEPLOY_DEV.md)
+O smoke interno de saúde, autenticação, upload privado e avaliação mock passou. O gate de saída da DEV04 ficou pendente de TLS na entrada. A abertura da janela com OpenAI real, os testes de failover, rollback e restauração e a homologação manual do fundador seguem previstos nas fases DEV05 e DEV06. [Plano aprovado](PLANO_SPI_DEPLOY_DEV.md)
+
+#### DEV04 · entrada temporária com TLS
+
+Em 07/12/2026, o fundador autorizou seguir com URLs padrão da AWS durante o congelamento do domínio. A entrada temporária usa três HTTP APIs, cada uma com host próprio e TLS 1.2. O CORS do bucket de mídia aceita os dois hosts que usam gravações. O rollout reaproveita o Lambda e o Aurora de DEV, com avaliação mock e limites externos em zero. O certificado ACM permanece pendente para a troca de endereços. [Runtime AWS de DEV](technical/AWS_DEV.md)
 
 ### Execução avulsa e marketplace aprovada · 30/11/2026
 

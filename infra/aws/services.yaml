@@ -27,6 +27,10 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '^(arn:aws:acm:us-east-1:767479119152:certificate/[a-f0-9-]{36})?$'
+  TemporaryPortalEnable:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
   OpenAISecretArn:
     Type: String
     AllowedPattern: '^arn:aws:secretsmanager:us-east-1:767479119152:secret:matraca-dev-openai-[A-Za-z0-9-]+$'
@@ -36,6 +40,7 @@ Parameters:
   LiveCalls: {Type: Number, Default: 0, MinValue: 0, MaxValue: 24}
 Conditions:
   PortalEnabled: !Not [!Equals [!Ref CertificateArn, '']]
+  TemporaryPortalEnabled: !Equals [!Ref TemporaryPortalEnable, 'true']
 Resources:
   OriginToken:
     Type: AWS::SecretsManager::Secret
@@ -234,6 +239,14 @@ Resources:
           LIVE_EVAL_MAX_REQUESTS: !Ref LiveRequests
           LIVE_EVAL_MAX_MINUTES: !Ref LiveMinutes
           LIVE_EVAL_MAX_CALLS: !Ref LiveCalls
+          MATRACA_DEV_PORTAL_HOSTS: !If
+            - TemporaryPortalEnabled
+            - !Join
+              - ','
+              - - !Sub '${TemporaryStandaloneApi}.execute-api.${AWS::Region}.amazonaws.com'
+                - !Sub '${TemporaryPartnerApi}.execute-api.${AWS::Region}.amazonaws.com'
+                - !Sub '${TemporaryBackofficeApi}.execute-api.${AWS::Region}.amazonaws.com'
+            - ''
   Jobs:
     Type: AWS::Lambda::Function
     DependsOn: JobsLog
@@ -614,6 +627,117 @@ Resources:
       Action: 'lambda:InvokeFunction'
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/$default/$default'
+  TemporaryStandaloneApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: TemporaryPortalEnabled
+    Properties: {Name: matraca-dev-portal-standalone, ProtocolType: HTTP}
+  TemporaryStandaloneIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: TemporaryPortalEnabled
+    Properties:
+      ApiId: !Ref TemporaryStandaloneApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref ApiAlias
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 29000
+  TemporaryStandaloneRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: TemporaryPortalEnabled
+    Properties: {ApiId: !Ref TemporaryStandaloneApi, RouteKey: '$default', Target: !Sub 'integrations/${TemporaryStandaloneIntegration}'}
+  TemporaryStandaloneStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: TemporaryPortalEnabled
+    DependsOn: [TemporaryStandaloneRoute, InvokeTemporaryStandalone]
+    Properties:
+      StageName: '$default'
+      ApiId: !Ref TemporaryStandaloneApi
+      AutoDeploy: true
+      DefaultRouteSettings: {ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5}
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLog.Arn
+        Format: '{"id":"$context.requestId","api":"$context.apiId","status":"$context.status","latency":"$context.responseLatency"}'
+  InvokeTemporaryStandalone:
+    Type: AWS::Lambda::Permission
+    Condition: TemporaryPortalEnabled
+    Properties:
+      FunctionName: !Ref ApiAlias
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${TemporaryStandaloneApi}/$default/$default'
+  TemporaryPartnerApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: TemporaryPortalEnabled
+    Properties: {Name: matraca-dev-portal-partner, ProtocolType: HTTP}
+  TemporaryPartnerIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: TemporaryPortalEnabled
+    Properties:
+      ApiId: !Ref TemporaryPartnerApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref ApiAlias
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 29000
+  TemporaryPartnerRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: TemporaryPortalEnabled
+    Properties: {ApiId: !Ref TemporaryPartnerApi, RouteKey: '$default', Target: !Sub 'integrations/${TemporaryPartnerIntegration}'}
+  TemporaryPartnerStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: TemporaryPortalEnabled
+    DependsOn: [TemporaryPartnerRoute, InvokeTemporaryPartner]
+    Properties:
+      StageName: '$default'
+      ApiId: !Ref TemporaryPartnerApi
+      AutoDeploy: true
+      DefaultRouteSettings: {ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5}
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLog.Arn
+        Format: '{"id":"$context.requestId","api":"$context.apiId","status":"$context.status","latency":"$context.responseLatency"}'
+  InvokeTemporaryPartner:
+    Type: AWS::Lambda::Permission
+    Condition: TemporaryPortalEnabled
+    Properties:
+      FunctionName: !Ref ApiAlias
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${TemporaryPartnerApi}/$default/$default'
+  TemporaryBackofficeApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: TemporaryPortalEnabled
+    Properties: {Name: matraca-dev-portal-backoffice, ProtocolType: HTTP}
+  TemporaryBackofficeIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: TemporaryPortalEnabled
+    Properties:
+      ApiId: !Ref TemporaryBackofficeApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Ref ApiAlias
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 29000
+  TemporaryBackofficeRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: TemporaryPortalEnabled
+    Properties: {ApiId: !Ref TemporaryBackofficeApi, RouteKey: '$default', Target: !Sub 'integrations/${TemporaryBackofficeIntegration}'}
+  TemporaryBackofficeStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: TemporaryPortalEnabled
+    DependsOn: [TemporaryBackofficeRoute, InvokeTemporaryBackoffice]
+    Properties:
+      StageName: '$default'
+      ApiId: !Ref TemporaryBackofficeApi
+      AutoDeploy: true
+      DefaultRouteSettings: {ThrottlingBurstLimit: 10, ThrottlingRateLimit: 5}
+      AccessLogSettings:
+        DestinationArn: !GetAtt ApiAccessLog.Arn
+        Format: '{"id":"$context.requestId","api":"$context.apiId","status":"$context.status","latency":"$context.responseLatency"}'
+  InvokeTemporaryBackoffice:
+    Type: AWS::Lambda::Permission
+    Condition: TemporaryPortalEnabled
+    Properties:
+      FunctionName: !Ref ApiAlias
+      Action: 'lambda:InvokeFunction'
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${TemporaryBackofficeApi}/$default/$default'
   MediaApi:
     Type: AWS::ApiGateway::RestApi
     Properties: {Name: matraca-dev-private-stream, EndpointConfiguration: {Types: [REGIONAL]}}
@@ -848,6 +972,9 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
 Outputs:
+  TemporaryStandaloneUrl: {Condition: TemporaryPortalEnabled, Value: !GetAtt TemporaryStandaloneApi.ApiEndpoint}
+  TemporaryPartnerUrl: {Condition: TemporaryPortalEnabled, Value: !GetAtt TemporaryPartnerApi.ApiEndpoint}
+  TemporaryBackofficeUrl: {Condition: TemporaryPortalEnabled, Value: !GetAtt TemporaryBackofficeApi.ApiEndpoint}
   PortalDistribution: {Condition: PortalEnabled, Value: !Ref Portal}
   PortalHostname: {Condition: PortalEnabled, Value: !GetAtt Portal.DomainName}
   HttpApiId: {Value: !Ref HttpApi}
