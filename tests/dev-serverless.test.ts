@@ -1,18 +1,60 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDatabase, type Database } from '../server/db.js';
 import { createDevApi } from '../server/dev/api.js';
-import { devGateway, devHosts } from '../server/dev/http.js';
+import { devGateway, devHostname, devHosts } from '../server/dev/http.js';
+import { createDevPortal, parseTemporaryDevHosts } from '../server/dev/portal.js';
 import { devJobCommand } from '../server/dev/jobs.js';
 import { purgeDevFixture } from '../server/dev/purge.js';
 import { DevStorage, compositeChecksum, type DevCommand } from '../server/dev/storage.js';
 import { S3Client } from '@aws-sdk/client-s3';
 import { testDatabaseUrl } from '../server/local-database-config.js';
 import { probeMedia } from '../server/media/probe.js';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { grantCredits, getWallet } from '../server/wallet.js';
 import { noLiveLimits } from '../server/evaluation/live-policy.js';
+
+const temporaryHosts = parseTemporaryDevHosts(['standalone', 'partnerdev', 'backoffice'].map(
+  api => api + '.execute-api.us-east-1.amazonaws.com',
+).join(','));
+const devBucket = 'matraca-dev-media-767479119152';
+
+function awsPortalEvent(host: string, rawPath: string, method = 'GET') {
+  return {
+    version: '2.0', rawPath, headers: { host },
+    requestContext: { accountId: '767479119152', apiId: host.split('.')[0], domainName: host, stage: '$default',
+      http: { method, sourceIp: '192.0.2.10' } },
+  };
+}
+
+it('entrega o portal pelo API Gateway autorizado sem abrir conexão no banco', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'matraca-dev-portal-'));
+  try {
+    const html = '<html lang="pt-BR"><title>Matraca</title></html>';
+    await writeFile(join(directory, 'index.html'), html);
+    const portal = createDevPortal(temporaryHosts, devBucket, pathToFileURL(directory + '/'));
+    const openApi = vi.fn(async () => { throw new Error('O portal estático não consulta o banco.'); });
+    const gateway = devGateway(randomBytes(32).toString('base64url'), openApi, portal);
+    const event = awsPortalEvent(temporaryHosts[0], '/app/evaluations');
+    const page = await gateway(event);
+    expect(page.statusCode).toBe(200);
+    expect(Buffer.from(page.body, 'base64').toString()).toBe(html);
+    expect(page.headers['cache-control']).toBe('no-store');
+    expect(page.headers['content-security-policy']).toContain('https://' + devBucket + '.s3.us-east-1.amazonaws.com');
+    expect((await gateway(awsPortalEvent(temporaryHosts[0], '/', 'HEAD'))).body).toBe('');
+    expect((await gateway(awsPortalEvent(temporaryHosts[0], '/assets/inexistente.js'))).statusCode).toBe(404);
+    expect((await gateway({ ...event, requestContext: undefined })).statusCode).toBe(403);
+    expect((await gateway({ ...event, headers: { host: temporaryHosts[1] } })).statusCode).toBe(403);
+    expect((await gateway(awsPortalEvent(temporaryHosts[0], '/api/auth/logout', 'POST'))).statusCode).toBe(403);
+    expect(() => parseTemporaryDevHosts(temporaryHosts[0])).toThrow();
+    expect(openApi).not.toHaveBeenCalled();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it('usa a configuração do processo ao receber o contexto de invocação do Lambda no bootstrap', async () => {
   vi.stubEnv('APP_MODE', 'aws-dev-bootstrap');
@@ -127,6 +169,24 @@ describe('contrato DEV sem serviços externos', () => {
     expect((await http('/api/auth/session', { host: devHosts[1] })).statusCode).toBe(401);
     expect((await http('/api/health', { key: randomBytes(32).toString('base64url') })).statusCode).toBe(403);
     expect((await http('/api/auth/register/client', { method: 'POST', body: {} })).statusCode).toBe(404);
+  });
+
+  it('mantém as organizações e sessões separadas nos endereços AWS', async () => {
+    await db.query('INSERT INTO domains(hostname,org_id) VALUES($1,$2),($3,$4)',
+      [temporaryHosts[0], firstOrg, temporaryHosts[1], secondOrg]);
+    const directToken = randomBytes(32).toString('base64url');
+    await db.query("INSERT INTO sessions(org_id,user_id,hostname,token_hash,expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour')",
+      [firstOrg, student, temporaryHosts[0], createHash('sha256').update(directToken).digest('hex')]);
+    const portal = createDevPortal(temporaryHosts, devBucket);
+    const gateway = devGateway(origin, () => createDevApi(createDatabase(connection), storage, 'mock', noLiveLimits,
+      host => devHostname(host, portal.hosts)), portal);
+    for (const [hostname, expected] of [[temporaryHosts[0], 200], [temporaryHosts[1], 401]] as const) {
+      const event = awsPortalEvent(hostname, '/api/auth/session');
+      expect((await gateway({ ...event, cookies: ['matraca_session=' + directToken] })).statusCode).toBe(expected);
+    }
+    const write = awsPortalEvent(temporaryHosts[0], '/api/auth/logout', 'POST');
+    expect((await gateway({ ...write, headers: { ...write.headers, origin: 'https://' + temporaryHosts[1],
+      'x-matraca-request': '1' }, cookies: ['matraca_session=' + directToken] })).statusCode).toBe(403);
   });
 
   it('consulta a carteira somente no domínio da sessão DEV', async () => {

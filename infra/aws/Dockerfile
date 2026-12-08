@@ -24,6 +24,7 @@ COPY --from=build /build/node_modules ${LAMBDA_TASK_ROOT}/node_modules
 COPY --from=build /build/dist/aws-dev ${LAMBDA_TASK_ROOT}/runtime
 COPY --from=build /build/us-east-1.pem /opt/us-east-1.pem
 COPY server/migrations ${LAMBDA_TASK_ROOT}/migrations
+COPY dist/client/ ${LAMBDA_TASK_ROOT}/portal/
 ENV MATRACA_RDS_CA_FILE=/opt/us-east-1.pem
 CMD ["runtime/dev/entrypoints.api"]
 

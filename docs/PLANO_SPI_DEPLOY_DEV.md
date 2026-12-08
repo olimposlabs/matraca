@@ -16,6 +16,8 @@
 
 A aprovação cobre os recursos e testes sintéticos desta ficha na conta DEV. Abertura para mídia real, uso público e implantação em PROD são etapas próprias.
 
+Em 07/12/2026, o fundador autorizou URLs temporárias da AWS para seguir durante o congelamento de `matraca.ia.br`. O primeiro acesso usa três endereços HTTPS distintos do API Gateway em `us-east-1`, um por organização. Essa entrada é cobrada por uso e usa o mesmo Lambda. O CloudFront com o certificado ACM entra após a regularização do DNS e a validação dos hosts definitivos. [TLS do API Gateway HTTP](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-ciphers.html) · [Preços do API Gateway](https://aws.amazon.com/api-gateway/pricing/)
+
 ## Baseline e pendências
 
 A proposta usa a `main` em `d52e6c46817409f04300d98d72146e97069847a3`. O piloto já dispõe de React/Vite, Fastify, PostgreSQL 17, objetos privados no filesystem, avaliação mock e real, fila no PostgreSQL, consentimento, carteira e consulta de relatório. A inicialização e os hosts são locais. O executor real usa Docker para isolar o FFmpeg. O runtime consulta continuamente a fila e executa limpeza periódica. Essas dependências precisam ser adaptadas ao AWS Lambda e à pausa do Aurora. [Arquitetura vigente](ARCHITECTURE.md) · [Gravações](technical/RECORDINGS.md) · [Avaliações](technical/EVALUATIONS.md) · [OpenAI](technical/OPENAI.md)
@@ -108,7 +110,7 @@ Aplicar os onze passos do [protocolo SPI](SMART_PHASES_IMPLEMENTATION.md) a cada
 
 1. Confirmar STS, SHA, parâmetros e orçamento. Revisar e aplicar o change set da base DEV com rede, armazenamento, IAM, ECR, banco e alertas. Provisionar primário e réplica em zonas diferentes.
 2. Criar os papéis SQL, aplicar migrações e provisionar contas sintéticas com tarefa e escopo próprios. Validar OIDC e publicar no ECR os digests candidatos antes de criar as funções que os referenciam.
-3. Revisar o change set dos serviços, criar Lambda e Step Functions e configurar observabilidade, conectividade mínima, TLS e entrada de DEV. Conferir acesso aos papéis e ao S3 e registrar certificados e nomes autorizados.
+3. Revisar o change set dos serviços, criar Lambda e Step Functions e configurar observabilidade, conectividade mínima, TLS e entrada de DEV. Conferir acesso aos papéis e ao S3 e registrar certificados e nomes autorizados. Com o DNS pendente, usar as três URLs temporárias, provisionar cada host no tenant correspondente e conferir CORS, login, isolamento e upload privado. Desabilitar a entrada temporária no rollback e retirar os dois hosts do CORS do bucket.
 
 **Gate** · Infraestrutura em DEV reconciliada com a proposta. Smoke de saúde, IAM, Aurora e S3 aprovado. A API fica restrita aos testadores.
 

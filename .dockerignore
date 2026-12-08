@@ -1,6 +1,9 @@
 **
 !package.json
 !package-lock.json
+!dist/
+!dist/client/
+!dist/client/**
 !tsconfig.json
 !tsconfig.aws-dev.json
 !server/

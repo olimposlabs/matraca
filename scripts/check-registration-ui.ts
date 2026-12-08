@@ -180,10 +180,14 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.screenshot({ path: resolve('.data/phase14-registration-mobile.png'), fullPage: true });
 
-  // The first purchase already occurred in the signup session. A fresh real login
-  // additionally checks persistence and that welcome/acquisition grants do not repeat.
+  // A fresh login checks persistence and that welcome/acquisition grants do not repeat.
+  step = 'encerrar a sessão e entrar novamente';
   await openAccountLink('Minha jornada');
+  const signedOut = page.waitForResponse(response => response.request().method() === 'POST'
+    && new URL(response.url()).pathname === '/api/auth/logout');
   await page.getByRole('button', { name: 'Sair da conta', exact: true }).click();
+  assert.equal((await signedOut).status(), 204);
+  assert.equal((await page.request.get(base + '/api/auth/session')).status(), 401);
   await passwordLogin(page, base, identity.email);
   await openAccountLink('Minha jornada');
   await expect(page.getByRole('heading', { name: 'Analista de projetos', exact: true })).toBeVisible();

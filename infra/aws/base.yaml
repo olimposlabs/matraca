@@ -12,6 +12,17 @@ Parameters:
     Type: String
     Default: aws@olimposlabs.com.br
     AllowedPattern: '^.+@olimposlabs\.com\.br$'
+  TemporaryStandaloneHost:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([a-z0-9]{6,20}\.execute-api\.us-east-1\.amazonaws\.com)?$'
+  TemporaryPartnerHost:
+    Type: String
+    Default: ''
+    AllowedPattern: '^([a-z0-9]{6,20}\.execute-api\.us-east-1\.amazonaws\.com)?$'
+Conditions:
+  AllowTemporaryStandalone: !Not [!Equals [!Ref TemporaryStandaloneHost, '']]
+  AllowTemporaryPartner: !Not [!Equals [!Ref TemporaryPartnerHost, '']]
 Rules:
   DifferentZones:
     Assertions:
@@ -144,7 +155,11 @@ Resources:
       VersioningConfiguration: {Status: Enabled}
       CorsConfiguration:
         CorsRules:
-          - AllowedOrigins: ['https://dev.matraca.ia.br', 'https://parceiro.dev.matraca.ia.br']
+          - AllowedOrigins:
+              - https://dev.matraca.ia.br
+              - https://parceiro.dev.matraca.ia.br
+              - !If [AllowTemporaryStandalone, !Sub 'https://${TemporaryStandaloneHost}', !Ref 'AWS::NoValue']
+              - !If [AllowTemporaryPartner, !Sub 'https://${TemporaryPartnerHost}', !Ref 'AWS::NoValue']
             AllowedMethods: [PUT, GET, HEAD]
             AllowedHeaders: [content-type, x-amz-checksum-sha256, range]
             ExposedHeaders: [ETag, Content-Range]
