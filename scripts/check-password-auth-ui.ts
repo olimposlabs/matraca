@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { chromium, expect, type Browser, type Page } from '@playwright/test';
+import { chromium, expect, type Browser, type Page, type Route } from '@playwright/test';
 import { createPasswordFixture, registrationConfirmations, testPassword, replacementPassword, type PasswordMail, type PasswordTenant } from '../tests/password-identity-fixture.js';
 import { adultAttestationLabel, pilotTermsLabel } from './password-ui-fixture.js';
 
@@ -108,6 +108,54 @@ try {
 
   function assertRegistrationConfirmations(payload: { adultConfirmed?: unknown; pilotTermsAccepted?: unknown }) {
     assert.deepEqual({ adultConfirmed: payload.adultConfirmed, pilotTermsAccepted: payload.pilotTermsAccepted }, registrationConfirmations);
+  }
+
+  step = 'login com organização e sessão lentas';
+  const coldUser = await fixture.seedUser({ password: testPassword });
+  const coldPage = observe(await context.newPage());
+  let allowContext = () => {}, allowSession = () => {}, allowLogin = () => {};
+  const contextGate = new Promise<void>(resolve => { allowContext = resolve; });
+  const sessionGate = new Promise<void>(resolve => { allowSession = resolve; });
+  const loginGate = new Promise<void>(resolve => { allowLogin = resolve; });
+  let closingColdPage = false;
+  const defer = (gate: Promise<void>) => async (route: Route) => {
+    await gate;
+    if (!closingColdPage) await route.continue();
+  };
+  await coldPage.route('**/api/context', defer(contextGate));
+  await coldPage.route('**/api/auth/session', defer(sessionGate));
+  await coldPage.route('**/api/auth/login', defer(loginGate));
+  try {
+    await coldPage.goto(`${base}/login`, { waitUntil: 'domcontentloaded' });
+    const addressField = coldPage.getByLabel('Seu e-mail', { exact: true });
+    const password = coldPage.getByLabel('Sua senha', { exact: true });
+    const signup = coldPage.getByRole('link', { name: 'Criar conta de cliente', exact: true });
+    await expect(signup).toHaveCount(0);
+    await addressField.fill(coldUser.email);
+    await password.fill(testPassword);
+    const request = coldPage.waitForRequest(value => value.method() === 'POST' && value.url() === `${base}/api/auth/login`).catch(() => null);
+    const response = coldPage.waitForResponse(value => value.request().method() === 'POST' && value.url() === `${base}/api/auth/login`).catch(() => null);
+    await coldPage.getByRole('button', { name: 'Entrar', exact: true }).click();
+    assert.ok(await request);
+    await expect(coldPage.getByRole('button', { name: 'Entrando…', exact: true })).toBeDisabled();
+    await expect(coldPage.locator('.auth-form')).toHaveAttribute('aria-busy', 'true');
+    allowContext();
+    await expect(signup).toBeVisible();
+    await expect(addressField).toHaveValue(coldUser.email);
+    assert.equal((await password.inputValue()) === testPassword, true);
+    const sessionResponse = coldPage.waitForResponse(value => value.url() === `${base}/api/auth/session`);
+    allowSession();
+    assert.equal((await sessionResponse).status(), 401);
+    allowLogin();
+    assert.equal((await response)?.status(), 200);
+    await expect(coldPage).toHaveURL(`${base}/app/today`);
+    assert.equal((await session(coldPage)).user.id, coldUser.userId);
+  } finally {
+    closingColdPage = true;
+    allowContext(); allowSession(); allowLogin();
+    await coldPage.unrouteAll({ behavior: 'ignoreErrors' });
+    await context.clearCookies();
+    await coldPage.close();
   }
 
   // Blank screenshots only: no credentials, codes or reset proofs are captured.

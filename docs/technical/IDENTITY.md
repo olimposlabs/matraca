@@ -2,6 +2,8 @@
 
 AV03 fixa a aplicação em login por senha para Matraca, parceiro e backoffice. Cadastro público existe somente no Matraca, com entradas de cliente e mentor. Não há opção de construção, ambiente ou payload que reative o modo legado. A migração 022 revoga uma vez tokens e sessões anteriores, conservando usuários, credenciais, carteiras e históricos.
 
+Em `/login`, o formulário fica disponível enquanto a interface consulta a organização e a sessão em segundo plano. A identidade visual aparece após a confirmação da organização. A sessão existente continua determinando o redirecionamento e as áreas protegidas aguardam a validação. O envio usa a própria origem com feedback de andamento e uma única solicitação por tentativa. Na DEV da AWS, o navegador aguarda até 32 segundos pela resposta, sujeito ao limite do gateway.
+
 `POST /api/auth/register`, `/request`, `/preview` e `/consume` antigos retornam 404. `GET/HEAD /api/auth/consume` só redireciona para `/login/confirm`, descartando a query e orientando senha/recuperação, sem ler ou consumir o segredo. O rollback conserva senha ou restringe acesso, nunca reativa magic links. A evidência histórica do login original permanece em `PHASE02_REVIEW.md`.
 
 ## Fronteira de organização

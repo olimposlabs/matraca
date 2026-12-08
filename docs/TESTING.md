@@ -14,6 +14,8 @@ Prepare os bancos locais com `npm run db:start`. `npm run test:database` ensaia 
 
 Prepare as jornadas com `npm run db:start`, `npx playwright install chromium` e `npm run build`. Execute `npm run test:e2e`. Cada roteiro usa armazenamento temporário e portas próprias. Capturas de tela ficam em `.data`. A matriz descreve a cobertura de cada jornada, incluindo verificações manuais e lacunas. [Matriz de aceite](technical/PILOT_ACCEPTANCE.md) · [Registro SPI](EXECUCAO_SPI.md)
 
+O roteiro `scripts/check-password-auth-ui.ts` retém as respostas de organização e sessão para conferir que o formulário de login aceita preenchimento e envio durante a espera. Confere a troca de apresentação após a resposta da organização, a preservação dos campos e o acesso resultante de uma autenticação sintética.
+
 ## Estratégia
 
 DEV02 cobre upload retomável com PostgreSQL e arquivos sintéticos locais em `tests/recordings.test.ts`, incluindo 100 MiB, checksum, escopo, repetição concorrente, vencimento, cancelamento e limite de duração. Os roteiros `scripts/check-recordings-ui.ts` e `scripts/check-evaluations-ui.ts` verificam retomada após recarga e reconexão da consulta do relatório. Rode `npm run db:start` e `npm run build` antes dos roteiros do Chromium.
