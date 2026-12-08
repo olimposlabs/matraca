@@ -164,7 +164,9 @@ Resources:
                 Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/matraca-dev-start:*'
               - Effect: Allow
                 Action: states:StartExecution
-                Resource: !Ref WorkflowAlias
+                Resource: !Ref Workflow
+                Condition:
+                  ForAnyValue:StringEquals: {'states:StateMachineQualifier': [dev]}
               - Effect: Allow
                 Action: sqs:SendMessage
                 Resource: !GetAtt DispatchFailures.Arn

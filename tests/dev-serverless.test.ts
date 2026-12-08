@@ -126,6 +126,13 @@ describe('contrato DEV sem serviços externos', () => {
     expect((await http('/api/auth/register/client', { method: 'POST', body: {} })).statusCode).toBe(404);
   });
 
+  it('consulta a carteira somente no domínio da sessão DEV', async () => {
+    const own = await http('/api/wallet');
+    expect(own.statusCode, own.body).toBe(200);
+    expect(JSON.parse(own.body).wallet).toMatchObject({ balance: 4, reserved: 0 });
+    expect((await http('/api/wallet', { host: devHosts[1] })).statusCode).toBe(401);
+  });
+
   it('assina a parte S3 com tamanho e SHA-256 usando credenciais sintéticas offline', async () => {
     const client = new S3Client({ region: 'us-east-1', requestChecksumCalculation: 'WHEN_REQUIRED',
       credentials: { accessKeyId: 'SYNTHETIC', secretAccessKey: randomBytes(32).toString('base64url') } });
