@@ -74,12 +74,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setState({ status: 'loading', org: null, user: null, error: null });
 
     async function load() {
+      let verifiedOrg: Organization | null = null;
       try {
         const options = { signal: controller.signal, timeoutMs: cloudDev ? cloudAuthTimeoutMs : undefined };
         const contextPromise = apiJson<{ org: Organization }>('/api/context', options).then(context => {
           if (!context.org?.id || !context.org.name || !['matraca', 'partner', 'backoffice'].includes(context.org.kind)) {
             throw new ApiError(0, 'Não foi possível identificar a organização deste endereço.');
           }
+          verifiedOrg = context.org;
           if (!controller.signal.aborted) {
             setState(current => current.status === 'loading' ? { ...current, org: context.org } : current);
           }
@@ -104,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           retry = setTimeout(load, 2000 * 2 ** retries++);
           return;
         }
-        setState({ status: 'error', org: null, user: null, error: messageFrom(error) });
+        setState({ status: 'error', org: verifiedOrg, user: null, error: messageFrom(error) });
       }
     }
 
@@ -196,26 +198,35 @@ const loginNotices: Record<string, string> = {
 };
 
 export function LoginPage() {
-  const { org, user } = useAuth();
+  const { status, org, user, reload } = useAuth();
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState(''), [password, setPassword] = useState('');
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
+  const loginRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => loginRequest.current?.abort(), []);
   const intent = readJourneyIntent(searchParams.toString());
   if (org && user && !pending && searchParams.get('switch') !== '1') {
     return <Navigate to={withJourneyIntent(sessionHome(org), org.kind === 'matraca' ? intent : null)} replace />;
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (pending) return;
+    event.preventDefault();
+    if (loginRequest.current) return;
+    const controller = new AbortController();
+    loginRequest.current = controller;
     setPending(true); setError(null);
     try {
       const result = await apiJson<{ destination: '/app' | '/backoffice' }>('/api/auth/login', {
-        method: 'POST', body: { email: email.trim(), password }, timeoutMs: isCloudDev() ? cloudAuthTimeoutMs : undefined,
+        method: 'POST', body: { email: email.trim(), password }, signal: controller.signal,
+        timeoutMs: isCloudDev() ? cloudAuthTimeoutMs : undefined,
       });
+      if (controller.signal.aborted) return;
       setPassword('');
       // /app applies the allowlisted intent only after confirming a Matraca session.
       window.location.replace(result.destination === '/backoffice' ? '/backoffice' :
         withJourneyIntent('/app', !org || org.kind === 'matraca' ? intent : null));
     } catch (cause) {
+      if (controller.signal.aborted) return;
+      loginRequest.current = null;
       setError(cause instanceof ApiError && cause.status === 401 ? 'E-mail ou senha inválidos. Confira os dados ou use a recuperação de senha.' : messageFrom(cause));
       setPending(false);
     }
@@ -229,6 +240,7 @@ export function LoginPage() {
       <FormError error={error} /><SubmitButton pending={pending} pendingLabel="Entrando…">Entrar</SubmitButton>
     </form>
     <p className={pending ? 'auth-fine-print' : 'sr-only'} role="status">{pending ? 'Confirmando seu acesso. Isso pode levar alguns segundos.' : ''}</p>
+    {status === 'error' && !pending && !error && <div className="form-notice" role="status">A verificação inicial falhou. Você pode entrar com sua senha. <button type="button" className="button button-text" onClick={reload}>Verificar novamente</button></div>}
     <div className="auth-links"><Link to="/forgot-password">Esqueci minha senha</Link><Link to="/activate-invitation">Ativar convite</Link></div>
     {org?.kind === 'matraca' && <div className="auth-registration-options"><p>Ainda não tem uma conta?</p><Link className="button button-secondary auth-full-width" to={withJourneyIntent('/register/client', intent)}>Criar conta de cliente</Link><Link className="button button-text auth-full-width" to={withJourneyIntent('/register/mentor', intent)}>Quero ser mentor</Link></div>}
     {org?.kind === 'partner' && <p className="auth-fine-print">Para obter acesso, procure a sua organização.</p>}
