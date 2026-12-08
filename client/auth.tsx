@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Activity, ArrowRight, AudioLines, Bell, BookOpen, Building2, CalendarDays, Check, ChevronRight, CircleCheck, ClipboardList, LockKeyhole, LogOut, Mail, MessageSquare, RefreshCw, Trophy, ShoppingBag, ReceiptText, UserRound, Users, Wallet, Compass, TrendingUp, Eye, EyeOff } from 'lucide-react';
+import matracaSymbol from './assets/matraca-symbol.svg';
 import { ApiError, apiJson } from './api';
 import { readJourneyIntent, withJourneyIntent } from './journey-intent';
 
@@ -146,7 +147,7 @@ function AuthLayout({ title, description, children }: { title: string; descripti
       <div className="auth-organization"><span><Building2 size={21} aria-hidden="true" /></span><div><small>Você está acessando</small><strong>{org.name}</strong></div></div>
       <div className="auth-story-note"><LockKeyhole size={16} aria-hidden="true" /><span>Seu acesso pertence a esta organização.<br />Cada espaço tem sua própria conta e jornada.</span></div>
     </div>
-    <div className="auth-card"><span className="auth-card-icon"><AudioLines size={29} strokeWidth={1.8} aria-hidden="true" /></span><h2>{title}</h2><p className="auth-card-description">{description}</p>{children}</div>
+    <div className="auth-card"><span className="auth-card-icon" aria-hidden="true">{partner ? <AudioLines size={29} strokeWidth={1.8} /> : <img src={matracaSymbol} alt="" width={29} />}</span><h2>{title}</h2><p className="auth-card-description">{description}</p>{children}</div>
   </section>;
 }
 

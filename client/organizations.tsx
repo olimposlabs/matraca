@@ -57,6 +57,11 @@ export function organizationTheme(org: Organization | null): CSSProperties {
   return brandingTheme(readBranding(org));
 }
 
+export function prefersLightWordmark(org: Organization | null): boolean {
+  const background = org ? readBranding(org).background : defaults.background;
+  return contrast('#ffffff', background) > contrast('#252c28', background);
+}
+
 function brandingTheme(branding: Branding): CSSProperties {
   const color = (value: string, fallback: string) => hexColor.test(value) ? value : fallback;
   const primary = color(branding.primary, defaults.primary);
