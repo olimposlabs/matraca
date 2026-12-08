@@ -22,16 +22,18 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { AuthProvider, AuthenticatedArea, LoginPage, LoginConfirmationPage, RegistrationPage, VerificationPage, InvitationPage, EmailRequestPage, ResetPasswordPage, ChangePasswordPage, SessionExpiredPage, WorkspaceNavigation, sessionHome, useAuth } from './auth';
+import { AccessState, AuthProvider, AuthenticatedArea, LoginPage, LoginConfirmationPage, RegistrationPage, VerificationPage, InvitationPage, EmailRequestPage, ResetPasswordPage, ChangePasswordPage, SessionExpiredPage, WorkspaceNavigation, sessionHome, useAuth } from './auth';
 import { apiJson } from './api';
 import { journeyIntents, readJourneyIntent, withJourneyIntent } from './journey-intent';
 import './avulso-journey.css';
-import { OrganizationsPage, OrganizationSettingsPage, brandDisplayName, organizationTheme, prefersLightWordmark } from './organizations';
+import { brandDisplayName, organizationTheme, prefersLightWordmark } from './organization-branding';
 import matracaWordmark from './assets/matraca-wordmark.svg';
 import matracaWordmarkWhite from './assets/matraca-wordmark-white.svg';
 import matracaSymbol from './assets/matraca-symbol.svg';
 
 const EducationPage = lazy(() => import('./education').then(page => ({ default: page.EducationPage })));
+const OrganizationsPage = lazy(() => import('./organizations').then(page => ({ default: page.OrganizationsPage })));
+const OrganizationSettingsPage = lazy(() => import('./organizations').then(page => ({ default: page.OrganizationSettingsPage })));
 const WalletPage = lazy(() => import('./wallet').then(page => ({ default: page.WalletPage })));
 const RecordingsPage = lazy(() => import('./recordings').then(page => ({ default: page.RecordingsPage })));
 const EvaluationAction = lazy(() => import('./evaluations').then(page => ({ default: page.EvaluationAction })));
@@ -141,7 +143,7 @@ function SiteHeader() {
           {menuOpen ? <X size={22} /> : <Menu size={22} />}
         </button>
         <nav id="main-navigation" className={`main-navigation${menuOpen ? ' is-open' : ''}`} aria-label="Navegação principal">
-          {(!org || org.kind === 'matraca') && <><a href="/#como-funciona" onClick={() => setMenuOpen(false)}>Como funciona</a><a href="/#para-escolas" onClick={() => setMenuOpen(false)}>Para escolas</a><Link to="/mentors" onClick={() => setMenuOpen(false)}>Mentores</Link><Link to="/offers" onClick={() => setMenuOpen(false)}>Serviços</Link></>}
+          {org?.kind === 'matraca' && <><a href="/#como-funciona" onClick={() => setMenuOpen(false)}>Como funciona</a><a href="/#para-escolas" onClick={() => setMenuOpen(false)}>Para escolas</a><Link to="/mentors" onClick={() => setMenuOpen(false)}>Mentores</Link><Link to="/offers" onClick={() => setMenuOpen(false)}>Serviços</Link></>}
           {org?.kind === 'partner' && <span className="tenant-header-note">Seu espaço de aprendizagem</span>}
           {org?.kind === 'backoffice' && <span className="tenant-header-note">Operação Matraca</span>}
           <Link className="header-login" to={user ? sessionHome(org) : '/login'}>{user ? 'Meu espaço' : 'Entrar'} <ArrowRight size={16} aria-hidden="true" /></Link>
@@ -312,7 +314,8 @@ function NotFoundPage() {
 
 function HomeEntry() {
   const { org } = useAuth();
-  return org?.kind === 'matraca' ? <HomePage /> : <LoginPage />;
+  if (!org) return <AccessState />;
+  return org.kind === 'matraca' ? <HomePage /> : <LoginPage />;
 }
 
 function MemberEntry() {

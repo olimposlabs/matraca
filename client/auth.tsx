@@ -43,6 +43,14 @@ function messageFrom(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Não foi possível concluir esta ação. Tente novamente.';
 }
 
+function isCloudDev() {
+  const host = window.location.hostname;
+  return /^(?:parceiro\.|backoffice\.)?dev\.matraca\.ia\.br$/u.test(host)
+    || /^[a-z0-9]{6,20}\.execute-api\.us-east-1\.amazonaws\.com$/u.test(host);
+}
+
+const cloudAuthTimeoutMs = 32_000;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'loading', org: null, user: null, error: null });
   const [attempt, setAttempt] = useState(0);
@@ -62,26 +70,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     let retry: ReturnType<typeof setTimeout> | undefined;
     let retries = 0;
-    const host = window.location.hostname;
-    const cloudDev = /^(?:parceiro\.|backoffice\.)?dev\.matraca\.ia\.br$/u.test(host)
-      || /^[a-z0-9]{6,20}\.execute-api\.us-east-1\.amazonaws\.com$/u.test(host);
+    const cloudDev = isCloudDev();
     setState({ status: 'loading', org: null, user: null, error: null });
 
     async function load() {
+      let verifiedOrg: Organization | null = null;
       try {
-        const options = { signal: controller.signal, ...(cloudDev ? { timeoutMs: 32_000 } : {}) };
-        const contextPromise = apiJson<{ org: Organization }>('/api/context', options);
+        const options = { signal: controller.signal, timeoutMs: cloudDev ? cloudAuthTimeoutMs : undefined };
+        const contextPromise = apiJson<{ org: Organization }>('/api/context', options).then(context => {
+          if (!context.org?.id || !context.org.name || !['matraca', 'partner', 'backoffice'].includes(context.org.kind)) {
+            throw new ApiError(0, 'Não foi possível identificar a organização deste endereço.');
+          }
+          verifiedOrg = context.org;
+          if (!controller.signal.aborted) {
+            setState(current => current.status === 'loading' ? { ...current, org: context.org } : current);
+          }
+          return context;
+        });
         const readSession = () => apiJson<{ user: SessionUser; org: Organization }>('/api/auth/session', options).catch(error => {
-            if (error instanceof ApiError && error.status === 401) return null;
-            throw error;
+          if (error instanceof ApiError && error.status === 401) return null;
+          throw error;
         });
         const [context, session] = cloudDev
           ? [await contextPromise, await readSession()]
           : await Promise.all([contextPromise, readSession()]);
 
-        if (!context.org?.id || !context.org.name || !['matraca', 'partner', 'backoffice'].includes(context.org.kind)) {
-          throw new ApiError(0, 'Não foi possível identificar a organização deste endereço.');
-        }
         if (session && (!session.user?.id || !Array.isArray(session.user.roles) || session.user.orgId !== context.org.id || session.org?.id !== context.org.id)) {
           throw new ApiError(0, 'Não foi possível confirmar seu acesso a esta organização. Entre novamente.');
         }
@@ -93,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           retry = setTimeout(load, 2000 * 2 ** retries++);
           return;
         }
-        setState({ status: 'error', org: null, user: null, error: messageFrom(error) });
+        setState({ status: 'error', org: verifiedOrg, user: null, error: messageFrom(error) });
       }
     }
 
@@ -123,7 +136,7 @@ export function sessionHome(org: Organization | null): string {
   return org?.kind === 'backoffice' ? '/backoffice' : '/app';
 }
 
-function AccessState() {
+export function AccessState() {
   const { status, error, reload } = useAuth();
   return (
     <section className="access-state container" aria-live="polite" aria-busy={status === 'loading'}>
@@ -135,16 +148,18 @@ function AccessState() {
   );
 }
 
-function AuthLayout({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function AuthLayout({ title, description, children, showBeforeSession = false }: {
+  title: string; description: string; children: ReactNode; showBeforeSession?: boolean;
+}) {
   const { status, org } = useAuth();
-  if (status !== 'ready' || !org) return <AccessState />;
-  const partner = org.kind === 'partner', backoffice = org.kind === 'backoffice';
+  if (!showBeforeSession && (status !== 'ready' || !org)) return <AccessState />;
+  const partner = org?.kind === 'partner', backoffice = org?.kind === 'backoffice';
   return <section className="auth-page container">
     <div className="auth-story">
       <span className="eyebrow">{backoffice ? 'OPERAÇÃO MATRACA' : partner ? 'O ESPAÇO DA SUA ORGANIZAÇÃO' : 'UMA NOVA CONVERSA COMEÇA AQUI'}</span>
       <h1>{backoffice ? <>Tudo começa <br />com um bom <br /><em>acompanhamento.</em></> : <>Sua voz. <br />Seu espaço. <br /><em>Seu próximo passo.</em></>}</h1>
       <p>{backoffice ? 'Acesse o ambiente de operação com sua conta autorizada.' : partner ? `Entre no ambiente de ${org.name} com a conta cadastrada pela sua organização.` : 'Um lugar para praticar sua fala e construir confiança, uma apresentação de cada vez.'}</p>
-      <div className="auth-organization"><span><Building2 size={21} aria-hidden="true" /></span><div><small>Você está acessando</small><strong>{org.name}</strong></div></div>
+      {org && <div className="auth-organization"><span><Building2 size={21} aria-hidden="true" /></span><div><small>Você está acessando</small><strong>{org.name}</strong></div></div>}
       <div className="auth-story-note"><LockKeyhole size={16} aria-hidden="true" /><span>Seu acesso pertence a esta organização.<br />Cada espaço tem sua própria conta e jornada.</span></div>
     </div>
     <div className="auth-card"><span className="auth-card-icon" aria-hidden="true">{partner ? <AudioLines size={29} strokeWidth={1.8} /> : <img src={matracaSymbol} alt="" width={29} />}</span><h2>{title}</h2><p className="auth-card-description">{description}</p>{children}</div>
@@ -173,8 +188,8 @@ function FormError({ error }: { error: string | null }) {
   return error ? <p className="form-error" role="alert">{error}</p> : null;
 }
 
-function SubmitButton({ pending, children }: { pending: boolean; children: ReactNode }) {
-  return <button type="submit" className="button button-primary auth-full-width" disabled={pending}>{pending ? <><RefreshCw size={17} className="spinning" aria-hidden="true" /> Aguarde…</> : <>{children}<ArrowRight size={17} aria-hidden="true" /></>}</button>;
+function SubmitButton({ pending, children, pendingLabel = 'Aguarde…' }: { pending: boolean; children: ReactNode; pendingLabel?: string }) {
+  return <button type="submit" className="button button-primary auth-full-width" disabled={pending}>{pending ? <><RefreshCw size={17} className="spinning" aria-hidden="true" /> {pendingLabel}</> : <>{children}<ArrowRight size={17} aria-hidden="true" /></>}</button>;
 }
 
 const loginNotices: Record<string, string> = {
@@ -183,35 +198,53 @@ const loginNotices: Record<string, string> = {
 };
 
 export function LoginPage() {
-  const { status, org, user } = useAuth();
+  const { status, org, user, reload } = useAuth();
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState(''), [password, setPassword] = useState('');
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
-  if (status !== 'ready' || !org) return <AccessState />;
-  if (user && searchParams.get('switch') !== '1') return <Navigate to={withJourneyIntent(sessionHome(org), org.kind === 'matraca' ? readJourneyIntent(searchParams.toString()) : null)} replace />;
+  const loginRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => loginRequest.current?.abort(), []);
+  const intent = readJourneyIntent(searchParams.toString());
+  if (org && user && !pending && searchParams.get('switch') !== '1') {
+    return <Navigate to={withJourneyIntent(sessionHome(org), org.kind === 'matraca' ? intent : null)} replace />;
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (pending) return;
+    event.preventDefault();
+    if (loginRequest.current) return;
+    const controller = new AbortController();
+    loginRequest.current = controller;
     setPending(true); setError(null);
     try {
-      const result = await apiJson<{ destination: '/app' | '/backoffice' }>('/api/auth/login', { method: 'POST', body: { email: email.trim(), password } });
-      setPassword(''); window.location.replace(withJourneyIntent(result.destination === '/backoffice' ? '/backoffice' : '/app', org?.kind === 'matraca' ? readJourneyIntent(searchParams.toString()) : null));
+      const result = await apiJson<{ destination: '/app' | '/backoffice' }>('/api/auth/login', {
+        method: 'POST', body: { email: email.trim(), password }, signal: controller.signal,
+        timeoutMs: isCloudDev() ? cloudAuthTimeoutMs : undefined,
+      });
+      if (controller.signal.aborted) return;
+      setPassword('');
+      // /app applies the allowlisted intent only after confirming a Matraca session.
+      window.location.replace(result.destination === '/backoffice' ? '/backoffice' :
+        withJourneyIntent('/app', !org || org.kind === 'matraca' ? intent : null));
     } catch (cause) {
+      if (controller.signal.aborted) return;
+      loginRequest.current = null;
       setError(cause instanceof ApiError && cause.status === 401 ? 'E-mail ou senha inválidos. Confira os dados ou use a recuperação de senha.' : messageFrom(cause));
       setPending(false);
     }
   }
-  const intent = org.kind === 'matraca' ? readJourneyIntent(searchParams.toString()) : null;
   const notice = loginNotices[searchParams.get('notice') ?? ''];
-  return <AuthLayout title="Que bom ter você por aqui." description="Entre com seu e-mail e sua senha para continuar.">
+  return <AuthLayout title="Que bom ter você por aqui." description="Entre com seu e-mail e sua senha para continuar." showBeforeSession>
     {notice && <p className="form-notice" role="status">{notice}</p>}
     <form onSubmit={submit} className="auth-form" aria-busy={pending}>
       <EmailField value={email} onChange={setEmail} pending={pending} />
       <PasswordField label="Sua senha" name="password" value={password} onChange={setPassword} pending={pending} current />
-      <FormError error={error} /><SubmitButton pending={pending}>Entrar</SubmitButton>
+      <FormError error={error} /><SubmitButton pending={pending} pendingLabel="Entrando…">Entrar</SubmitButton>
     </form>
+    <p className={pending ? 'auth-fine-print' : 'sr-only'} role="status">{pending ? 'Confirmando seu acesso. Isso pode levar alguns segundos.' : ''}</p>
+    {status === 'error' && !pending && !error && <div className="form-notice" role="status">A verificação inicial falhou. Você pode entrar com sua senha. <button type="button" className="button button-text" onClick={reload}>Verificar novamente</button></div>}
     <div className="auth-links"><Link to="/forgot-password">Esqueci minha senha</Link><Link to="/activate-invitation">Ativar convite</Link></div>
-    {org.kind === 'matraca' ? <div className="auth-registration-options"><p>Ainda não tem uma conta?</p><Link className="button button-secondary auth-full-width" to={withJourneyIntent('/register/client', intent)}>Criar conta de cliente</Link><Link className="button button-text auth-full-width" to={withJourneyIntent('/register/mentor', intent)}>Quero ser mentor</Link></div>
-      : <p className="auth-fine-print">{org.kind === 'partner' ? 'Para obter acesso, procure a sua organização.' : 'Ambiente exclusivo para a equipe autorizada do Matraca.'}</p>}
+    {org?.kind === 'matraca' && <div className="auth-registration-options"><p>Ainda não tem uma conta?</p><Link className="button button-secondary auth-full-width" to={withJourneyIntent('/register/client', intent)}>Criar conta de cliente</Link><Link className="button button-text auth-full-width" to={withJourneyIntent('/register/mentor', intent)}>Quero ser mentor</Link></div>}
+    {org?.kind === 'partner' && <p className="auth-fine-print">Para obter acesso, procure a sua organização.</p>}
+    {org?.kind === 'backoffice' && <p className="auth-fine-print">Ambiente exclusivo para a equipe autorizada do Matraca.</p>}
     <p className="auth-fine-print">Já usava um link para entrar? Use “Esqueci minha senha” para definir sua senha.</p>
   </AuthLayout>;
 }
